@@ -43,6 +43,10 @@ namespace GlassDesk
                 {
                     RestoreCollectedShortcutsOnExit();
                 };
+                Application.Current.Exit += delegate
+                {
+                    RestoreCollectedShortcutsOnExit();
+                };
             }
 
             _dockWin = new ConveyorWindow(this);
@@ -154,6 +158,7 @@ namespace GlassDesk
             pt = new System.Drawing.Point();
             if (posMap == null || posMap.Count == 0) return false;
             if (!string.IsNullOrEmpty(cleanName) && posMap.TryGetValue(cleanName, out pt)) return true;
+            if (!string.IsNullOrEmpty(cleanName) && posMap.TryGetValue(cleanName + ".exe", out pt)) return true;
             string rawNoExt = Path.GetFileNameWithoutExtension(fullPath ?? "");
             if (!string.IsNullOrEmpty(rawNoExt) && posMap.TryGetValue(rawNoExt, out pt)) return true;
             string rawFile = Path.GetFileName(fullPath ?? "");
@@ -677,6 +682,8 @@ namespace GlassDesk
 
         public void ExitAll()
         {
+            if (_dockWin != null) _dockWin.Hide();
+            if (_boxWin != null) _boxWin.Hide();
             RestoreCollectedShortcutsOnExit();
             AppDataStore.Save(Config);
             if (_dockWin != null) _dockWin.ForceClose();
@@ -743,12 +750,16 @@ namespace GlassDesk
             Forms.ToolStripMenuItem scrollSub = new Forms.ToolStripMenuItem(L.T("menu_scroll_mode"));
             Forms.ToolStripMenuItem modeLoop = new Forms.ToolStripMenuItem(L.T("mode_loop"));
             modeLoop.Checked = Config.Dock.LoopScrolling;
-            modeLoop.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetLoopScrolling(true); }); };
+            modeLoop.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(true, false); }); };
             Forms.ToolStripMenuItem modeStatic = new Forms.ToolStripMenuItem(L.T("mode_static"));
-            modeStatic.Checked = !Config.Dock.LoopScrolling;
-            modeStatic.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetLoopScrolling(false); }); };
+            modeStatic.Checked = !Config.Dock.LoopScrolling && !Config.Dock.StaticPagedMode;
+            modeStatic.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(false, false); }); };
+            Forms.ToolStripMenuItem modePaged = new Forms.ToolStripMenuItem(L.T("mode_paged"));
+            modePaged.Checked = !Config.Dock.LoopScrolling && Config.Dock.StaticPagedMode;
+            modePaged.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(false, true); }); };
             scrollSub.DropDownItems.Add(modeLoop);
             scrollSub.DropDownItems.Add(modeStatic);
+            scrollSub.DropDownItems.Add(modePaged);
             _trayMenu.Items.Add(scrollSub);
 
             Forms.ToolStripMenuItem orderMi = new Forms.ToolStripMenuItem(L.T("menu_manage_order"));

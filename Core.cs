@@ -162,6 +162,9 @@ namespace GlassDesk
         public bool LoopScrolling { get; set; }
 
         [DataMember]
+        public bool StaticPagedMode { get; set; }
+
+        [DataMember]
         public List<string> ExcludedShortcutNames { get; set; }
 
         [DataMember]
@@ -174,6 +177,7 @@ namespace GlassDesk
             ReflectionQuality = "medium";
             AutoCollectAndRestoreDesktop = true;
             LoopScrolling = true;
+            StaticPagedMode = false;
             ExcludedShortcutNames = new List<string>();
         }
 
@@ -195,6 +199,7 @@ namespace GlassDesk
             d.CornerRadius = 10.0;
             d.AutoCollectAndRestoreDesktop = true;
             d.LoopScrolling = true;
+            d.StaticPagedMode = false;
             d.ExcludedShortcutNames = new List<string>();
             d.LocalTheme = ThemeSettings.CreateDefault();
             return d;
@@ -905,9 +910,9 @@ namespace GlassDesk
             res.IsDarkBackground = isDark;
             res.UseDwmRoundCorner = !disableDwmBackdrop;
 
-            // DWM acrylic uses minimal neutral tint (0x01808080) purely for real backdrop blur,
-            // while WPF OuterBackground controls the exact color & 5 opacity levels responsively!
-            res.DwmAbgrColor = disableDwmBackdrop ? 0x00000000u : 0x01808080u;
+            // Neutral backdrop blur (ACCENT_ENABLE_BLURBEHIND, GradientColor=0) avoids Windows 11's
+            // low-alpha acrylic dark/black fallback bug, while WPF OuterBackground drives crisp tint & all 5 opacity tiers!
+            res.DwmAbgrColor = 0x00000000u;
 
             if (isNone)
             {
@@ -1741,7 +1746,7 @@ namespace GlassDesk
 
                 AccentPolicy accent = new AccentPolicy();
                 accent.AccentState = state;
-                accent.AccentFlags = (state == AccentState.ACCENT_DISABLED) ? 0 : 2;
+                accent.AccentFlags = (state == AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND) ? 2 : 0;
                 accent.GradientColor = abgrColor;
                 Marshal.StructureToPtr(accent, ptr, false);
                 SetWindowCompositionAttribute(hwnd, ref data);
@@ -1980,11 +1985,18 @@ namespace GlassDesk
         private const uint PAGE_READWRITE = 0x04;
 
         private const int LVM_GETITEMCOUNT = 0x1004;
+        private const int LVM_SETITEMPOSITION = 0x100F;
         private const int LVM_GETITEMPOSITION = 0x1010;
         private const int LVM_SETITEMPOSITION32 = 0x1031;
-        private const int LVM_GETITEMTEXTW = 0x1073;
         private const int LVM_GETITEMSPACING = 0x1033;
+        private const int LVM_SETEXTENDEDLISTVIEWSTYLE = 0x1036;
+        private const int LVM_GETEXTENDEDLISTVIEWSTYLE = 0x1037;
+        private const int LVM_GETITEMTEXTW = 0x1073;
         private const int LVIF_TEXT = 0x0001;
+        private const int LVS_EX_SNAPTOGRID = 0x00080000;
+
+        [DllImport("user32.dll")]
+        private static extern bool InvalidateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT
@@ -2038,7 +2050,26 @@ namespace GlassDesk
         {
             try
             {
-                SHChangeNotify(0x00001000, 0x0000, IntPtr.Zero, IntPtr.Zero); // SHCNE_UPDATEDIR
+                // Notify both user Desktop and Common Desktop using SHCNF_PATHW | SHCNF_FLUSH (0x1005)
+                // so Explorer registers restored .lnk/.url files into SysListView32 promptly!
+                string[] dirs = new string[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
+                };
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    if (string.IsNullOrEmpty(dirs[i]) || !Directory.Exists(dirs[i])) continue;
+                    IntPtr pPath = Marshal.StringToHGlobalUni(dirs[i]);
+                    try
+                    {
+                        SHChangeNotify(0x00001000, 0x1005, pPath, IntPtr.Zero); // SHCNE_UPDATEDIR | SHCNF_PATHW | SHCNF_FLUSH
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(pPath);
+                    }
+                }
             }
             catch
             {
@@ -2051,7 +2082,9 @@ namespace GlassDesk
             if (defHost == IntPtr.Zero) return IntPtr.Zero;
             IntPtr shellView = NativeMethods.FindWindowEx(defHost, IntPtr.Zero, "SHELLDLL_DefView", null);
             if (shellView == IntPtr.Zero) return IntPtr.Zero;
-            return NativeMethods.FindWindowEx(shellView, IntPtr.Zero, "SysListView32", "FolderView");
+            IntPtr lv = NativeMethods.FindWindowEx(shellView, IntPtr.Zero, "SysListView32", "FolderView");
+            if (lv == IntPtr.Zero) lv = NativeMethods.FindWindowEx(shellView, IntPtr.Zero, "SysListView32", null);
+            return lv;
         }
 
         public static Dictionary<string, System.Drawing.Point> CaptureAllDesktopIconPositions()
@@ -2141,6 +2174,90 @@ namespace GlassDesk
             return map;
         }
 
+        private static int FindRestoredListViewIndex(Dictionary<string, int> nameToIdx, DockItemConfig item)
+        {
+            if (nameToIdx == null || item == null) return -1;
+            int idx;
+            if (!string.IsNullOrEmpty(item.Name) && nameToIdx.TryGetValue(item.Name, out idx)) return idx;
+            if (!string.IsNullOrEmpty(item.Name) && nameToIdx.TryGetValue(item.Name + ".exe", out idx)) return idx;
+            if (!string.IsNullOrEmpty(item.OriginalDesktopPath))
+            {
+                string noExt = Path.GetFileNameWithoutExtension(item.OriginalDesktopPath);
+                if (!string.IsNullOrEmpty(noExt) && nameToIdx.TryGetValue(noExt, out idx)) return idx;
+                string fn = Path.GetFileName(item.OriginalDesktopPath);
+                if (!string.IsNullOrEmpty(fn) && nameToIdx.TryGetValue(fn, out idx)) return idx;
+            }
+            if (!string.IsNullOrEmpty(item.Path))
+            {
+                string noExt = Path.GetFileNameWithoutExtension(item.Path);
+                if (!string.IsNullOrEmpty(noExt) && nameToIdx.TryGetValue(noExt, out idx)) return idx;
+                string fn = Path.GetFileName(item.Path);
+                if (!string.IsNullOrEmpty(fn) && nameToIdx.TryGetValue(fn, out idx)) return idx;
+            }
+            return -1;
+        }
+
+        private static void ReadDesktopListViewSnapshot(
+            IntPtr lv, IntPtr hProc, IntPtr remoteMem, IntPtr remoteText, IntPtr remotePt,
+            int lviSize, int textBytes, int ptSize,
+            out Dictionary<string, int> nameToIdx,
+            out Dictionary<int, System.Drawing.Point> idxToPos)
+        {
+            nameToIdx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            idxToPos = new Dictionary<int, System.Drawing.Point>();
+
+            int count = SendMessage(lv, LVM_GETITEMCOUNT, IntPtr.Zero, IntPtr.Zero).ToInt32();
+            byte[] lviBuf = new byte[lviSize];
+            byte[] textBuf = new byte[textBytes];
+            byte[] ptBuf = new byte[ptSize];
+
+            for (int i = 0; i < count; i++)
+            {
+                LVITEMW lvi = new LVITEMW { mask = LVIF_TEXT, iItem = i, iSubItem = 0, pszText = remoteText, cchTextMax = 256 };
+                IntPtr localPtr = Marshal.AllocHGlobal(lviSize);
+                try { Marshal.StructureToPtr(lvi, localPtr, false); Marshal.Copy(localPtr, lviBuf, 0, lviSize); }
+                finally { Marshal.FreeHGlobal(localPtr); }
+
+                IntPtr written;
+                WriteProcessMemory(hProc, remoteMem, lviBuf, new IntPtr(lviSize), out written);
+                int chars = SendMessage(lv, LVM_GETITEMTEXTW, new IntPtr(i), remoteMem).ToInt32();
+                string name = "";
+                if (chars > 0)
+                {
+                    IntPtr read;
+                    if (ReadProcessMemory(hProc, remoteText, textBuf, new IntPtr(Math.Min(textBytes, chars * 2)), out read))
+                    {
+                        name = Encoding.Unicode.GetString(textBuf, 0, Math.Min(textBytes, chars * 2)).TrimEnd('\0');
+                    }
+                }
+
+                SendMessage(lv, LVM_GETITEMPOSITION, new IntPtr(i), remotePt);
+                IntPtr readPt;
+                int x = 0, y = 0;
+                if (ReadProcessMemory(hProc, remotePt, ptBuf, new IntPtr(ptSize), out readPt))
+                {
+                    x = BitConverter.ToInt32(ptBuf, 0);
+                    y = BitConverter.ToInt32(ptBuf, 4);
+                }
+
+                idxToPos[i] = new System.Drawing.Point(x, y);
+                if (!string.IsNullOrEmpty(name) && !nameToIdx.ContainsKey(name))
+                {
+                    nameToIdx[name] = i;
+                }
+            }
+        }
+
+        private static void ApplyPosition(IntPtr lv, IntPtr hProc, IntPtr remotePt, int lvIdx, int x, int y)
+        {
+            byte[] setBuf = new byte[8];
+            Array.Copy(BitConverter.GetBytes(x), 0, setBuf, 0, 4);
+            Array.Copy(BitConverter.GetBytes(y), 0, setBuf, 4, 4);
+            IntPtr wr;
+            WriteProcessMemory(hProc, remotePt, setBuf, new IntPtr(8), out wr);
+            SendMessage(lv, LVM_SETITEMPOSITION32, new IntPtr(lvIdx), remotePt);
+        }
+
         public static void RestorePositionsOnDesktop(List<DockItemConfig> restoredItems)
         {
             if (restoredItems == null || restoredItems.Count == 0) return;
@@ -2148,9 +2265,8 @@ namespace GlassDesk
             IntPtr lv = GetDesktopListViewHandle();
             if (lv == IntPtr.Zero) return;
 
-            // Give Explorer a brief moment to register the restored .lnk/.url files on desktop
+            // Prompt Explorer to register the newly restored .lnk/.url files into SysListView32
             NotifyDesktopRefresh();
-            System.Threading.Thread.Sleep(550);
 
             uint pid;
             GetWindowThreadProcessId(lv, out pid);
@@ -2158,6 +2274,9 @@ namespace GlassDesk
             if (hProc == IntPtr.Zero) return;
 
             IntPtr remoteMem = IntPtr.Zero;
+            int origExStyle = SendMessage(lv, LVM_GETEXTENDEDLISTVIEWSTYLE, IntPtr.Zero, IntPtr.Zero).ToInt32();
+            bool hadSnapToGrid = (origExStyle & LVS_EX_SNAPTOGRID) != 0;
+
             try
             {
                 int lviSize = Marshal.SizeOf(typeof(LVITEMW));
@@ -2169,71 +2288,87 @@ namespace GlassDesk
                 IntPtr remoteText = new IntPtr(remoteMem.ToInt64() + lviSize);
                 IntPtr remotePt = new IntPtr(remoteText.ToInt64() + textBytes);
 
+                // Poll SysListView32 until all restored items appear (Explorer adds files asynchronously!)
+                Dictionary<string, int> nameToIdx = null;
+                Dictionary<int, System.Drawing.Point> idxToPos = null;
+                int lastFound = -1;
+                int stableTicks = 0;
+
+                for (int attempt = 0; attempt < 26; attempt++)
+                {
+                    System.Threading.Thread.Sleep(attempt == 0 ? 220 : 120);
+                    ReadDesktopListViewSnapshot(lv, hProc, remoteMem, remoteText, remotePt, lviSize, textBytes, ptSize, out nameToIdx, out idxToPos);
+
+                    int found = 0;
+                    for (int i = 0; i < restoredItems.Count; i++)
+                    {
+                        if (FindRestoredListViewIndex(nameToIdx, restoredItems[i]) >= 0) found++;
+                    }
+
+                    if (found >= restoredItems.Count)
+                    {
+                        // Wait one brief settle beat so Explorer finishes its own initial layout before we place icons
+                        System.Threading.Thread.Sleep(180);
+                        ReadDesktopListViewSnapshot(lv, hProc, remoteMem, remoteText, remotePt, lviSize, textBytes, ptSize, out nameToIdx, out idxToPos);
+                        break;
+                    }
+                    if (found == lastFound && found > 0)
+                    {
+                        stableTicks++;
+                        if (stableTicks >= 6) break;
+                    }
+                    else
+                    {
+                        lastFound = found;
+                        stableTicks = 0;
+                    }
+                }
+
+                if (nameToIdx == null || nameToIdx.Count == 0) return;
+
                 // Query desktop icon grid spacing
                 int spacing = SendMessage(lv, LVM_GETITEMSPACING, IntPtr.Zero, IntPtr.Zero).ToInt32();
                 int cellW = Math.Max(68, spacing & 0xFFFF);
                 int cellH = Math.Max(78, (spacing >> 16) & 0xFFFF);
 
-                // Build name -> ListView index map and collect occupied positions of OTHER desktop icons
-                HashSet<string> restoredNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // Identify ListView indices belonging to our restored items vs pre-existing desktop icons
+                HashSet<int> restoredLvIndices = new HashSet<int>();
+                List<DockItemConfig> ordered = new List<DockItemConfig>();
                 for (int i = 0; i < restoredItems.Count; i++)
                 {
-                    if (!string.IsNullOrEmpty(restoredItems[i].Name)) restoredNames.Add(restoredItems[i].Name);
-                    if (!string.IsNullOrEmpty(restoredItems[i].OriginalDesktopPath))
+                    int lvIdx = FindRestoredListViewIndex(nameToIdx, restoredItems[i]);
+                    if (lvIdx >= 0)
                     {
-                        restoredNames.Add(Path.GetFileNameWithoutExtension(restoredItems[i].OriginalDesktopPath));
+                        restoredLvIndices.Add(lvIdx);
+                        ordered.Add(restoredItems[i]);
                     }
                 }
+                if (ordered.Count == 0) return;
 
-                Dictionary<string, int> nameToIdx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                // Place items that have saved original coordinates FIRST (column-major order), then fallback items
+                ordered.Sort(delegate(DockItemConfig a, DockItemConfig b)
+                {
+                    if (a.HasOrigPos != b.HasOrigPos) return a.HasOrigPos ? -1 : 1;
+                    if (a.HasOrigPos && b.HasOrigPos)
+                    {
+                        int cmpX = a.OrigDesktopX.CompareTo(b.OrigDesktopX);
+                        if (cmpX != 0) return cmpX;
+                        return a.OrigDesktopY.CompareTo(b.OrigDesktopY);
+                    }
+                    return 0;
+                });
+
                 List<System.Drawing.Point> occupied = new List<System.Drawing.Point>();
-
-                int count = SendMessage(lv, LVM_GETITEMCOUNT, IntPtr.Zero, IntPtr.Zero).ToInt32();
-                byte[] lviBuf = new byte[lviSize];
-                byte[] textBuf = new byte[textBytes];
-                byte[] ptBuf = new byte[ptSize];
-
                 int minX = int.MaxValue;
                 int minY = int.MaxValue;
 
-                for (int i = 0; i < count; i++)
+                foreach (KeyValuePair<int, System.Drawing.Point> kv in idxToPos)
                 {
-                    LVITEMW lvi = new LVITEMW { mask = LVIF_TEXT, iItem = i, iSubItem = 0, pszText = remoteText, cchTextMax = 256 };
-                    IntPtr localPtr = Marshal.AllocHGlobal(lviSize);
-                    try { Marshal.StructureToPtr(lvi, localPtr, false); Marshal.Copy(localPtr, lviBuf, 0, lviSize); }
-                    finally { Marshal.FreeHGlobal(localPtr); }
-
-                    IntPtr written;
-                    WriteProcessMemory(hProc, remoteMem, lviBuf, new IntPtr(lviSize), out written);
-                    int chars = SendMessage(lv, LVM_GETITEMTEXTW, new IntPtr(i), remoteMem).ToInt32();
-                    string name = "";
-                    if (chars > 0)
+                    if (!restoredLvIndices.Contains(kv.Key))
                     {
-                        IntPtr read;
-                        if (ReadProcessMemory(hProc, remoteText, textBuf, new IntPtr(Math.Min(textBytes, chars * 2)), out read))
-                        {
-                            name = Encoding.Unicode.GetString(textBuf, 0, Math.Min(textBytes, chars * 2)).TrimEnd('\0');
-                        }
-                    }
-
-                    SendMessage(lv, LVM_GETITEMPOSITION, new IntPtr(i), remotePt);
-                    IntPtr readPt;
-                    int x = 0, y = 0;
-                    if (ReadProcessMemory(hProc, remotePt, ptBuf, new IntPtr(ptSize), out readPt))
-                    {
-                        x = BitConverter.ToInt32(ptBuf, 0);
-                        y = BitConverter.ToInt32(ptBuf, 4);
-                    }
-
-                    if (!string.IsNullOrEmpty(name))
-                    {
-                        if (!nameToIdx.ContainsKey(name)) nameToIdx[name] = i;
-                        if (!restoredNames.Contains(name))
-                        {
-                            occupied.Add(new System.Drawing.Point(x, y));
-                            if (x >= 0 && x < minX) minX = x;
-                            if (y >= 0 && y < minY) minY = y;
-                        }
+                        occupied.Add(kv.Value);
+                        if (kv.Value.X >= 0 && kv.Value.X < minX) minX = kv.Value.X;
+                        if (kv.Value.Y >= 0 && kv.Value.Y < minY) minY = kv.Value.Y;
                     }
                 }
 
@@ -2244,16 +2379,12 @@ namespace GlassDesk
                 int rowsPerCol = Math.Max(4, (screenH - startY - 20) / cellH);
                 int maxCols = Math.Max(4, (screenW - startX - 20) / cellW);
 
-                for (int i = 0; i < restoredItems.Count; i++)
+                // Compute final target coordinate for every restored item
+                List<KeyValuePair<int, System.Drawing.Point>> placements = new List<KeyValuePair<int, System.Drawing.Point>>();
+                for (int i = 0; i < ordered.Count; i++)
                 {
-                    DockItemConfig item = restoredItems[i];
-                    int lvIdx = -1;
-                    if (!string.IsNullOrEmpty(item.Name) && nameToIdx.ContainsKey(item.Name)) lvIdx = nameToIdx[item.Name];
-                    else if (!string.IsNullOrEmpty(item.OriginalDesktopPath))
-                    {
-                        string alt = Path.GetFileNameWithoutExtension(item.OriginalDesktopPath);
-                        if (nameToIdx.ContainsKey(alt)) lvIdx = nameToIdx[alt];
-                    }
+                    DockItemConfig item = ordered[i];
+                    int lvIdx = FindRestoredListViewIndex(nameToIdx, item);
                     if (lvIdx < 0) continue;
 
                     System.Drawing.Point targetPt;
@@ -2263,25 +2394,99 @@ namespace GlassDesk
                     }
                     else
                     {
-                        // Original slot is occupied (or unknown) -> place in sequential desktop grid order
                         targetPt = FindNextFreeDesktopSlot(occupied, startX, startY, cellW, cellH, rowsPerCol, maxCols);
                     }
 
                     occupied.Add(targetPt);
-
-                    byte[] setBuf = new byte[8];
-                    Array.Copy(BitConverter.GetBytes(targetPt.X), 0, setBuf, 0, 4);
-                    Array.Copy(BitConverter.GetBytes(targetPt.Y), 0, setBuf, 4, 4);
-                    IntPtr wr;
-                    WriteProcessMemory(hProc, remotePt, setBuf, new IntPtr(8), out wr);
-                    SendMessage(lv, LVM_SETITEMPOSITION32, new IntPtr(lvIdx), remotePt);
+                    placements.Add(new KeyValuePair<int, System.Drawing.Point>(lvIdx, targetPt));
                 }
+
+                // Temporarily disable Snap-to-Grid & run 2-pass (Evacuate -> Place) so restored icons
+                // NEVER bounce off each other when swapping back into their original desktop coordinates!
+                if (hadSnapToGrid)
+                {
+                    SendMessage(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, new IntPtr(LVS_EX_SNAPTOGRID), IntPtr.Zero);
+                }
+
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    if (pass == 1)
+                    {
+                        System.Threading.Thread.Sleep(240);
+                        // Verify if Explorer drifted any icon during async shell updates
+                        Dictionary<string, int> checkNames;
+                        Dictionary<int, System.Drawing.Point> checkPos;
+                        ReadDesktopListViewSnapshot(lv, hProc, remoteMem, remoteText, remotePt, lviSize, textBytes, ptSize, out checkNames, out checkPos);
+
+                        bool needsFix = false;
+                        placements.Clear();
+                        for (int i = 0; i < ordered.Count; i++)
+                        {
+                            // Re-resolve indices in case Explorer re-indexed
+                            int lvIdx = FindRestoredListViewIndex(checkNames, ordered[i]);
+                            if (lvIdx < 0) continue;
+                            System.Drawing.Point expected = ordered[i].HasOrigPos
+                                ? new System.Drawing.Point(ordered[i].OrigDesktopX, ordered[i].OrigDesktopY)
+                                : checkPos[lvIdx];
+                            if (ordered[i].HasOrigPos && checkPos.ContainsKey(lvIdx))
+                            {
+                                System.Drawing.Point actual = checkPos[lvIdx];
+                                if (Math.Abs(actual.X - expected.X) > 16 || Math.Abs(actual.Y - expected.Y) > 16)
+                                {
+                                    needsFix = true;
+                                }
+                            }
+                        }
+                        if (!needsFix) break;
+
+                        // Re-compute placements cleanly with latest ListView indices
+                        occupied.Clear();
+                        HashSet<int> latestRestored = new HashSet<int>();
+                        for (int i = 0; i < ordered.Count; i++)
+                        {
+                            int idx = FindRestoredListViewIndex(checkNames, ordered[i]);
+                            if (idx >= 0) latestRestored.Add(idx);
+                        }
+                        foreach (KeyValuePair<int, System.Drawing.Point> kv in checkPos)
+                        {
+                            if (!latestRestored.Contains(kv.Key)) occupied.Add(kv.Value);
+                        }
+                        for (int i = 0; i < ordered.Count; i++)
+                        {
+                            int idx = FindRestoredListViewIndex(checkNames, ordered[i]);
+                            if (idx < 0) continue;
+                            System.Drawing.Point targetPt = (ordered[i].HasOrigPos && !IsPositionOccupied(occupied, ordered[i].OrigDesktopX, ordered[i].OrigDesktopY, cellW, cellH))
+                                ? new System.Drawing.Point(ordered[i].OrigDesktopX, ordered[i].OrigDesktopY)
+                                : FindNextFreeDesktopSlot(occupied, startX, startY, cellW, cellH, rowsPerCol, maxCols);
+                            occupied.Add(targetPt);
+                            placements.Add(new KeyValuePair<int, System.Drawing.Point>(idx, targetPt));
+                        }
+                    }
+
+                    // Pass A: Evacuate all restored items to temporary off-screen staging coordinates
+                    for (int i = 0; i < placements.Count; i++)
+                    {
+                        ApplyPosition(lv, hProc, remotePt, placements[i].Key, screenW + 500 + i * 90, 20);
+                    }
+
+                    // Pass B: Place every restored item into its exact target coordinate
+                    for (int i = 0; i < placements.Count; i++)
+                    {
+                        ApplyPosition(lv, hProc, remotePt, placements[i].Key, placements[i].Value.X, placements[i].Value.Y);
+                    }
+                }
+
+                InvalidateRect(lv, IntPtr.Zero, true);
             }
             catch
             {
             }
             finally
             {
+                if (hadSnapToGrid)
+                {
+                    try { SendMessage(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, new IntPtr(LVS_EX_SNAPTOGRID), new IntPtr(LVS_EX_SNAPTOGRID)); } catch { }
+                }
                 if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
                 CloseHandle(hProc);
             }

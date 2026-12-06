@@ -53,8 +53,16 @@ namespace GlassDesk
         private Border _noiseLayer;
         private Grid _mainGrid;
         private ColumnDefinition _leftGripCol;
+        private ColumnDefinition _prevBtnCol;
+        private ColumnDefinition _nextBtnCol;
         private ColumnDefinition _rightPadCol;
         private Border _dragGrip;
+        private Border _prevPageBtn;
+        private TextBlock _prevPageText;
+        private StackPanel _nextPagePanel;
+        private Border _nextPageBtn;
+        private TextBlock _nextPageText;
+        private TextBlock _pageIndicatorText;
         private Grid _conveyorHost;
         private Canvas _trackCanvas;
         private Border _dropOverlay;
@@ -69,6 +77,12 @@ namespace GlassDesk
         private double _scrollOffset = 0;
         private double _currentSpeed = 0;
         private double _wheelBoost = 0;
+        private int _currentPage = 0;
+        private int _itemsPerPage = 1;
+        private int _totalPages = 1;
+        private double _pageSlideOffset = 0;
+        private double _pageFadeProgress = 1.0;
+        private double _lastWheelPageTime = -10.0;
         private bool _isMouseOverDock = false;
         private bool _isContextMenuOpen = false;
         private Stopwatch _stopwatch = new Stopwatch();
@@ -94,6 +108,11 @@ namespace GlassDesk
         private double CurrentDockHeight
         {
             get { return _dockCfg.WaterReflection ? ReflectionDockHeight : BaseDockHeight; }
+        }
+
+        private bool IsPagedMode
+        {
+            get { return !_dockCfg.LoopScrolling && _dockCfg.StaticPagedMode; }
         }
 
         public ConveyorWindow(GlassDeskHost host)
@@ -158,9 +177,13 @@ namespace GlassDesk
 
             _mainGrid = new Grid();
             _leftGripCol = new ColumnDefinition { Width = new GridLength(22) };
+            _prevBtnCol = new ColumnDefinition { Width = new GridLength(0) };
+            _nextBtnCol = new ColumnDefinition { Width = new GridLength(0) };
             _rightPadCol = new ColumnDefinition { Width = new GridLength(10) };
             _mainGrid.ColumnDefinitions.Add(_leftGripCol);
+            _mainGrid.ColumnDefinitions.Add(_prevBtnCol);
             _mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _mainGrid.ColumnDefinitions.Add(_nextBtnCol);
             _mainGrid.ColumnDefinitions.Add(_rightPadCol);
 
             _dragGrip = new Border();
@@ -193,6 +216,12 @@ namespace GlassDesk
             Grid.SetColumn(_dragGrip, 0);
             _mainGrid.Children.Add(_dragGrip);
 
+            // Cyclic pagination buttons (visible in Non-Looping Paged Mode)
+            _prevPageBtn = CreatePageButton("‹", L.T("page_prev_tip"), out _prevPageText, delegate { GoToPrevPage(); });
+            _prevPageBtn.Visibility = Visibility.Collapsed;
+            Grid.SetColumn(_prevPageBtn, 1);
+            _mainGrid.Children.Add(_prevPageBtn);
+
             _conveyorHost = new Grid();
             _conveyorHost.ClipToBounds = true;
             _conveyorHost.Background = MediaBrushes.Transparent;
@@ -211,8 +240,35 @@ namespace GlassDesk
             _emptyHint.Visibility = Visibility.Collapsed;
             _conveyorHost.Children.Add(_emptyHint);
 
-            Grid.SetColumn(_conveyorHost, 1);
+            Grid.SetColumn(_conveyorHost, 2);
             _mainGrid.Children.Add(_conveyorHost);
+
+            _nextPagePanel = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            _nextPageBtn = CreatePageButton("›", L.T("page_next_tip"), out _nextPageText, delegate { GoToNextPage(); });
+            _pageIndicatorText = new TextBlock
+            {
+                Text = "1/1",
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 3, 0, 0),
+                Opacity = 0.85,
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("page_next_tip")
+            };
+            _pageIndicatorText.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            _pageIndicatorText.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; GoToNextPage(); };
+            _nextPagePanel.Children.Add(_nextPageBtn);
+            _nextPagePanel.Children.Add(_pageIndicatorText);
+            Grid.SetColumn(_nextPagePanel, 3);
+            _mainGrid.Children.Add(_nextPagePanel);
 
             _dropOverlay = new Border();
             _dropOverlay.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(230, 255, 255, 255));
@@ -232,7 +288,7 @@ namespace GlassDesk
             _dropOverlayText.VerticalAlignment = VerticalAlignment.Center;
             _dropOverlay.Child = _dropOverlayText;
 
-            Grid.SetColumnSpan(_dropOverlay, 3);
+            Grid.SetColumnSpan(_dropOverlay, 5);
             _mainGrid.Children.Add(_dropOverlay);
 
             Grid outerStack = new Grid();
@@ -248,6 +304,48 @@ namespace GlassDesk
 
             _outerGlassBorder.Child = outerStack;
             Content = _outerGlassBorder;
+        }
+
+        private Border CreatePageButton(string glyph, string tooltip, out TextBlock glyphText, Action onClick)
+        {
+            Border btn = new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(12),
+                Background = new SolidColorBrush(MediaColor.FromArgb(34, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(64, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Cursor = Cursors.Hand,
+                ToolTip = tooltip
+            };
+            glyphText = new TextBlock
+            {
+                Text = glyph,
+                FontSize = 16,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, -3, 0, 0)
+            };
+            btn.Child = glyphText;
+
+            btn.MouseEnter += delegate
+            {
+                btn.Background = new SolidColorBrush(MediaColor.FromArgb(105, 255, 255, 255));
+                btn.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
+            };
+            btn.MouseLeave += delegate
+            {
+                btn.Background = new SolidColorBrush(MediaColor.FromArgb(34, 255, 255, 255));
+                btn.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(64, 255, 255, 255));
+            };
+            btn.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            btn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; onClick(); };
+            return btn;
         }
 
         private void PositionWindow()
@@ -433,7 +531,7 @@ namespace GlassDesk
                     }
                     else
                     {
-                        NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, style.DwmAbgrColor, style.UseDwmRoundCorner, style.DwmBorderBgr);
+                        NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, 0x00000000, style.UseDwmRoundCorner, style.DwmBorderBgr);
                     }
                 }
             }
@@ -442,8 +540,12 @@ namespace GlassDesk
             {
                 _slots[i].Label.Foreground = style.PrimaryTextBrush;
             }
+            if (_prevPageText != null) _prevPageText.Foreground = style.PrimaryTextBrush;
+            if (_nextPageText != null) _nextPageText.Foreground = style.PrimaryTextBrush;
+            if (_pageIndicatorText != null) _pageIndicatorText.Foreground = style.PrimaryTextBrush;
 
             ApplyCornerRadius();
+            if (IsPagedMode) LayoutSlots();
         }
 
         public void SetCornerRadius(double radius, bool persist)
@@ -671,8 +773,8 @@ namespace GlassDesk
             bool useCustomCapsule = (_dockCfg.CornerRadius > 10.5);
             if (!isNone && !isFeather && !useCustomCapsule && _hwnd != IntPtr.Zero)
             {
-                // Call DWM only ONCE to establish neutral clear acrylic blur; all color frames happen pure-GPU in WPF!
-                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x01808080, true, 0x00E4DCE8);
+                // Call DWM only ONCE for neutral blur (zero dark fallback at low alpha); all color frames happen pure-GPU in WPF!
+                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, 0x00000000, true, 0x00E4DCE8);
             }
             if (!isFeather)
             {
@@ -714,6 +816,9 @@ namespace GlassDesk
                 {
                     _slots[i].Label.Foreground = textBrush;
                 }
+                if (_prevPageText != null) _prevPageText.Foreground = textBrush;
+                if (_nextPageText != null) _nextPageText.Foreground = textBrush;
+                if (_pageIndicatorText != null) _pageIndicatorText.Foreground = textBrush;
             }
         }
 
@@ -765,6 +870,9 @@ namespace GlassDesk
             if (_dragGrip != null) _dragGrip.ToolTip = L.T("dock_grip_tip");
             if (_emptyHint != null) _emptyHint.Text = L.T("dock_empty");
             if (_dropOverlayText != null) _dropOverlayText.Text = L.T("dock_drop_hint");
+            if (_prevPageBtn != null) _prevPageBtn.ToolTip = L.T("page_prev_tip");
+            if (_nextPageBtn != null) _nextPageBtn.ToolTip = L.T("page_next_tip");
+            if (_pageIndicatorText != null) _pageIndicatorText.ToolTip = L.T("page_next_tip");
             for (int i = 0; i < _slots.Count; i++)
             {
                 _slots[i].Root.ToolTip = L.F("dock_icon_tip", _slots[i].Item.Name);
@@ -773,12 +881,94 @@ namespace GlassDesk
 
         public void SetLoopScrolling(bool loop)
         {
-            _dockCfg.LoopScrolling = loop;
+            SetScrollMode(loop, false);
+        }
+
+        public void SetScrollMode(bool loopScrolling, bool staticPagedMode)
+        {
+            _dockCfg.LoopScrolling = loopScrolling;
+            _dockCfg.StaticPagedMode = !loopScrolling && staticPagedMode;
             _scrollOffset = 0;
             _currentSpeed = 0;
             _wheelBoost = 0;
+            _currentPage = 0;
+            _pageSlideOffset = 0;
+            _pageFadeProgress = 1.0;
             AppDataStore.Save(_config);
             RebuildTrack();
+        }
+
+        private double GetExpectedViewportWidth()
+        {
+            double leftW = (_leftGripCol != null) ? _leftGripCol.Width.Value : 22.0;
+            double rightW = (_rightPadCol != null) ? _rightPadCol.Width.Value : 10.0;
+            double btnW = IsPagedMode ? 60.0 : 0.0;
+            return Math.Max(160.0, Width - leftW - rightW - btnW);
+        }
+
+        private void RecalcPagination()
+        {
+            double viewW = GetExpectedViewportWidth();
+            _itemsPerPage = Math.Max(1, (int)Math.Floor(viewW / SlotPitch));
+            int itemCount = (_dockCfg.Items != null) ? _dockCfg.Items.Count : 0;
+            _totalPages = Math.Max(1, (int)Math.Ceiling((double)itemCount / _itemsPerPage));
+            _currentPage = ((_currentPage % _totalPages) + _totalPages) % _totalPages;
+            UpdatePageControlsUI();
+        }
+
+        private void UpdatePageControlsUI()
+        {
+            if (_prevBtnCol == null || _nextBtnCol == null) return;
+            if (IsPagedMode)
+            {
+                _prevBtnCol.Width = new GridLength(28);
+                _nextBtnCol.Width = new GridLength(32);
+                if (_prevPageBtn != null)
+                {
+                    _prevPageBtn.Visibility = Visibility.Visible;
+                    _prevPageBtn.Opacity = (_totalPages > 1) ? 1.0 : 0.42;
+                }
+                if (_nextPagePanel != null)
+                {
+                    _nextPagePanel.Visibility = Visibility.Visible;
+                    _nextPagePanel.Opacity = (_totalPages > 1) ? 1.0 : 0.42;
+                }
+                if (_pageIndicatorText != null)
+                {
+                    _pageIndicatorText.Text = string.Format("{0}/{1}", _currentPage + 1, _totalPages);
+                }
+            }
+            else
+            {
+                _prevBtnCol.Width = new GridLength(0);
+                _nextBtnCol.Width = new GridLength(0);
+                if (_prevPageBtn != null) _prevPageBtn.Visibility = Visibility.Collapsed;
+                if (_nextPagePanel != null) _nextPagePanel.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        public void GoToNextPage()
+        {
+            if (!IsPagedMode) return;
+            RecalcPagination();
+            if (_totalPages <= 1) return;
+            _currentPage = (_currentPage + 1) % _totalPages;
+            _pageSlideOffset = 68.0;
+            _pageFadeProgress = 0.0;
+            UpdatePageControlsUI();
+            LayoutSlots();
+        }
+
+        public void GoToPrevPage()
+        {
+            if (!IsPagedMode) return;
+            RecalcPagination();
+            if (_totalPages <= 1) return;
+            _currentPage = (_currentPage - 1 + _totalPages) % _totalPages;
+            _pageSlideOffset = -68.0;
+            _pageFadeProgress = 0.0;
+            UpdatePageControlsUI();
+            LayoutSlots();
         }
 
         public void OpenOrderManager()
@@ -864,6 +1054,7 @@ namespace GlassDesk
             _slots.Clear();
             _scrollOffset = 0;
             Height = CurrentDockHeight;
+            RecalcPagination();
 
             if (_dockCfg.Items == null || _dockCfg.Items.Count == 0)
             {
@@ -1142,6 +1333,12 @@ namespace GlassDesk
                                 {
                                     nextIdx = ((nextIdx % _dockCfg.Items.Count) + _dockCfg.Items.Count) % _dockCfg.Items.Count;
                                 }
+                                else if (IsPagedMode)
+                                {
+                                    int pStart = _currentPage * _itemsPerPage;
+                                    int pEnd = Math.Min(_dockCfg.Items.Count - 1, pStart + _itemsPerPage - 1);
+                                    if (nextIdx < pStart || nextIdx > pEnd) nextIdx = curItemIdx;
+                                }
                                 if (nextIdx >= 0 && nextIdx < _dockCfg.Items.Count && nextIdx != curItemIdx)
                                 {
                                     DockItemConfig moving = _dockCfg.Items[curItemIdx];
@@ -1255,6 +1452,19 @@ namespace GlassDesk
                     LayoutSlots();
                 }
             }
+            else if (IsPagedMode)
+            {
+                // Cyclic paged mode: smooth slide & fade transition between pages
+                _currentSpeed = 0;
+                _wheelBoost = 0;
+                if (Math.Abs(_pageSlideOffset) > 0.25 || _pageFadeProgress < 0.999)
+                {
+                    _pageSlideOffset *= Math.Exp(-18.0 * dt);
+                    if (Math.Abs(_pageSlideOffset) <= 0.25) _pageSlideOffset = 0.0;
+                    _pageFadeProgress = Math.Min(1.0, _pageFadeProgress + dt * 6.8);
+                    LayoutSlots();
+                }
+            }
             else
             {
                 // Static non-looping mode: completely still, smooth mouse-wheel horizontal scroll clamped to [0, maxScroll]
@@ -1335,6 +1545,8 @@ namespace GlassDesk
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     ConveyorSlot slot = _slots[i];
+                    slot.Root.Visibility = Visibility.Visible;
+                    slot.Root.IsHitTestVisible = true;
                     if (_isReorderingIcon && slot == _reorderSlot)
                     {
                         slot.Root.Opacity = 0.92;
@@ -1354,6 +1566,47 @@ namespace GlassDesk
                     slot.Root.Opacity = op;
                 }
             }
+            else if (IsPagedMode)
+            {
+                RecalcPagination();
+                double pageViewW = GetExpectedViewportWidth();
+                int startIdx = _currentPage * _itemsPerPage;
+                int endIdx = Math.Min(_dockCfg.Items.Count, startIdx + _itemsPerPage);
+                int countOnPage = Math.Max(0, endIdx - startIdx);
+                double pageContentW = countOnPage * SlotPitch;
+                double centerPad = Math.Max(0.0, (pageViewW - pageContentW) * 0.5);
+                double pageOpacity = 0.35 + 0.65 * _pageFadeProgress;
+
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    ConveyorSlot slot = _slots[i];
+                    if (_isReorderingIcon && slot == _reorderSlot)
+                    {
+                        slot.Root.Visibility = Visibility.Visible;
+                        slot.Root.IsHitTestVisible = true;
+                        slot.Root.Opacity = 0.92;
+                        continue;
+                    }
+
+                    int itemIdx = _dockCfg.Items.IndexOf(slot.Item);
+                    if (itemIdx < 0) itemIdx = i;
+
+                    if (itemIdx >= startIdx && itemIdx < endIdx)
+                    {
+                        int posInPage = itemIdx - startIdx;
+                        slot.Translate.X = centerPad + posInPage * SlotPitch + _pageSlideOffset;
+                        slot.Root.Visibility = Visibility.Visible;
+                        slot.Root.IsHitTestVisible = true;
+                        slot.Root.Opacity = pageOpacity;
+                    }
+                    else
+                    {
+                        slot.Root.Visibility = Visibility.Collapsed;
+                        slot.Root.IsHitTestVisible = false;
+                        slot.Root.Opacity = 0.0;
+                    }
+                }
+            }
             else
             {
                 double maxScroll = Math.Max(0.0, trackW - viewW);
@@ -1367,6 +1620,8 @@ namespace GlassDesk
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     ConveyorSlot slot = _slots[i];
+                    slot.Root.Visibility = Visibility.Visible;
+                    slot.Root.IsHitTestVisible = true;
                     if (_isReorderingIcon && slot == _reorderSlot)
                     {
                         slot.Root.Opacity = 0.92;
@@ -1423,6 +1678,18 @@ namespace GlassDesk
 
         private void OnDockMouseWheel(object sender, MouseWheelEventArgs e)
         {
+            if (IsPagedMode)
+            {
+                double now = _stopwatch.Elapsed.TotalSeconds;
+                if (now - _lastWheelPageTime >= 0.14)
+                {
+                    _lastWheelPageTime = now;
+                    if (e.Delta < 0) GoToNextPage();
+                    else if (e.Delta > 0) GoToPrevPage();
+                }
+                e.Handled = true;
+                return;
+            }
             _wheelBoost += (e.Delta > 0 ? -420.0 : 420.0);
             e.Handled = true;
         }
@@ -1577,14 +1844,17 @@ namespace GlassDesk
                 menu.Items.Add(new Separator());
             }
 
-            // Scroll mode (Looping conveyor vs Static non-looping bar)
+            // Scroll mode (Looping conveyor vs Static wheel scroll vs Cyclic paged mode)
             MenuItem modeMenu = new MenuItem { Header = L.T("menu_scroll_mode") };
             MenuItem modeLoop = new MenuItem { Header = L.T("mode_loop"), IsCheckable = true, IsChecked = _dockCfg.LoopScrolling };
-            modeLoop.Click += delegate { SetLoopScrolling(true); };
-            MenuItem modeStatic = new MenuItem { Header = L.T("mode_static"), IsCheckable = true, IsChecked = !_dockCfg.LoopScrolling };
-            modeStatic.Click += delegate { SetLoopScrolling(false); };
+            modeLoop.Click += delegate { SetScrollMode(true, false); };
+            MenuItem modeStatic = new MenuItem { Header = L.T("mode_static"), IsCheckable = true, IsChecked = !_dockCfg.LoopScrolling && !_dockCfg.StaticPagedMode };
+            modeStatic.Click += delegate { SetScrollMode(false, false); };
+            MenuItem modePaged = new MenuItem { Header = L.T("mode_paged"), IsCheckable = true, IsChecked = !_dockCfg.LoopScrolling && _dockCfg.StaticPagedMode };
+            modePaged.Click += delegate { SetScrollMode(false, true); };
             modeMenu.Items.Add(modeLoop);
             modeMenu.Items.Add(modeStatic);
+            modeMenu.Items.Add(modePaged);
             menu.Items.Add(modeMenu);
 
             if (_dockCfg.LoopScrolling)

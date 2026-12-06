@@ -560,7 +560,7 @@ namespace GlassDesk
                 }
                 else
                 {
-                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, style.DwmAbgrColor, style.UseDwmRoundCorner, style.DwmBorderBgr);
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, 0x00000000, style.UseDwmRoundCorner, style.DwmBorderBgr);
                 }
             }
         }
@@ -604,8 +604,8 @@ namespace GlassDesk
             bool isFeather = string.Equals(t.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
             if (!isNone && !isFeather && _hwnd != IntPtr.Zero)
             {
-                // Single DWM call for neutral acrylic blur; every hover/drag color frame runs zero-cost in WPF GPU
-                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x01808080, true, 0x00E4DCE8);
+                // Single DWM call for neutral blur (never turns dark at low alpha); every hover/drag frame runs pure-GPU in WPF
+                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, 0x00000000, true, 0x00E4DCE8);
             }
             if (!isFeather)
             {
