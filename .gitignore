@@ -1,0 +1,16 @@
+# Build artifacts & release packages (distributed via GitHub Releases)
+GlassDesk.exe
+release/
+*.zip
+*.pdb
+
+# Local user data
+config.json
+shortcuts/
+
+# OS / IDE clutter
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
+*.user
