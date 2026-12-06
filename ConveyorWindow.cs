@@ -400,6 +400,12 @@ namespace GlassDesk
             return bmp;
         }
 
+        public void ReloadDockItems()
+        {
+            _iconCache.Clear();
+            RebuildTrack();
+        }
+
         private void RebuildTrack()
         {
             _trackCanvas.Children.Clear();
@@ -783,6 +789,17 @@ namespace GlassDesk
                 openItem.Click += delegate { LaunchItem(targetItem); };
                 menu.Items.Add(openItem);
 
+                MenuItem restoreOneItem = new MenuItem { Header = "还原 " + targetItem.Name + " 到桌面" };
+                restoreOneItem.Click += delegate
+                {
+                    if (AppDataStore.RestoreShortcutToDesktop(targetItem))
+                    {
+                        AppDataStore.Save(_config);
+                        MessageBox.Show("已将“" + targetItem.Name + "”还原到桌面。", "还原成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
+                };
+                menu.Items.Add(restoreOneItem);
+
                 MenuItem removeItem = new MenuItem { Header = "从传送带移除 " + targetItem.Name };
                 removeItem.Click += delegate
                 {
@@ -857,15 +874,13 @@ namespace GlassDesk
             addItem.Click += delegate { BrowseAndAddItem(); };
             menu.Items.Add(addItem);
 
-            MenuItem rescanItem = new MenuItem { Header = "重新同步桌面快捷方式" };
-            rescanItem.Click += delegate
-            {
-                _dockCfg.Items = AppDataStore.ScanDesktopShortcuts();
-                _iconCache.Clear();
-                AppDataStore.Save(_config);
-                RebuildTrack();
-            };
+            MenuItem rescanItem = new MenuItem { Header = "从桌面选择导入快捷方式..." };
+            rescanItem.Click += delegate { _host.RunDesktopShortcutImportWizard(false); };
             menu.Items.Add(rescanItem);
+
+            MenuItem restoreAllItem = new MenuItem { Header = "还原已隐藏的桌面快捷方式" };
+            restoreAllItem.Click += delegate { _host.RestoreAllHiddenDesktopShortcuts(); };
+            menu.Items.Add(restoreAllItem);
 
             MenuItem resetPosItem = new MenuItem { Header = "还原到屏幕顶部居中" };
             resetPosItem.Click += delegate { ResetPositionToTopCenter(); };

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Threading;
 using System.Windows;
 using Forms = System.Windows.Forms;
@@ -19,6 +21,13 @@ namespace GlassDesk
         public void Start()
         {
             Config = AppDataStore.Load();
+
+            if (!Config.Initialized)
+            {
+                RunDesktopShortcutImportWizard(true);
+                Config.Initialized = true;
+                AppDataStore.Save(Config);
+            }
 
             _dockWin = new ConveyorWindow(this);
             _boxWin = new FileBoxWindow(this);
@@ -38,6 +47,115 @@ namespace GlassDesk
             }
             catch
             {
+            }
+        }
+
+        public void RunDesktopShortcutImportWizard(bool isFirstRun)
+        {
+            List<DesktopShortcutCandidate> candidates = AppDataStore.ScanRawDesktopShortcuts();
+            if (candidates.Count == 0)
+            {
+                if (!isFirstRun)
+                {
+                    MessageBox.Show("当前桌面上没有找到新的应用快捷方式（.lnk / .url）。", "选择桌面快捷方式", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                return;
+            }
+
+            FirstRunPickerWindow picker = new FirstRunPickerWindow(candidates);
+            bool? res = picker.ShowDialog();
+            if (res != true || !picker.Confirmed) return;
+
+            List<string> verifiedPathsToHide = new List<string>();
+            Dictionary<string, DockItemConfig> addedByOrigPath = new Dictionary<string, DockItemConfig>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < picker.SelectedCandidates.Count; i++)
+            {
+                DesktopShortcutCandidate cand = picker.SelectedCandidates[i];
+                string managedPath = AppDataStore.ImportIfShortcut(cand.SourcePath);
+
+                // Verify the managed copy is genuinely usable before adding/hiding desktop original
+                bool usable = AppDataStore.VerifyShortcutUsable(managedPath);
+
+                DockItemConfig existing = null;
+                for (int j = 0; j < Config.Dock.Items.Count; j++)
+                {
+                    if (string.Equals(Config.Dock.Items[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(Config.Dock.Items[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing = Config.Dock.Items[j];
+                        break;
+                    }
+                }
+
+                DockItemConfig entry;
+                if (existing != null)
+                {
+                    existing.Path = managedPath;
+                    if (string.IsNullOrEmpty(existing.OriginalDesktopPath)) existing.OriginalDesktopPath = cand.SourcePath;
+                    entry = existing;
+                }
+                else
+                {
+                    entry = new DockItemConfig();
+                    entry.Name = cand.Name;
+                    entry.Path = managedPath;
+                    entry.OriginalDesktopPath = cand.SourcePath;
+                    entry.RemovedFromDesktop = false;
+                    Config.Dock.Items.Add(entry);
+                }
+
+                if (picker.HideSelectedFromDesktop && usable &&
+                    !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    verifiedPathsToHide.Add(cand.SourcePath);
+                    addedByOrigPath[cand.SourcePath] = entry;
+                }
+            }
+
+            if (verifiedPathsToHide.Count > 0)
+            {
+                AppDataStore.RemoveDesktopShortcutsSafely(verifiedPathsToHide);
+                for (int i = 0; i < verifiedPathsToHide.Count; i++)
+                {
+                    string orig = verifiedPathsToHide[i];
+                    if (!File.Exists(orig))
+                    {
+                        DockItemConfig entry;
+                        if (addedByOrigPath.TryGetValue(orig, out entry))
+                        {
+                            entry.RemovedFromDesktop = true;
+                        }
+                    }
+                }
+            }
+
+            AppDataStore.Save(Config);
+            if (_dockWin != null) _dockWin.ReloadDockItems();
+        }
+
+        public void RestoreAllHiddenDesktopShortcuts()
+        {
+            int restored = 0;
+            for (int i = 0; i < Config.Dock.Items.Count; i++)
+            {
+                DockItemConfig item = Config.Dock.Items[i];
+                if (item.RemovedFromDesktop || !string.IsNullOrEmpty(item.OriginalDesktopPath))
+                {
+                    if (AppDataStore.RestoreShortcutToDesktop(item))
+                    {
+                        restored++;
+                    }
+                }
+            }
+            AppDataStore.Save(Config);
+            if (restored > 0)
+            {
+                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面！", restored), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show("当前没有需要还原的桌面快捷方式。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -277,6 +395,14 @@ namespace GlassDesk
                 try { Process.Start("explorer.exe", "\"" + Config.FileBox.StoragePath + "\""); } catch { }
             };
             _trayMenu.Items.Add(openBoxDir);
+
+            Forms.ToolStripMenuItem importShortcuts = new Forms.ToolStripMenuItem("从桌面选择导入快捷方式...");
+            importShortcuts.Click += delegate { InvokeUI(delegate { RunDesktopShortcutImportWizard(false); }); };
+            _trayMenu.Items.Add(importShortcuts);
+
+            Forms.ToolStripMenuItem restoreShortcuts = new Forms.ToolStripMenuItem("还原已隐藏的桌面快捷方式");
+            restoreShortcuts.Click += delegate { InvokeUI(RestoreAllHiddenDesktopShortcuts); };
+            _trayMenu.Items.Add(restoreShortcuts);
 
             Forms.ToolStripMenuItem openCfgDir = new Forms.ToolStripMenuItem("打开软件配置与数据目录");
             openCfgDir.Click += delegate

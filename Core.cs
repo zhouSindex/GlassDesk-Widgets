@@ -32,6 +32,20 @@ namespace GlassDesk
 
         [DataMember]
         public string Path { get; set; }
+
+        [DataMember]
+        public string OriginalDesktopPath { get; set; }
+
+        [DataMember]
+        public bool RemovedFromDesktop { get; set; }
+    }
+
+    public class DesktopShortcutCandidate
+    {
+        public string Name { get; set; }
+        public string SourcePath { get; set; }
+        public bool IsPublicDesktop { get; set; }
+        public bool IsSelected { get; set; }
     }
 
     [DataContract]
@@ -261,10 +275,8 @@ namespace GlassDesk
             }
 
             GlassDeskConfig def = GlassDeskConfig.CreateDefault();
-            def.Dock.Items = ScanDesktopShortcuts();
-            def.Initialized = true;
+            def.Initialized = false;
             EnsureDirectory(def.FileBox.StoragePath);
-            Save(def);
             return def;
         }
 
@@ -350,6 +362,230 @@ namespace GlassDesk
             {
             }
             return sourcePath;
+        }
+
+        public static List<DesktopShortcutCandidate> ScanRawDesktopShortcuts()
+        {
+            List<DesktopShortcutCandidate> result = new List<DesktopShortcutCandidate>();
+            HashSet<string> seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string pubDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+            string[] dirs = new string[] { userDesktop, pubDesktop };
+            string[] allowedExts = new string[] { ".lnk", ".url" };
+
+            for (int d = 0; d < dirs.Length; d++)
+            {
+                string dir = dirs[d];
+                bool isPublic = (d == 1);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
+
+                string[] files;
+                try { files = Directory.GetFiles(dir); }
+                catch { continue; }
+
+                Array.Sort(files, StringComparer.CurrentCultureIgnoreCase);
+
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string file = files[i];
+                    string ext = Path.GetExtension(file);
+                    bool ok = false;
+                    for (int e = 0; e < allowedExts.Length; e++)
+                    {
+                        if (string.Equals(ext, allowedExts[e], StringComparison.OrdinalIgnoreCase))
+                        {
+                            ok = true;
+                            break;
+                        }
+                    }
+                    if (!ok) continue;
+
+                    string cleanName = CleanDisplayName(file);
+                    if (string.IsNullOrEmpty(cleanName)) continue;
+                    if (IsSelfName(cleanName)) continue;
+                    if (seenNames.Contains(cleanName)) continue;
+                    seenNames.Add(cleanName);
+
+                    DesktopShortcutCandidate cand = new DesktopShortcutCandidate();
+                    cand.Name = cleanName;
+                    cand.SourcePath = file;
+                    cand.IsPublicDesktop = isPublic;
+                    cand.IsSelected = true;
+                    result.Add(cand);
+                }
+            }
+            return result;
+        }
+
+        public static bool VerifyShortcutUsable(string managedPath)
+        {
+            if (string.IsNullOrEmpty(managedPath) || !File.Exists(managedPath)) return false;
+            try
+            {
+                FileInfo fi = new FileInfo(managedPath);
+                if (fi.Length == 0) return false;
+
+                string ext = Path.GetExtension(managedPath);
+                if (string.Equals(ext, ".url", StringComparison.OrdinalIgnoreCase))
+                {
+                    string text = File.ReadAllText(managedPath, Encoding.UTF8);
+                    return text.IndexOf("URL=", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                if (string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
+                {
+                    Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                    if (shellType == null) return true;
+                    object shell = Activator.CreateInstance(shellType);
+                    try
+                    {
+                        object sc = shellType.InvokeMember(
+                            "CreateShortcut",
+                            System.Reflection.BindingFlags.InvokeMethod,
+                            null,
+                            shell,
+                            new object[] { managedPath });
+                        if (sc == null) return false;
+                        try
+                        {
+                            string target = sc.GetType().InvokeMember(
+                                "TargetPath",
+                                System.Reflection.BindingFlags.GetProperty,
+                                null,
+                                sc,
+                                null) as string;
+                            if (string.IsNullOrEmpty(target))
+                            {
+                                // Some MSI / UWP advertised shortcuts have empty TargetPath but valid shell link data
+                                return fi.Length >= 128;
+                            }
+                            string expanded = Environment.ExpandEnvironmentVariables(target);
+                            return File.Exists(expanded) || Directory.Exists(expanded);
+                        }
+                        finally
+                        {
+                            Marshal.ReleaseComObject(sc);
+                        }
+                    }
+                    finally
+                    {
+                        Marshal.ReleaseComObject(shell);
+                    }
+                }
+
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static int RemoveDesktopShortcutsSafely(List<string> desktopPaths)
+        {
+            if (desktopPaths == null || desktopPaths.Count == 0) return 0;
+
+            int removedCount = 0;
+            List<string> needElevation = new List<string>();
+
+            for (int i = 0; i < desktopPaths.Count; i++)
+            {
+                string p = desktopPaths[i];
+                if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
+                try
+                {
+                    File.Delete(p);
+                    if (!File.Exists(p)) removedCount++;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    needElevation.Add(p);
+                }
+                catch
+                {
+                }
+            }
+
+            if (needElevation.Count > 0)
+            {
+                try
+                {
+                    string tempBat = Path.Combine(Path.GetTempPath(), "glassdesk_clean_" + Guid.NewGuid().ToString("N") + ".cmd");
+                    StringBuilder sb = new StringBuilder();
+                    sb.AppendLine("@echo off");
+                    sb.AppendLine("chcp 65001 >nul");
+                    for (int i = 0; i < needElevation.Count; i++)
+                    {
+                        sb.AppendLine("del /f /q \"" + needElevation[i].Replace("\"", "") + "\"");
+                    }
+                    File.WriteAllText(tempBat, sb.ToString(), new UTF8Encoding(false));
+
+                    ProcessStartInfo psi = new ProcessStartInfo();
+                    psi.FileName = "cmd.exe";
+                    psi.Arguments = "/c \"" + tempBat + "\"";
+                    psi.Verb = "runas";
+                    psi.UseShellExecute = true;
+                    psi.WindowStyle = ProcessWindowStyle.Hidden;
+
+                    Process proc = Process.Start(psi);
+                    if (proc != null)
+                    {
+                        proc.WaitForExit(10000);
+                    }
+                    try { File.Delete(tempBat); } catch { }
+
+                    for (int i = 0; i < needElevation.Count; i++)
+                    {
+                        if (!File.Exists(needElevation[i])) removedCount++;
+                    }
+                }
+                catch
+                {
+                    // User cancelled UAC prompt; keep Public Desktop icons intact safely
+                }
+            }
+
+            return removedCount;
+        }
+
+        public static bool RestoreShortcutToDesktop(DockItemConfig item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Path) || !File.Exists(item.Path)) return false;
+            try
+            {
+                string targetPath = item.OriginalDesktopPath;
+                if (string.IsNullOrEmpty(targetPath))
+                {
+                    string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                    targetPath = Path.Combine(desktop, Path.GetFileName(item.Path));
+                }
+                string parentDir = Path.GetDirectoryName(targetPath);
+                if (string.IsNullOrEmpty(parentDir) || !Directory.Exists(parentDir))
+                {
+                    targetPath = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                        Path.GetFileName(item.Path));
+                }
+                try
+                {
+                    File.Copy(item.Path, targetPath, true);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Fallback to user's own desktop if Public Desktop requires admin
+                    string fallback = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                        Path.GetFileName(item.Path));
+                    File.Copy(item.Path, fallback, true);
+                }
+                item.RemovedFromDesktop = false;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static List<DockItemConfig> ScanDesktopShortcuts()

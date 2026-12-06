@@ -24,6 +24,7 @@ $outExe = Join-Path $dir "GlassDesk.exe"
     /r:"$wpf\PresentationCore.dll" `
     /r:"$wpf\PresentationFramework.dll" `
     "$(Join-Path $dir 'Core.cs')" `
+    "$(Join-Path $dir 'FirstRunPickerWindow.cs')" `
     "$(Join-Path $dir 'ConveyorWindow.cs')" `
     "$(Join-Path $dir 'FileBoxWindow.cs')" `
     "$(Join-Path $dir 'AppMain.cs')"
