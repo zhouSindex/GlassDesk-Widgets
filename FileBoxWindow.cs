@@ -76,6 +76,11 @@ namespace GlassDesk
         private DispatcherTimer _zOrderTimer;
         private bool _isContextMenuOpen = false;
         private bool _allowClose = false;
+        private SolidColorBrush _livePreviewBgBrush;
+        private SolidColorBrush _livePreviewBorderBrush;
+        private bool _inLivePreview = false;
+        private bool _inLiveBorderPreview = false;
+        private int _lastPreviewDarkFlag = -1;
 
         private double _targetScrollY = 0;
         private double _currentScrollY = 0;
@@ -120,6 +125,22 @@ namespace GlassDesk
             PreviewDrop += OnBoxDrop;
             MouseRightButtonUp += OnBoxRightClick;
             LocationChanged += OnBoxLocationChanged;
+        }
+
+        private Border _newFolderBtn;
+        private Border _menuBtn;
+        private Border _closeBtn;
+
+        public void ApplyLanguage()
+        {
+            Title = L.T("box_title");
+            if (_titleLabel != null) _titleLabel.Text = L.T("box_title");
+            if (_headerBar != null) _headerBar.ToolTip = L.T("box_header_tip");
+            if (_emptyLine1Lbl != null) _emptyLine1Lbl.Text = L.T("box_empty_1");
+            if (_emptyLine2Lbl != null) _emptyLine2Lbl.Text = L.T("box_empty_2");
+            if (_newFolderBtn != null) _newFolderBtn.ToolTip = L.T("box_btn_new_folder");
+            if (_menuBtn != null) _menuBtn.ToolTip = L.T("box_btn_menu");
+            if (_closeBtn != null) _closeBtn.ToolTip = L.T("box_btn_close");
         }
 
         public void ForceClose()
@@ -195,12 +216,15 @@ namespace GlassDesk
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Border newFolderBtn = CreateHeaderIconButton("+", "新建文件夹", delegate { CreateNewFolderPrompt(); });
-            Border menuBtn = CreateHeaderIconButton("···", "更多设置与配色", delegate { ShowContextMenu(null); });
-            menuBtn.Margin = new Thickness(4, 0, 0, 0);
+            _newFolderBtn = CreateHeaderIconButton("+", L.T("box_btn_new_folder"), delegate { CreateNewFolderPrompt(); }, false);
+            _menuBtn = CreateHeaderIconButton("···", L.T("box_btn_menu"), delegate { ShowContextMenu(null); }, false);
+            _menuBtn.Margin = new Thickness(3, 0, 0, 0);
+            _closeBtn = CreateHeaderIconButton("×", L.T("box_btn_close"), delegate { _host.SetFileBoxVisible(false); }, true);
+            _closeBtn.Margin = new Thickness(3, 0, 0, 0);
 
-            headerActions.Children.Add(newFolderBtn);
-            headerActions.Children.Add(menuBtn);
+            headerActions.Children.Add(_newFolderBtn);
+            headerActions.Children.Add(_menuBtn);
+            headerActions.Children.Add(_closeBtn);
             Grid.SetColumn(headerActions, 1);
             headerGrid.Children.Add(headerActions);
 
@@ -293,11 +317,11 @@ namespace GlassDesk
             Content = _outerGlassBorder;
         }
 
-        private Border CreateHeaderIconButton(string text, string tooltip, Action onClick)
+        private Border CreateHeaderIconButton(string text, string tooltip, Action onClick, bool isDangerHover)
         {
             Border btn = new Border
             {
-                Width = 24,
+                Width = 23,
                 Height = 22,
                 CornerRadius = new CornerRadius(6),
                 Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)),
@@ -307,7 +331,7 @@ namespace GlassDesk
             TextBlock tb = new TextBlock
             {
                 Text = text,
-                FontSize = 13,
+                FontSize = isDangerHover ? 14 : 13,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -316,7 +340,12 @@ namespace GlassDesk
             btn.Child = tb;
             _headerBtnLabels.Add(tb);
 
-            btn.MouseEnter += delegate { btn.Background = new SolidColorBrush(MediaColor.FromArgb(100, 255, 255, 255)); };
+            btn.MouseEnter += delegate
+            {
+                btn.Background = isDangerHover
+                    ? new SolidColorBrush(MediaColor.FromArgb(145, 232, 92, 102))
+                    : new SolidColorBrush(MediaColor.FromArgb(100, 255, 255, 255));
+            };
             btn.MouseLeave += delegate { btn.Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)); };
             btn.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
             btn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; onClick(); };
@@ -489,13 +518,27 @@ namespace GlassDesk
 
         public void ApplyTheme()
         {
-            ResolvedGlassStyle style = ThemeEngine.Resolve(ActiveTheme);
+            ThemeSettings active = ActiveTheme;
+            ResolvedGlassStyle style = ThemeEngine.Resolve(active);
             _currentAccentBrush = style.AccentSolidBrush;
 
-            _outerGlassBorder.Background = style.OuterBackground;
+            bool isFeather = string.Equals(active.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            if (isFeather)
+            {
+                _outerGlassBorder.CornerRadius = new CornerRadius(0);
+                _outerGlassBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
+                    Width, Height, 44.0, style.R, style.G, style.B, active.FrostLevel, active.FeatherBlend);
+            }
+            else
+            {
+                _outerGlassBorder.CornerRadius = new CornerRadius(10);
+                _outerGlassBorder.Background = style.OuterBackground;
+            }
             _outerGlassBorder.BorderBrush = style.OuterBorderBrush;
-            _headerBar.Background = style.HeaderBgBrush;
-            _headerBar.BorderBrush = style.HeaderBorderBrush;
+            _outerGlassBorder.BorderThickness = style.OuterBorderThickness;
+
+            _headerBar.Background = isFeather ? MediaBrushes.Transparent : style.HeaderBgBrush;
+            _headerBar.BorderBrush = isFeather ? MediaBrushes.Transparent : style.HeaderBorderBrush;
             _badgePill.Background = style.BadgeBgBrush;
             _dropOverlay.Background = style.DropOverlayBgBrush;
 
@@ -513,13 +556,102 @@ namespace GlassDesk
             {
                 if (style.IsTransparentMode)
                 {
-                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, true, NativeMethods.DWMWA_COLOR_NONE);
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, style.UseDwmRoundCorner, NativeMethods.DWMWA_COLOR_NONE);
                 }
                 else
                 {
-                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, style.DwmAbgrColor, true, style.DwmBorderBgr);
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, style.DwmAbgrColor, style.UseDwmRoundCorner, style.DwmBorderBgr);
                 }
             }
+        }
+
+        public void BeginLiveBorderPreview()
+        {
+            if (_inLiveBorderPreview) return;
+            _inLiveBorderPreview = true;
+            if (_livePreviewBorderBrush == null) _livePreviewBorderBrush = new SolidColorBrush(Colors.White);
+            _outerGlassBorder.BorderThickness = new Thickness(1.5);
+            _outerGlassBorder.BorderBrush = _livePreviewBorderBrush;
+            if (_hwnd != IntPtr.Zero)
+            {
+                // Disable DWM outer edge briefly during hover drag so pure WPF GPU border previews at 60fps
+                uint none = NativeMethods.DWMWA_COLOR_NONE;
+                try { NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref none, sizeof(uint)); } catch { }
+            }
+        }
+
+        public void UpdateLiveBorderPreview(byte r, byte g, byte b)
+        {
+            if (!_inLiveBorderPreview) BeginLiveBorderPreview();
+            _livePreviewBorderBrush.Color = MediaColor.FromArgb(230, r, g, b);
+        }
+
+        public void EndLiveBorderPreview()
+        {
+            if (!_inLiveBorderPreview) return;
+            _inLiveBorderPreview = false;
+            ApplyTheme();
+        }
+
+        public void BeginLiveColorPreview()
+        {
+            if (_inLivePreview) return;
+            _inLivePreview = true;
+            _lastPreviewDarkFlag = -1;
+
+            ThemeSettings t = ActiveTheme;
+            bool isNone = string.Equals(t.FrostLevel, "none", StringComparison.OrdinalIgnoreCase);
+            bool isFeather = string.Equals(t.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            if (!isNone && !isFeather && _hwnd != IntPtr.Zero)
+            {
+                // Single DWM call for neutral acrylic blur; every hover/drag color frame runs zero-cost in WPF GPU
+                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND, 0x01808080, true, 0x00E4DCE8);
+            }
+            if (!isFeather)
+            {
+                if (_livePreviewBgBrush == null)
+                {
+                    _livePreviewBgBrush = new SolidColorBrush(Colors.Transparent);
+                }
+                _outerGlassBorder.Background = _livePreviewBgBrush;
+            }
+        }
+
+        public void UpdateLiveColorPreview(byte r, byte g, byte b, byte previewAlpha, bool isDark)
+        {
+            if (!_inLivePreview) BeginLiveColorPreview();
+            ThemeSettings t = ActiveTheme;
+            bool isFeather = string.Equals(t.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            if (isFeather)
+            {
+                _outerGlassBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
+                    Width, Height, 44.0, r, g, b, t.FrostLevel, t.FeatherBlend);
+            }
+            else
+            {
+                _livePreviewBgBrush.Color = MediaColor.FromArgb(previewAlpha, r, g, b);
+            }
+
+            int darkFlag = isDark ? 1 : 0;
+            if (darkFlag != _lastPreviewDarkFlag)
+            {
+                _lastPreviewDarkFlag = darkFlag;
+                MediaBrush fg = isDark
+                    ? new SolidColorBrush(MediaColor.FromArgb(245, 250, 250, 255))
+                    : new SolidColorBrush(MediaColor.FromArgb(242, 34, 24, 48));
+                fg.Freeze();
+                _titleLabel.Foreground = fg;
+                for (int i = 0; i < _headerBtnLabels.Count; i++) _headerBtnLabels[i].Foreground = fg;
+                for (int i = 0; i < _tileLabels.Count; i++) _tileLabels[i].Foreground = fg;
+            }
+        }
+
+        public void EndLiveColorPreview()
+        {
+            if (!_inLivePreview) return;
+            _inLivePreview = false;
+            _lastPreviewDarkFlag = -1;
+            ApplyTheme();
         }
 
         public void ApplyPinMode()
@@ -1201,51 +1333,52 @@ namespace GlassDesk
 
             if (target != null)
             {
-                MenuItem openMi = new MenuItem { Header = "打开 " + target.Name };
+                MenuItem openMi = new MenuItem { Header = L.F("menu_open_item", target.Name) };
                 openMi.Click += delegate { OpenEntry(target); };
                 menu.Items.Add(openMi);
 
-                MenuItem revealMi = new MenuItem { Header = "在资源管理器中定位" };
+                MenuItem revealMi = new MenuItem { Header = L.T("reveal_explorer") };
                 revealMi.Click += delegate { try { Process.Start("explorer.exe", "/select,\"" + target.FullPath + "\""); } catch { } };
                 menu.Items.Add(revealMi);
 
-                MenuItem renameMi = new MenuItem { Header = "重命名..." };
+                MenuItem renameMi = new MenuItem { Header = L.T("rename") };
                 renameMi.Click += delegate { RenameEntryPrompt(target); };
                 menu.Items.Add(renameMi);
 
-                MenuItem moveBackMi = new MenuItem { Header = "移回桌面" };
+                MenuItem moveBackMi = new MenuItem { Header = L.T("move_desktop") };
                 moveBackMi.Click += delegate { MoveEntryBackToDesktop(target); };
                 menu.Items.Add(moveBackMi);
 
-                MenuItem deleteMi = new MenuItem { Header = "移至回收站" };
+                MenuItem deleteMi = new MenuItem { Header = L.T("recycle") };
                 deleteMi.Click += delegate { RecycleEntry(target); };
                 menu.Items.Add(deleteMi);
 
                 menu.Items.Add(new Separator());
             }
 
-            MenuItem newFolderMi = new MenuItem { Header = "新建文件夹..." };
+            MenuItem newFolderMi = new MenuItem { Header = L.T("new_folder_menu") };
             newFolderMi.Click += delegate { CreateNewFolderPrompt(); };
             menu.Items.Add(newFolderMi);
 
-            MenuItem sweepMi = new MenuItem { Header = "一键收纳桌面现有文件/文件夹..." };
+            MenuItem sweepMi = new MenuItem { Header = L.T("sweep_desktop") };
             sweepMi.Click += delegate { SweepDesktopFilesIntoBox(); };
             menu.Items.Add(sweepMi);
 
-            MenuItem openRootMi = new MenuItem { Header = "打开收纳箱真实目录" };
+            MenuItem openRootMi = new MenuItem { Header = L.T("open_storage_dir") };
             openRootMi.Click += delegate { try { Process.Start("explorer.exe", "\"" + _boxCfg.StoragePath + "\""); } catch { } };
             menu.Items.Add(openRootMi);
 
             menu.Items.Add(new Separator());
 
-            MenuItem sortMenu = new MenuItem { Header = "排序方式" };
-            AddSortChoice(sortMenu, "文件夹优先 · 最新在前（默认）", "folders_recent");
-            AddSortChoice(sortMenu, "按最新修改时间", "recent");
-            AddSortChoice(sortMenu, "按名称排序", "name");
+            MenuItem sortMenu = new MenuItem { Header = L.T("sort_mode") };
+            AddSortChoice(sortMenu, L.T("sort_folders_recent"), "folders_recent");
+            AddSortChoice(sortMenu, L.T("sort_recent"), "recent");
+            AddSortChoice(sortMenu, L.T("sort_name"), "name");
             menu.Items.Add(sortMenu);
 
-            MenuItem colorMenu = new MenuItem { Header = "配色色系" };
-            MenuItem frostMenu = new MenuItem { Header = "磨砂透明度" };
+            MenuItem colorMenu = new MenuItem { Header = L.T("menu_color") };
+            MenuItem frostMenu = new MenuItem { Header = L.T("menu_frost") };
+            MenuItem borderMenu = new MenuItem { Header = L.T("menu_border") };
             ThemeEngine.PopulateWpfThemeMenus(
                 colorMenu, frostMenu, ActiveTheme, _config.GlobalTheme.SyncAll, _config.GlobalTheme.SyncTaskbar,
                 delegate(ThemeSettings next, bool syncAll, bool syncTb)
@@ -1256,20 +1389,31 @@ namespace GlassDesk
                 {
                     _host.OpenLiveCustomColorPicker(false);
                 });
+            ThemeEngine.PopulateWpfBorderMenu(
+                borderMenu, ActiveTheme, _config.GlobalTheme.SyncAll, _config.GlobalTheme.SyncTaskbar,
+                delegate(ThemeSettings next, bool syncAll, bool syncTb)
+                {
+                    _host.UpdateTheme(false, next, syncAll, syncTb);
+                },
+                delegate
+                {
+                    _host.OpenLiveCustomBorderPicker(false);
+                });
             menu.Items.Add(colorMenu);
             menu.Items.Add(frostMenu);
+            menu.Items.Add(borderMenu);
 
             menu.Items.Add(new Separator());
 
-            MenuItem pinDesktopMi = new MenuItem { Header = "贴在桌面壁纸上（不遮挡窗口）", IsCheckable = true, IsChecked = _boxCfg.PinToDesktop };
+            MenuItem pinDesktopMi = new MenuItem { Header = L.T("pin_desktop"), IsCheckable = true, IsChecked = _boxCfg.PinToDesktop };
             pinDesktopMi.Click += delegate { _boxCfg.PinToDesktop = true; AppDataStore.Save(_config); ApplyPinMode(); };
             menu.Items.Add(pinDesktopMi);
 
-            MenuItem topmostMi = new MenuItem { Header = "始终悬浮置顶", IsCheckable = true, IsChecked = !_boxCfg.PinToDesktop };
+            MenuItem topmostMi = new MenuItem { Header = L.T("pin_top"), IsCheckable = true, IsChecked = !_boxCfg.PinToDesktop };
             topmostMi.Click += delegate { _boxCfg.PinToDesktop = false; AppDataStore.Save(_config); ApplyPinMode(); };
             menu.Items.Add(topmostMi);
 
-            MenuItem lockMi = new MenuItem { Header = "锁定位置（防止误拖）", IsCheckable = true, IsChecked = _boxCfg.Locked };
+            MenuItem lockMi = new MenuItem { Header = L.T("lock_pos"), IsCheckable = true, IsChecked = _boxCfg.Locked };
             lockMi.Click += delegate
             {
                 _boxCfg.Locked = !_boxCfg.Locked;
@@ -1278,25 +1422,29 @@ namespace GlassDesk
             };
             menu.Items.Add(lockMi);
 
-            MenuItem snapMi = new MenuItem { Header = "还原到屏幕右上角" };
+            MenuItem snapMi = new MenuItem { Header = L.T("reset_box_pos") };
             snapMi.Click += delegate { SnapToTopRight(); };
             menu.Items.Add(snapMi);
 
-            MenuItem hideMi = new MenuItem { Header = "隐藏文件收纳箱（可在托盘恢复）" };
+            MenuItem hideMi = new MenuItem { Header = L.T("close_filebox_hint") };
             hideMi.Click += delegate { _host.SetFileBoxVisible(false); };
             menu.Items.Add(hideMi);
 
-            MenuItem startupMi = new MenuItem { Header = "开机自动启动琉璃桌面", IsCheckable = true, IsChecked = StartupHelper.IsEnabled() };
+            MenuItem langMenu = new MenuItem { Header = L.T("menu_language") };
+            ThemeEngine.PopulateWpfLanguageMenu(langMenu, delegate(string code) { _host.ChangeLanguage(code); });
+            menu.Items.Add(langMenu);
+
+            MenuItem startupMi = new MenuItem { Header = L.T("startup"), IsCheckable = true, IsChecked = StartupHelper.IsEnabled() };
             startupMi.Click += delegate { StartupHelper.SetEnabled(!StartupHelper.IsEnabled()); };
             menu.Items.Add(startupMi);
 
-            MenuItem refreshMi = new MenuItem { Header = "刷新列表" };
+            MenuItem refreshMi = new MenuItem { Header = L.T("refresh") };
             refreshMi.Click += delegate { _iconCache.Clear(); ReloadItems(); };
             menu.Items.Add(refreshMi);
 
             menu.Items.Add(new Separator());
 
-            MenuItem exitMi = new MenuItem { Header = "退出琉璃桌面" };
+            MenuItem exitMi = new MenuItem { Header = L.T("exit_app") };
             exitMi.Click += delegate { _host.ExitAll(); };
             menu.Items.Add(exitMi);
 

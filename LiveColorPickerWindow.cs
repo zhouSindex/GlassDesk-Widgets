@@ -20,12 +20,19 @@ namespace GlassDesk
         private Action<byte, byte, byte> _onLivePreview;
         private byte _origR, _origG, _origB;
 
-        // Locked (clicked) HSV vs hovered preview
+        // Locked (clicked) HSV vs hovered preview (coalesced per display frame)
         private double _lockedH, _lockedS, _lockedV;
-        private double _previewH, _previewS, _previewV;
+        private double _pendingH, _pendingS, _pendingV;
+        private bool _pendingNotify = false;
+        private bool _frameDirty = false;
         private bool _isDraggingSv = false;
         private bool _isDraggingHue = false;
         private bool _updatingHexText = false;
+
+        // Reusable mutable brushes — zero per-frame allocations
+        private SolidColorBrush _svHueBrush;
+        private SolidColorBrush _previewChipBrush;
+        private SolidColorBrush _okBtnBrush;
 
         private Canvas _svCanvas;
         private Border _svBaseHueLayer;
@@ -56,8 +63,18 @@ namespace GlassDesk
             new byte[] {  42,  44,  58 }  // 曜石烟黑
         };
 
+        private string _headerTitle;
+        private string _headerSubtitle;
+
         public LiveColorPickerWindow(byte initialR, byte initialG, byte initialB, Action<byte, byte, byte> onLivePreview)
+            : this(initialR, initialG, initialB, onLivePreview, L.T("picker_color_title"), L.T("picker_color_sub"))
         {
+        }
+
+        public LiveColorPickerWindow(byte initialR, byte initialG, byte initialB, Action<byte, byte, byte> onLivePreview, string headerTitle, string headerSubtitle)
+        {
+            _headerTitle = string.IsNullOrEmpty(headerTitle) ? L.T("picker_color_title") : headerTitle;
+            _headerSubtitle = string.IsNullOrEmpty(headerSubtitle) ? L.T("picker_color_sub") : headerSubtitle;
             _origR = initialR;
             _origG = initialG;
             _origB = initialB;
@@ -68,11 +85,15 @@ namespace GlassDesk
             Confirmed = false;
 
             RgbToHsv(initialR, initialG, initialB, out _lockedH, out _lockedS, out _lockedV);
-            _previewH = _lockedH;
-            _previewS = _lockedS;
-            _previewV = _lockedV;
+            _pendingH = _lockedH;
+            _pendingS = _lockedS;
+            _pendingV = _lockedV;
 
-            Title = "自定义磨砂配色（移动鼠标实时预览）";
+            _svHueBrush = new SolidColorBrush(Colors.MediumPurple);
+            _previewChipBrush = new SolidColorBrush(MediaColor.FromRgb(initialR, initialG, initialB));
+            _okBtnBrush = new SolidColorBrush(MediaColor.FromRgb(138, 96, 224));
+
+            Title = _headerTitle + "（移动鼠标实时预览）";
             Width = 324;
             Height = 406;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -81,7 +102,8 @@ namespace GlassDesk
             Background = new SolidColorBrush(MediaColor.FromRgb(250, 248, 255));
 
             BuildUI();
-            SyncVisualsFromHsv(_lockedH, _lockedS, _lockedV, false);
+            ApplyHsvImmediate(_lockedH, _lockedS, _lockedV, false);
+            CompositionTarget.Rendering += OnPickerRendering;
         }
 
         private void BuildUI()
@@ -90,7 +112,7 @@ namespace GlassDesk
 
             root.Children.Add(new TextBlock
             {
-                Text = "实时磨砂调色盘",
+                Text = _headerTitle,
                 FontSize = 15,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -98,7 +120,7 @@ namespace GlassDesk
             });
             root.Children.Add(new TextBlock
             {
-                Text = "鼠标划过色盘即可实时预览整个界面变色，点击锁定颜色",
+                Text = _headerSubtitle,
                 FontSize = 11,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 Foreground = new SolidColorBrush(MediaColor.FromRgb(118, 102, 148)),
@@ -118,7 +140,7 @@ namespace GlassDesk
             };
 
             Grid svLayers = new Grid();
-            _svBaseHueLayer = new Border { Background = MediaBrushes.MediumPurple };
+            _svBaseHueLayer = new Border { Background = _svHueBrush };
             svLayers.Children.Add(_svBaseHueLayer);
 
             // White -> Transparent horizontal gradient (Saturation)
@@ -279,6 +301,7 @@ namespace GlassDesk
                 Width = 34,
                 Height = 30,
                 CornerRadius = new CornerRadius(7),
+                Background = _previewChipBrush,
                 BorderBrush = new SolidColorBrush(MediaColor.FromArgb(140, 140, 135, 155)),
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 10, 0)
@@ -322,7 +345,7 @@ namespace GlassDesk
 
             Button cancelBtn = new Button
             {
-                Content = "取消还原",
+                Content = L.T("cancel_restore"),
                 Width = 86,
                 Height = 32,
                 FontSize = 12.5,
@@ -344,13 +367,13 @@ namespace GlassDesk
 
             _okBtn = new Button
             {
-                Content = "确定应用",
+                Content = L.T("apply"),
                 Width = 104,
                 Height = 32,
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
-                Background = new SolidColorBrush(MediaColor.FromRgb(138, 96, 224)),
+                Background = _okBtnBrush,
                 Foreground = MediaBrushes.White,
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
@@ -376,6 +399,7 @@ namespace GlassDesk
 
             Closed += delegate
             {
+                CompositionTarget.Rendering -= OnPickerRendering;
                 if (!Confirmed && _onLivePreview != null)
                 {
                     // Roll back the live desktop theme if cancelled
@@ -501,13 +525,28 @@ namespace GlassDesk
 
         private void SyncVisualsFromHsv(double h, double s, double v, bool notifyLive)
         {
-            _previewH = h;
-            _previewS = s;
-            _previewV = v;
+            // Coalesce high-frequency mouse moves (125-1000Hz) to 1 smooth update per display VSync frame
+            _pendingH = h;
+            _pendingS = s;
+            _pendingV = v;
+            if (notifyLive) _pendingNotify = true;
+            _frameDirty = true;
+        }
 
+        private void OnPickerRendering(object sender, EventArgs e)
+        {
+            if (!_frameDirty) return;
+            _frameDirty = false;
+            bool notify = _pendingNotify;
+            _pendingNotify = false;
+            ApplyHsvImmediate(_pendingH, _pendingS, _pendingV, notify);
+        }
+
+        private void ApplyHsvImmediate(double h, double s, double v, bool notifyLive)
+        {
             byte hr, hg, hb;
             HsvToRgb(h, 1.0, 1.0, out hr, out hg, out hb);
-            _svBaseHueLayer.Background = new SolidColorBrush(MediaColor.FromRgb(hr, hg, hb));
+            _svHueBrush.Color = MediaColor.FromRgb(hr, hg, hb);
 
             Canvas.SetLeft(_svThumb, Math.Max(0, Math.Min(SvWidth, s * SvWidth)) - 7);
             Canvas.SetTop(_svThumb, Math.Max(0, Math.Min(SvHeight, (1.0 - v) * SvHeight)) - 7);
@@ -517,20 +556,17 @@ namespace GlassDesk
 
             byte r, g, b;
             HsvToRgb(h, s, v, out r, out g, out b);
-            _previewChip.Background = new SolidColorBrush(MediaColor.FromRgb(r, g, b));
+            _previewChipBrush.Color = MediaColor.FromRgb(r, g, b);
             _rgbLabel.Text = string.Format("RGB {0},{1},{2}", r, g, b);
 
-            // Also tint the OK button subtly for visual delight
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
             if (luma < 175)
             {
-                _okBtn.Background = new SolidColorBrush(MediaColor.FromRgb(r, g, b));
-                _okBtn.Foreground = MediaBrushes.White;
+                _okBtnBrush.Color = MediaColor.FromRgb(r, g, b);
             }
             else
             {
-                _okBtn.Background = new SolidColorBrush(MediaColor.FromRgb((byte)(r * 0.65), (byte)(g * 0.65), (byte)(b * 0.65)));
-                _okBtn.Foreground = MediaBrushes.White;
+                _okBtnBrush.Color = MediaColor.FromRgb((byte)(r * 0.65), (byte)(g * 0.65), (byte)(b * 0.65));
             }
 
             if (!_hexInput.IsKeyboardFocused)

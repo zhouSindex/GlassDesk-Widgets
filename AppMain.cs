@@ -17,7 +17,10 @@ namespace GlassDesk
         private FileBoxWindow _boxWin;
         private Forms.NotifyIcon _trayIcon;
         private Forms.ContextMenuStrip _trayMenu;
-        private DateTime _lastTaskbarPreviewSyncUtc = DateTime.MinValue;
+        private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
+        private string _pendingTaskbarHex = null;
+
+        private bool _hasRestoredOnExit = false;
 
         public void Start()
         {
@@ -29,6 +32,18 @@ namespace GlassDesk
                 Config.Initialized = true;
                 AppDataStore.Save(Config);
             }
+            else if (Config.Dock.AutoCollectAndRestoreDesktop)
+            {
+                AutoCollectDesktopShortcutsOnStartup();
+            }
+
+            if (Application.Current != null)
+            {
+                Application.Current.SessionEnding += delegate
+                {
+                    RestoreCollectedShortcutsOnExit();
+                };
+            }
 
             _dockWin = new ConveyorWindow(this);
             _boxWin = new FileBoxWindow(this);
@@ -36,18 +51,139 @@ namespace GlassDesk
             if (Config.Dock.Visible) _dockWin.Show();
             if (Config.FileBox.Visible) _boxWin.Show();
 
+            if (_dockWin != null) _dockWin.ApplyLanguage();
+            if (_boxWin != null) _boxWin.ApplyLanguage();
+
             SetupTrayIcon();
 
             // Helpful subtle balloon tip so a friend immediately knows where the widgets live
             try
             {
-                _trayIcon.BalloonTipTitle = "琉璃桌面 GlassDesk 已就绪";
-                _trayIcon.BalloonTipText = "顶部应用传送带与右上角 3×3 文件收纳箱已浮现在壁纸上方（右键组件或本图标可随时换色、置顶与设置）。";
+                _trayIcon.BalloonTipTitle = L.T("balloon_title");
+                _trayIcon.BalloonTipText = L.T("balloon_text");
                 _trayIcon.BalloonTipIcon = Forms.ToolTipIcon.Info;
                 _trayIcon.ShowBalloonTip(4000);
             }
             catch
             {
+            }
+        }
+
+        private void AutoCollectDesktopShortcutsOnStartup()
+        {
+            List<DesktopShortcutCandidate> candidates = AppDataStore.ScanRawDesktopShortcuts();
+            if (candidates.Count == 0) return;
+
+            Dictionary<string, System.Drawing.Point> posMap = DesktopIconPositioner.CaptureAllDesktopIconPositions();
+            HashSet<string> excluded = new HashSet<string>(
+                Config.Dock.ExcludedShortcutNames ?? new List<string>(),
+                StringComparer.OrdinalIgnoreCase);
+
+            List<string> verifiedPathsToHide = new List<string>();
+            Dictionary<string, DockItemConfig> byOrigPath = new Dictionary<string, DockItemConfig>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                DesktopShortcutCandidate cand = candidates[i];
+                if (excluded.Contains(cand.Name)) continue;
+
+                string managedPath = AppDataStore.ImportIfShortcut(cand.SourcePath);
+                bool usable = AppDataStore.VerifyShortcutUsable(managedPath);
+
+                DockItemConfig entry = null;
+                for (int j = 0; j < Config.Dock.Items.Count; j++)
+                {
+                    if (string.Equals(Config.Dock.Items[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(Config.Dock.Items[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entry = Config.Dock.Items[j];
+                        break;
+                    }
+                }
+
+                if (entry == null)
+                {
+                    entry = new DockItemConfig();
+                    entry.Name = cand.Name;
+                    entry.Path = managedPath;
+                    Config.Dock.Items.Add(entry);
+                }
+                else
+                {
+                    entry.Path = managedPath;
+                }
+
+                entry.OriginalDesktopPath = cand.SourcePath;
+                System.Drawing.Point pt;
+                if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                {
+                    entry.OrigDesktopX = pt.X;
+                    entry.OrigDesktopY = pt.Y;
+                    entry.HasOrigPos = true;
+                }
+
+                if (usable && !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    verifiedPathsToHide.Add(cand.SourcePath);
+                    byOrigPath[cand.SourcePath] = entry;
+                }
+            }
+
+            if (verifiedPathsToHide.Count > 0)
+            {
+                AppDataStore.RemoveDesktopShortcutsSafely(verifiedPathsToHide);
+                for (int i = 0; i < verifiedPathsToHide.Count; i++)
+                {
+                    string orig = verifiedPathsToHide[i];
+                    if (!File.Exists(orig))
+                    {
+                        DockItemConfig entry;
+                        if (byOrigPath.TryGetValue(orig, out entry))
+                        {
+                            entry.RemovedFromDesktop = true;
+                        }
+                    }
+                }
+            }
+
+            AppDataStore.Save(Config);
+        }
+
+        private static bool TryFindIconPos(Dictionary<string, System.Drawing.Point> posMap, string cleanName, string fullPath, out System.Drawing.Point pt)
+        {
+            pt = new System.Drawing.Point();
+            if (posMap == null || posMap.Count == 0) return false;
+            if (!string.IsNullOrEmpty(cleanName) && posMap.TryGetValue(cleanName, out pt)) return true;
+            string rawNoExt = Path.GetFileNameWithoutExtension(fullPath ?? "");
+            if (!string.IsNullOrEmpty(rawNoExt) && posMap.TryGetValue(rawNoExt, out pt)) return true;
+            string rawFile = Path.GetFileName(fullPath ?? "");
+            if (!string.IsNullOrEmpty(rawFile) && posMap.TryGetValue(rawFile, out pt)) return true;
+            return false;
+        }
+
+        private void RestoreCollectedShortcutsOnExit()
+        {
+            if (_hasRestoredOnExit) return;
+            _hasRestoredOnExit = true;
+            if (!Config.Dock.AutoCollectAndRestoreDesktop) return;
+
+            List<DockItemConfig> restoredList = new List<DockItemConfig>();
+            for (int i = 0; i < Config.Dock.Items.Count; i++)
+            {
+                DockItemConfig item = Config.Dock.Items[i];
+                if (item.RemovedFromDesktop)
+                {
+                    if (AppDataStore.RestoreShortcutToDesktop(item))
+                    {
+                        restoredList.Add(item);
+                    }
+                }
+            }
+
+            if (restoredList.Count > 0)
+            {
+                AppDataStore.Save(Config);
+                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList);
             }
         }
 
@@ -63,9 +199,38 @@ namespace GlassDesk
                 return;
             }
 
+            // Capture current exact desktop icon coordinates before hiding anything
+            Dictionary<string, System.Drawing.Point> posMap = DesktopIconPositioner.CaptureAllDesktopIconPositions();
+
             FirstRunPickerWindow picker = new FirstRunPickerWindow(candidates);
             bool? res = picker.ShowDialog();
             if (res != true || !picker.Confirmed) return;
+
+            HashSet<string> selectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < picker.SelectedCandidates.Count; i++)
+            {
+                selectedNames.Add(picker.SelectedCandidates[i].Name);
+            }
+
+            // Remember explicitly unchecked items so startup auto-collect respects the user's choice
+            if (Config.Dock.ExcludedShortcutNames == null) Config.Dock.ExcludedShortcutNames = new List<string>();
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string nm = candidates[i].Name;
+                if (selectedNames.Contains(nm))
+                {
+                    Config.Dock.ExcludedShortcutNames.RemoveAll(delegate(string s) { return string.Equals(s, nm, StringComparison.OrdinalIgnoreCase); });
+                }
+                else
+                {
+                    bool alreadyExcl = false;
+                    for (int k = 0; k < Config.Dock.ExcludedShortcutNames.Count; k++)
+                    {
+                        if (string.Equals(Config.Dock.ExcludedShortcutNames[k], nm, StringComparison.OrdinalIgnoreCase)) { alreadyExcl = true; break; }
+                    }
+                    if (!alreadyExcl) Config.Dock.ExcludedShortcutNames.Add(nm);
+                }
+            }
 
             List<string> verifiedPathsToHide = new List<string>();
             Dictionary<string, DockItemConfig> addedByOrigPath = new Dictionary<string, DockItemConfig>(StringComparer.OrdinalIgnoreCase);
@@ -93,7 +258,7 @@ namespace GlassDesk
                 if (existing != null)
                 {
                     existing.Path = managedPath;
-                    if (string.IsNullOrEmpty(existing.OriginalDesktopPath)) existing.OriginalDesktopPath = cand.SourcePath;
+                    existing.OriginalDesktopPath = cand.SourcePath;
                     entry = existing;
                 }
                 else
@@ -104,6 +269,14 @@ namespace GlassDesk
                     entry.OriginalDesktopPath = cand.SourcePath;
                     entry.RemovedFromDesktop = false;
                     Config.Dock.Items.Add(entry);
+                }
+
+                System.Drawing.Point pt;
+                if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                {
+                    entry.OrigDesktopX = pt.X;
+                    entry.OrigDesktopY = pt.Y;
+                    entry.HasOrigPos = true;
                 }
 
                 if (picker.HideSelectedFromDesktop && usable &&
@@ -137,7 +310,7 @@ namespace GlassDesk
 
         public void RestoreAllHiddenDesktopShortcuts()
         {
-            int restored = 0;
+            List<DockItemConfig> restoredList = new List<DockItemConfig>();
             for (int i = 0; i < Config.Dock.Items.Count; i++)
             {
                 DockItemConfig item = Config.Dock.Items[i];
@@ -145,18 +318,35 @@ namespace GlassDesk
                 {
                     if (AppDataStore.RestoreShortcutToDesktop(item))
                     {
-                        restored++;
+                        restoredList.Add(item);
                     }
                 }
             }
             AppDataStore.Save(Config);
-            if (restored > 0)
+            if (restoredList.Count > 0)
             {
-                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面！", restored), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList);
+                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面原位（若原位已被占据则已按顺序摆放）！", restoredList.Count), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
                 MessageBox.Show("当前没有需要还原的桌面快捷方式。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        public void ChangeLanguage(string langCode)
+        {
+            L.CurrentLanguage = langCode;
+            Config.Language = L.CurrentLanguage;
+            AppDataStore.Save(Config);
+
+            if (_dockWin != null) _dockWin.ApplyLanguage();
+            if (_boxWin != null) _boxWin.ApplyLanguage();
+            if (_trayIcon != null)
+            {
+                string tip = L.T("tray_tip");
+                if (tip.Length > 63) tip = tip.Substring(0, 63);
+                _trayIcon.Text = tip;
             }
         }
 
@@ -170,6 +360,9 @@ namespace GlassDesk
                 Config.GlobalTheme.ColorPreset = nextTheme.ColorPreset;
                 Config.GlobalTheme.CustomHex = nextTheme.CustomHex;
                 Config.GlobalTheme.FrostLevel = nextTheme.FrostLevel;
+                Config.GlobalTheme.BorderMode = nextTheme.BorderMode;
+                Config.GlobalTheme.BorderCustomHex = nextTheme.BorderCustomHex;
+                Config.GlobalTheme.FeatherBlend = nextTheme.FeatherBlend;
 
                 Config.Dock.LocalTheme = nextTheme.Clone();
                 Config.FileBox.LocalTheme = nextTheme.Clone();
@@ -206,73 +399,216 @@ namespace GlassDesk
             byte initR, initG, initB;
             ThemeEngine.ResolveRgb(active.ColorPreset, active.CustomHex, out initR, out initG, out initB);
 
+            // Compute fast WPF preview alpha matching the user's selected frost level
+            byte previewAlpha;
+            byte tbAlpha;
+            string frost = active.FrostLevel ?? "clear";
+            if (string.Equals(frost, "none", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 0; tbAlpha = 0x00; }
+            else if (string.Equals(frost, "ice", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 46; tbAlpha = 0x30; }
+            else if (string.Equals(frost, "soft", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 126; tbAlpha = 0x78; }
+            else if (string.Equals(frost, "rich", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 178; tbAlpha = 0xA6; }
+            else { previewAlpha = 82; tbAlpha = 0x52; }
+
+            // Put target widget(s) into zero-DWM-rebuild GPU preview mode ONCE
+            if (syncAll)
+            {
+                if (_dockWin != null) _dockWin.BeginLiveColorPreview();
+                if (_boxWin != null) _boxWin.BeginLiveColorPreview();
+            }
+            else if (fromDock)
+            {
+                if (_dockWin != null) _dockWin.BeginLiveColorPreview();
+            }
+            else
+            {
+                if (_boxWin != null) _boxWin.BeginLiveColorPreview();
+            }
+
+            if (_taskbarDebounceTimer == null)
+            {
+                _taskbarDebounceTimer = new System.Windows.Threading.DispatcherTimer();
+                _taskbarDebounceTimer.Interval = TimeSpan.FromMilliseconds(280);
+                _taskbarDebounceTimer.Tick += delegate
+                {
+                    _taskbarDebounceTimer.Stop();
+                    string hexToWrite = _pendingTaskbarHex;
+                    if (!string.IsNullOrEmpty(hexToWrite))
+                    {
+                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(hexToWrite); });
+                    }
+                };
+            }
+
             LiveColorPickerWindow picker = new LiveColorPickerWindow(initR, initG, initB, delegate(byte r, byte g, byte b)
             {
-                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", r, g, b);
-                ApplyLivePreviewRgb(fromDock, hex, syncAll, syncTb);
+                bool isDark = (previewAlpha == 0) || ((0.299 * r + 0.587 * g + 0.114 * b) < 118.0);
+                if (syncAll)
+                {
+                    if (_dockWin != null) _dockWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    if (_boxWin != null) _boxWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    if (syncTb)
+                    {
+                        _pendingTaskbarHex = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", r, g, b, tbAlpha);
+                        _taskbarDebounceTimer.Stop();
+                        _taskbarDebounceTimer.Start();
+                    }
+                }
+                else if (fromDock)
+                {
+                    if (_dockWin != null) _dockWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                }
+                else
+                {
+                    if (_boxWin != null) _boxWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                }
             });
 
+            // Initialize preview tint immediately so the transition is seamless
+            bool initDark = (previewAlpha == 0) || ((0.299 * initR + 0.587 * initG + 0.114 * initB) < 118.0);
+            if (syncAll)
+            {
+                if (_dockWin != null) _dockWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
+                if (_boxWin != null) _boxWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
+            }
+            else if (fromDock)
+            {
+                if (_dockWin != null) _dockWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
+            }
+            else
+            {
+                if (_boxWin != null) _boxWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
+            }
+
             bool? res = picker.ShowDialog();
+
+            if (_taskbarDebounceTimer != null) _taskbarDebounceTimer.Stop();
+            _pendingTaskbarHex = null;
+
             if (res == true && picker.Confirmed)
             {
                 ThemeSettings committed = active.Clone();
                 committed.ColorPreset = "custom";
                 committed.CustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
-                UpdateTheme(fromDock, committed, syncAll, syncTb);
+
+                if (syncAll)
+                {
+                    Config.GlobalTheme.ColorPreset = committed.ColorPreset;
+                    Config.GlobalTheme.CustomHex = committed.CustomHex;
+                    Config.Dock.LocalTheme = committed.Clone();
+                    Config.FileBox.LocalTheme = committed.Clone();
+                }
+                else if (fromDock) Config.Dock.LocalTheme = committed.Clone();
+                else Config.FileBox.LocalTheme = committed.Clone();
+
+                AppDataStore.Save(Config);
+                if (_dockWin != null) _dockWin.EndLiveColorPreview();
+                if (_boxWin != null) _boxWin.EndLiveColorPreview();
+                if (syncAll && syncTb)
+                {
+                    string finalTbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                    ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(finalTbHex); });
+                }
+                UpdateTrayIconColor();
             }
             else
             {
-                // Restore original themes cleanly if cancelled
                 Config.GlobalTheme = origGlobal;
                 Config.Dock.LocalTheme = origDock;
                 Config.FileBox.LocalTheme = origBox;
-                if (_dockWin != null) _dockWin.ApplyTheme();
-                if (_boxWin != null) _boxWin.ApplyTheme();
+                if (_dockWin != null) _dockWin.EndLiveColorPreview();
+                if (_boxWin != null) _boxWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
-                    ResolvedGlassStyle origResolved = ThemeEngine.Resolve(Config.GlobalTheme);
-                    ThemeEngine.SyncTranslucentTB(origResolved.TaskbarRgbaHex);
+                    string origTbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                    ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(origTbHex); });
                 }
                 UpdateTrayIconColor();
             }
         }
 
-        private void ApplyLivePreviewRgb(bool fromDock, string hex, bool syncAll, bool syncTaskbar)
+        public void OpenLiveCustomBorderPicker(bool fromDock)
         {
+            bool syncAll = Config.GlobalTheme.SyncAll;
+            bool syncTb = Config.GlobalTheme.SyncTaskbar;
+
+            ThemeSettings active = syncAll ? Config.GlobalTheme : (fromDock ? Config.Dock.LocalTheme : Config.FileBox.LocalTheme);
+            byte initR, initG, initB;
+            if (!ThemeEngine.TryParseHexRgb(active.BorderCustomHex, out initR, out initG, out initB))
+            {
+                initR = 255; initG = 255; initB = 255;
+            }
+
             if (syncAll)
             {
-                Config.GlobalTheme.ColorPreset = "custom";
-                Config.GlobalTheme.CustomHex = hex;
-                Config.Dock.LocalTheme.ColorPreset = "custom";
-                Config.Dock.LocalTheme.CustomHex = hex;
-                Config.FileBox.LocalTheme.ColorPreset = "custom";
-                Config.FileBox.LocalTheme.CustomHex = hex;
-
-                if (_dockWin != null) _dockWin.ApplyTheme();
-                if (_boxWin != null) _boxWin.ApplyTheme();
-
-                if (syncTaskbar && (DateTime.UtcNow - _lastTaskbarPreviewSyncUtc).TotalMilliseconds >= 120)
-                {
-                    _lastTaskbarPreviewSyncUtc = DateTime.UtcNow;
-                    ResolvedGlassStyle resolved = ThemeEngine.Resolve(Config.GlobalTheme);
-                    ThemeEngine.SyncTranslucentTB(resolved.TaskbarRgbaHex);
-                }
+                if (_dockWin != null) _dockWin.BeginLiveBorderPreview();
+                if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
+            }
+            else if (fromDock)
+            {
+                if (_dockWin != null) _dockWin.BeginLiveBorderPreview();
             }
             else
             {
-                if (fromDock)
-                {
-                    Config.Dock.LocalTheme.ColorPreset = "custom";
-                    Config.Dock.LocalTheme.CustomHex = hex;
-                    if (_dockWin != null) _dockWin.ApplyTheme();
-                }
-                else
-                {
-                    Config.FileBox.LocalTheme.ColorPreset = "custom";
-                    Config.FileBox.LocalTheme.CustomHex = hex;
-                    if (_boxWin != null) _boxWin.ApplyTheme();
-                }
+                if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
             }
+
+            LiveColorPickerWindow picker = new LiveColorPickerWindow(
+                initR, initG, initB,
+                delegate(byte r, byte g, byte b)
+                {
+                    if (syncAll)
+                    {
+                        if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(r, g, b);
+                        if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
+                    }
+                    else if (fromDock)
+                    {
+                        if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(r, g, b);
+                    }
+                    else
+                    {
+                        if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
+                    }
+                },
+                L.T("picker_border_title"),
+                L.T("picker_border_sub"));
+
+            if (syncAll)
+            {
+                if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(initR, initG, initB);
+                if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(initR, initG, initB);
+            }
+            else if (fromDock)
+            {
+                if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(initR, initG, initB);
+            }
+            else
+            {
+                if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(initR, initG, initB);
+            }
+
+            bool? res = picker.ShowDialog();
+            if (res == true && picker.Confirmed)
+            {
+                ThemeSettings committed = active.Clone();
+                committed.BorderMode = "custom";
+                committed.BorderCustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
+
+                if (syncAll)
+                {
+                    Config.GlobalTheme.BorderMode = committed.BorderMode;
+                    Config.GlobalTheme.BorderCustomHex = committed.BorderCustomHex;
+                    Config.Dock.LocalTheme = committed.Clone();
+                    Config.FileBox.LocalTheme = committed.Clone();
+                }
+                else if (fromDock) Config.Dock.LocalTheme = committed.Clone();
+                else Config.FileBox.LocalTheme = committed.Clone();
+
+                AppDataStore.Save(Config);
+            }
+
+            if (_dockWin != null) _dockWin.EndLiveBorderPreview();
+            if (_boxWin != null) _boxWin.EndLiveBorderPreview();
         }
 
         public void SetDockVisible(bool visible)
@@ -341,6 +677,7 @@ namespace GlassDesk
 
         public void ExitAll()
         {
+            RestoreCollectedShortcutsOnExit();
             AppDataStore.Save(Config);
             if (_dockWin != null) _dockWin.ForceClose();
             if (_boxWin != null) _boxWin.ForceClose();
@@ -356,7 +693,9 @@ namespace GlassDesk
         private void SetupTrayIcon()
         {
             _trayIcon = new Forms.NotifyIcon();
-            _trayIcon.Text = "琉璃桌面 GlassDesk（右键管理 / 双击置顶查看）";
+            string trayTip = L.T("tray_tip");
+            if (trayTip.Length > 63) trayTip = trayTip.Substring(0, 63);
+            _trayIcon.Text = trayTip;
             _trayIcon.Icon = CreateTrayIcon(Config.GlobalTheme);
             _trayIcon.Visible = true;
 
@@ -388,24 +727,42 @@ namespace GlassDesk
         {
             _trayMenu.Items.Clear();
 
-            Forms.ToolStripMenuItem dockVis = new Forms.ToolStripMenuItem("显示顶部应用传送带");
+            Forms.ToolStripMenuItem dockVis = new Forms.ToolStripMenuItem(L.T("tray_show_dock"));
             dockVis.Checked = Config.Dock.Visible;
             dockVis.Click += delegate { InvokeUI(delegate { SetDockVisible(!Config.Dock.Visible); }); };
             _trayMenu.Items.Add(dockVis);
 
-            Forms.ToolStripMenuItem boxVis = new Forms.ToolStripMenuItem("显示右上角 3×3 文件收纳箱");
+            Forms.ToolStripMenuItem boxVis = new Forms.ToolStripMenuItem(L.T("tray_show_box"));
             boxVis.Checked = Config.FileBox.Visible;
             boxVis.Click += delegate { InvokeUI(delegate { SetFileBoxVisible(!Config.FileBox.Visible); }); };
             _trayMenu.Items.Add(boxVis);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
+            // Scroll mode + App order manager
+            Forms.ToolStripMenuItem scrollSub = new Forms.ToolStripMenuItem(L.T("menu_scroll_mode"));
+            Forms.ToolStripMenuItem modeLoop = new Forms.ToolStripMenuItem(L.T("mode_loop"));
+            modeLoop.Checked = Config.Dock.LoopScrolling;
+            modeLoop.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetLoopScrolling(true); }); };
+            Forms.ToolStripMenuItem modeStatic = new Forms.ToolStripMenuItem(L.T("mode_static"));
+            modeStatic.Checked = !Config.Dock.LoopScrolling;
+            modeStatic.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetLoopScrolling(false); }); };
+            scrollSub.DropDownItems.Add(modeLoop);
+            scrollSub.DropDownItems.Add(modeStatic);
+            _trayMenu.Items.Add(scrollSub);
+
+            Forms.ToolStripMenuItem orderMi = new Forms.ToolStripMenuItem(L.T("menu_manage_order"));
+            orderMi.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.OpenOrderManager(); }); };
+            _trayMenu.Items.Add(orderMi);
+
+            _trayMenu.Items.Add(new Forms.ToolStripSeparator());
+
             // Color submenu
-            Forms.ToolStripMenuItem colorSub = new Forms.ToolStripMenuItem("切换配色色系");
+            Forms.ToolStripMenuItem colorSub = new Forms.ToolStripMenuItem(L.T("menu_color"));
             for (int i = 0; i < ThemeEngine.Presets.Length; i++)
             {
                 ColorPresetDef preset = ThemeEngine.Presets[i];
-                Forms.ToolStripMenuItem ci = new Forms.ToolStripMenuItem(preset.DisplayName);
+                Forms.ToolStripMenuItem ci = new Forms.ToolStripMenuItem(L.T("preset_" + preset.Key));
                 ci.Checked = string.Equals(Config.GlobalTheme.ColorPreset, preset.Key, StringComparison.OrdinalIgnoreCase);
                 ci.Image = CreateSwatchBitmap(preset.R, preset.G, preset.B);
                 ci.Click += delegate
@@ -420,7 +777,7 @@ namespace GlassDesk
                 colorSub.DropDownItems.Add(ci);
             }
             colorSub.DropDownItems.Add(new Forms.ToolStripSeparator());
-            Forms.ToolStripMenuItem customCi = new Forms.ToolStripMenuItem("自定义实时取色...");
+            Forms.ToolStripMenuItem customCi = new Forms.ToolStripMenuItem(L.T("custom_color"));
             customCi.Checked = string.Equals(Config.GlobalTheme.ColorPreset, "custom", StringComparison.OrdinalIgnoreCase);
             customCi.Click += delegate
             {
@@ -430,62 +787,155 @@ namespace GlassDesk
             _trayMenu.Items.Add(colorSub);
 
             // Frost submenu
-            Forms.ToolStripMenuItem frostSub = new Forms.ToolStripMenuItem("磨砂透明度");
-            AddTrayFrostItem(frostSub, "极透轻磨砂（~18%）", "ice");
-            AddTrayFrostItem(frostSub, "清透磨砂（~30% 推荐）", "clear");
-            AddTrayFrostItem(frostSub, "柔和磨砂（~45%）", "soft");
-            AddTrayFrostItem(frostSub, "浓郁雾面（~65%）", "rich");
-            AddTrayFrostItem(frostSub, "纯透明无背景（0%）", "none");
+            Forms.ToolStripMenuItem frostSub = new Forms.ToolStripMenuItem(L.T("menu_frost"));
+            AddTrayFrostItem(frostSub, L.T("frost_ice"), "ice");
+            AddTrayFrostItem(frostSub, L.T("frost_clear"), "clear");
+            AddTrayFrostItem(frostSub, L.T("frost_soft"), "soft");
+            AddTrayFrostItem(frostSub, L.T("frost_rich"), "rich");
+            AddTrayFrostItem(frostSub, L.T("frost_none"), "none");
             _trayMenu.Items.Add(frostSub);
+
+            // Border style submenu
+            Forms.ToolStripMenuItem borderSub = new Forms.ToolStripMenuItem(L.T("menu_border"));
+            string curBMode = Config.GlobalTheme.BorderMode ?? "normal";
+
+            Forms.ToolStripMenuItem bNormal = new Forms.ToolStripMenuItem(L.T("border_normal"));
+            bNormal.Checked = string.Equals(curBMode, "normal", StringComparison.OrdinalIgnoreCase);
+            bNormal.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.BorderMode = "normal";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                });
+            };
+            borderSub.DropDownItems.Add(bNormal);
+
+            Forms.ToolStripMenuItem bCustom = new Forms.ToolStripMenuItem(L.T("border_custom"));
+            bCustom.Checked = string.Equals(curBMode, "custom", StringComparison.OrdinalIgnoreCase);
+            bCustom.Click += delegate { InvokeUI(delegate { OpenLiveCustomBorderPicker(true); }); };
+            borderSub.DropDownItems.Add(bCustom);
+
+            Forms.ToolStripMenuItem bFeather = new Forms.ToolStripMenuItem(L.T("border_feather"));
+            bFeather.Checked = string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bFeather.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.BorderMode = "feather";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                });
+            };
+            borderSub.DropDownItems.Add(bFeather);
+
+            borderSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            AddTrayFeatherItem(borderSub, L.T("blend_30"), 30);
+            AddTrayFeatherItem(borderSub, L.T("blend_55"), 55);
+            AddTrayFeatherItem(borderSub, L.T("blend_80"), 80);
+            AddTrayFeatherItem(borderSub, L.T("blend_100"), 100);
+            _trayMenu.Items.Add(borderSub);
+
+            // Water reflection submenu
+            Forms.ToolStripMenuItem reflSub = new Forms.ToolStripMenuItem(L.T("menu_tray_refl"));
+            Forms.ToolStripMenuItem reflOn = new Forms.ToolStripMenuItem(L.T("refl_enable"));
+            reflOn.Checked = Config.Dock.WaterReflection;
+            reflOn.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.ApplyReflectionSettings(!Config.Dock.WaterReflection, Config.Dock.ReflectionQuality); }); };
+            reflSub.DropDownItems.Add(reflOn);
+            reflSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            AddTrayReflItem(reflSub, L.T("refl_low"), "low");
+            AddTrayReflItem(reflSub, L.T("refl_med"), "medium");
+            AddTrayReflItem(reflSub, L.T("refl_high"), "high");
+            _trayMenu.Items.Add(reflSub);
+
+            // Conveyor corner radius submenu
+            Forms.ToolStripMenuItem cornerSub = new Forms.ToolStripMenuItem(L.T("menu_tray_corner"));
+            double pillR = Config.Dock.WaterReflection ? 52.0 : 46.0;
+            AddTrayCornerItem(cornerSub, L.T("corner_0"), 0);
+            AddTrayCornerItem(cornerSub, L.T("corner_4"), 4);
+            AddTrayCornerItem(cornerSub, L.T("corner_10"), 10);
+            AddTrayCornerItem(cornerSub, L.T("corner_20"), 20);
+            AddTrayCornerItem(cornerSub, L.T("corner_32"), 32);
+            AddTrayCornerItem(cornerSub, L.T("corner_pill"), pillR);
+            cornerSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem cornerSliderMi = new Forms.ToolStripMenuItem(L.T("corner_slider"));
+            cornerSliderMi.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.OpenCornerRadiusSliderDialog(); }); };
+            cornerSub.DropDownItems.Add(cornerSliderMi);
+            _trayMenu.Items.Add(cornerSub);
+
+            // Language submenu (12 languages)
+            Forms.ToolStripMenuItem langSub = new Forms.ToolStripMenuItem(L.T("menu_language"));
+            for (int i = 0; i < L.Languages.Length; i++)
+            {
+                LanguageDef lang = L.Languages[i];
+                Forms.ToolStripMenuItem lmi = new Forms.ToolStripMenuItem(lang.NativeName);
+                lmi.Checked = string.Equals(L.CurrentLanguage, lang.Code, StringComparison.OrdinalIgnoreCase);
+                lmi.Click += delegate { InvokeUI(delegate { ChangeLanguage(lang.Code); }); };
+                langSub.DropDownItems.Add(lmi);
+            }
+            _trayMenu.Items.Add(langSub);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
-            Forms.ToolStripMenuItem pinDesk = new Forms.ToolStripMenuItem("全部贴在壁纸上方（不挡窗口）");
+            Forms.ToolStripMenuItem pinDesk = new Forms.ToolStripMenuItem(L.T("tray_pin_all_desk"));
             pinDesk.Checked = Config.Dock.PinToDesktop && Config.FileBox.PinToDesktop;
             pinDesk.Click += delegate { InvokeUI(delegate { SetAllPinMode(true); }); };
             _trayMenu.Items.Add(pinDesk);
 
-            Forms.ToolStripMenuItem pinTop = new Forms.ToolStripMenuItem("全部悬浮置顶（随时可见）");
+            Forms.ToolStripMenuItem pinTop = new Forms.ToolStripMenuItem(L.T("tray_pin_all_top"));
             pinTop.Checked = !Config.Dock.PinToDesktop && !Config.FileBox.PinToDesktop;
             pinTop.Click += delegate { InvokeUI(delegate { SetAllPinMode(false); }); };
             _trayMenu.Items.Add(pinTop);
 
-            Forms.ToolStripMenuItem resetPos = new Forms.ToolStripMenuItem("一键归位（顶部居中 + 右上角）");
+            Forms.ToolStripMenuItem resetPos = new Forms.ToolStripMenuItem(L.T("tray_reset_all"));
             resetPos.Click += delegate { InvokeUI(ResetAllPositions); };
             _trayMenu.Items.Add(resetPos);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
-            Forms.ToolStripMenuItem openBoxDir = new Forms.ToolStripMenuItem("打开文件收纳箱目录");
+            Forms.ToolStripMenuItem openBoxDir = new Forms.ToolStripMenuItem(L.T("open_storage_dir"));
             openBoxDir.Click += delegate
             {
                 try { Process.Start("explorer.exe", "\"" + Config.FileBox.StoragePath + "\""); } catch { }
             };
             _trayMenu.Items.Add(openBoxDir);
 
-            Forms.ToolStripMenuItem importShortcuts = new Forms.ToolStripMenuItem("从桌面选择导入快捷方式...");
+            Forms.ToolStripMenuItem autoCollectMi = new Forms.ToolStripMenuItem(L.T("auto_collect"));
+            autoCollectMi.Checked = Config.Dock.AutoCollectAndRestoreDesktop;
+            autoCollectMi.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    Config.Dock.AutoCollectAndRestoreDesktop = !Config.Dock.AutoCollectAndRestoreDesktop;
+                    AppDataStore.Save(Config);
+                });
+            };
+            _trayMenu.Items.Add(autoCollectMi);
+
+            Forms.ToolStripMenuItem importShortcuts = new Forms.ToolStripMenuItem(L.T("import_wizard"));
             importShortcuts.Click += delegate { InvokeUI(delegate { RunDesktopShortcutImportWizard(false); }); };
             _trayMenu.Items.Add(importShortcuts);
 
-            Forms.ToolStripMenuItem restoreShortcuts = new Forms.ToolStripMenuItem("还原已隐藏的桌面快捷方式");
+            Forms.ToolStripMenuItem restoreShortcuts = new Forms.ToolStripMenuItem(L.T("restore_all"));
             restoreShortcuts.Click += delegate { InvokeUI(RestoreAllHiddenDesktopShortcuts); };
             _trayMenu.Items.Add(restoreShortcuts);
 
-            Forms.ToolStripMenuItem openCfgDir = new Forms.ToolStripMenuItem("打开软件配置与数据目录");
+            Forms.ToolStripMenuItem openCfgDir = new Forms.ToolStripMenuItem(L.T("tray_open_cfg"));
             openCfgDir.Click += delegate
             {
                 try { Process.Start("explorer.exe", "\"" + AppDataStore.DataDir + "\""); } catch { }
             };
             _trayMenu.Items.Add(openCfgDir);
 
-            Forms.ToolStripMenuItem startupMi = new Forms.ToolStripMenuItem("开机自动启动");
+            Forms.ToolStripMenuItem startupMi = new Forms.ToolStripMenuItem(L.T("startup"));
             startupMi.Checked = StartupHelper.IsEnabled();
             startupMi.Click += delegate { StartupHelper.SetEnabled(!StartupHelper.IsEnabled()); };
             _trayMenu.Items.Add(startupMi);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
-            Forms.ToolStripMenuItem exitMi = new Forms.ToolStripMenuItem("退出琉璃桌面");
+            Forms.ToolStripMenuItem exitMi = new Forms.ToolStripMenuItem(L.T("exit_app"));
             exitMi.Click += delegate { InvokeUI(ExitAll); };
             _trayMenu.Items.Add(exitMi);
         }
@@ -501,6 +951,53 @@ namespace GlassDesk
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.FrostLevel = key;
                     UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                });
+            };
+            parent.DropDownItems.Add(mi);
+        }
+
+        private void AddTrayReflItem(Forms.ToolStripMenuItem parent, string label, string qualityKey)
+        {
+            string cur = Config.Dock.ReflectionQuality ?? "medium";
+            Forms.ToolStripMenuItem mi = new Forms.ToolStripMenuItem(label);
+            mi.Checked = Config.Dock.WaterReflection && string.Equals(cur, qualityKey, StringComparison.OrdinalIgnoreCase);
+            mi.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    if (_dockWin != null) _dockWin.ApplyReflectionSettings(true, qualityKey);
+                });
+            };
+            parent.DropDownItems.Add(mi);
+        }
+
+        private void AddTrayFeatherItem(Forms.ToolStripMenuItem parent, string label, int blend)
+        {
+            bool isFeather = string.Equals(Config.GlobalTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            Forms.ToolStripMenuItem mi = new Forms.ToolStripMenuItem(label);
+            mi.Checked = isFeather && Config.GlobalTheme.FeatherBlend == blend;
+            mi.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.BorderMode = "feather";
+                    next.FeatherBlend = blend;
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                });
+            };
+            parent.DropDownItems.Add(mi);
+        }
+
+        private void AddTrayCornerItem(Forms.ToolStripMenuItem parent, string label, double targetRadius)
+        {
+            Forms.ToolStripMenuItem mi = new Forms.ToolStripMenuItem(label);
+            mi.Checked = Math.Abs(Config.Dock.CornerRadius - targetRadius) < 1.5;
+            mi.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    if (_dockWin != null) _dockWin.SetCornerRadius(targetRadius, true);
                 });
             };
             parent.DropDownItems.Add(mi);

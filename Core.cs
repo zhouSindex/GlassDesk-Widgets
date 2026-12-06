@@ -38,6 +38,15 @@ namespace GlassDesk
 
         [DataMember]
         public bool RemovedFromDesktop { get; set; }
+
+        [DataMember]
+        public int OrigDesktopX { get; set; }
+
+        [DataMember]
+        public int OrigDesktopY { get; set; }
+
+        [DataMember]
+        public bool HasOrigPos { get; set; }
     }
 
     public class DesktopShortcutCandidate
@@ -66,6 +75,15 @@ namespace GlassDesk
         [DataMember]
         public bool SyncTaskbar { get; set; }
 
+        [DataMember]
+        public string BorderMode { get; set; }
+
+        [DataMember]
+        public string BorderCustomHex { get; set; }
+
+        [DataMember]
+        public int FeatherBlend { get; set; }
+
         public static ThemeSettings CreateDefault()
         {
             ThemeSettings t = new ThemeSettings();
@@ -74,6 +92,9 @@ namespace GlassDesk
             t.FrostLevel = "clear";
             t.SyncAll = true;
             t.SyncTaskbar = true;
+            t.BorderMode = "normal";
+            t.BorderCustomHex = "#FFFFFF";
+            t.FeatherBlend = 55;
             return t;
         }
 
@@ -85,6 +106,9 @@ namespace GlassDesk
             c.FrostLevel = this.FrostLevel;
             c.SyncAll = this.SyncAll;
             c.SyncTaskbar = this.SyncTaskbar;
+            c.BorderMode = this.BorderMode;
+            c.BorderCustomHex = this.BorderCustomHex;
+            c.FeatherBlend = this.FeatherBlend;
             return c;
         }
     }
@@ -123,7 +147,35 @@ namespace GlassDesk
         public bool Paused { get; set; }
 
         [DataMember]
+        public bool WaterReflection { get; set; }
+
+        [DataMember]
+        public string ReflectionQuality { get; set; }
+
+        [DataMember]
+        public double CornerRadius { get; set; }
+
+        [DataMember]
+        public bool AutoCollectAndRestoreDesktop { get; set; }
+
+        [DataMember]
+        public bool LoopScrolling { get; set; }
+
+        [DataMember]
+        public List<string> ExcludedShortcutNames { get; set; }
+
+        [DataMember]
         public ThemeSettings LocalTheme { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            CornerRadius = 10.0;
+            ReflectionQuality = "medium";
+            AutoCollectAndRestoreDesktop = true;
+            LoopScrolling = true;
+            ExcludedShortcutNames = new List<string>();
+        }
 
         public static DockSettings CreateDefault()
         {
@@ -138,6 +190,12 @@ namespace GlassDesk
             d.PinToDesktop = true;
             d.Locked = false;
             d.Paused = false;
+            d.WaterReflection = false;
+            d.ReflectionQuality = "medium";
+            d.CornerRadius = 10.0;
+            d.AutoCollectAndRestoreDesktop = true;
+            d.LoopScrolling = true;
+            d.ExcludedShortcutNames = new List<string>();
             d.LocalTheme = ThemeSettings.CreateDefault();
             return d;
         }
@@ -191,6 +249,9 @@ namespace GlassDesk
     public class GlassDeskConfig
     {
         [DataMember]
+        public string Language { get; set; }
+
+        [DataMember]
         public ThemeSettings GlobalTheme { get; set; }
 
         [DataMember]
@@ -202,9 +263,16 @@ namespace GlassDesk
         [DataMember]
         public bool Initialized { get; set; }
 
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            Language = "zh-CN";
+        }
+
         public static GlassDeskConfig CreateDefault()
         {
             GlassDeskConfig cfg = new GlassDeskConfig();
+            cfg.Language = "zh-CN";
             cfg.GlobalTheme = ThemeSettings.CreateDefault();
             cfg.Dock = DockSettings.CreateDefault();
             cfg.FileBox = FileBoxSettings.CreateDefault();
@@ -280,19 +348,35 @@ namespace GlassDesk
             return def;
         }
 
+        private static void NormalizeTheme(ThemeSettings t)
+        {
+            if (t == null) return;
+            if (string.IsNullOrEmpty(t.ColorPreset)) t.ColorPreset = "lavender";
+            if (string.IsNullOrEmpty(t.CustomHex)) t.CustomHex = "#F4A261";
+            if (string.IsNullOrEmpty(t.FrostLevel)) t.FrostLevel = "clear";
+            if (string.IsNullOrEmpty(t.BorderMode)) t.BorderMode = "normal";
+            if (string.IsNullOrEmpty(t.BorderCustomHex)) t.BorderCustomHex = "#FFFFFF";
+            if (t.FeatherBlend != 30 && t.FeatherBlend != 55 && t.FeatherBlend != 80 && t.FeatherBlend != 100) t.FeatherBlend = 55;
+        }
+
         private static void Normalize(GlassDeskConfig cfg)
         {
+            if (string.IsNullOrEmpty(cfg.Language)) cfg.Language = "zh-CN";
+            L.CurrentLanguage = cfg.Language;
+
             if (cfg.GlobalTheme == null) cfg.GlobalTheme = ThemeSettings.CreateDefault();
-            if (string.IsNullOrEmpty(cfg.GlobalTheme.ColorPreset)) cfg.GlobalTheme.ColorPreset = "lavender";
-            if (string.IsNullOrEmpty(cfg.GlobalTheme.CustomHex)) cfg.GlobalTheme.CustomHex = "#F4A261";
-            if (string.IsNullOrEmpty(cfg.GlobalTheme.FrostLevel)) cfg.GlobalTheme.FrostLevel = "clear";
+            NormalizeTheme(cfg.GlobalTheme);
 
             if (cfg.Dock == null) cfg.Dock = DockSettings.CreateDefault();
             if (cfg.Dock.Items == null) cfg.Dock.Items = new List<DockItemConfig>();
             if (cfg.Dock.Width < 320 || cfg.Dock.Width > 3000) cfg.Dock.Width = 820;
             if (cfg.Dock.Speed <= 0 || cfg.Dock.Speed > 500) cfg.Dock.Speed = 48.0;
             if (cfg.Dock.Direction != 1 && cfg.Dock.Direction != -1) cfg.Dock.Direction = 1;
+            if (string.IsNullOrEmpty(cfg.Dock.ReflectionQuality)) cfg.Dock.ReflectionQuality = "medium";
+            if (cfg.Dock.CornerRadius < 0 || cfg.Dock.CornerRadius > 60) cfg.Dock.CornerRadius = 10.0;
+            if (cfg.Dock.ExcludedShortcutNames == null) cfg.Dock.ExcludedShortcutNames = new List<string>();
             if (cfg.Dock.LocalTheme == null) cfg.Dock.LocalTheme = cfg.GlobalTheme.Clone();
+            NormalizeTheme(cfg.Dock.LocalTheme);
 
             if (cfg.FileBox == null) cfg.FileBox = FileBoxSettings.CreateDefault();
             if (string.IsNullOrEmpty(cfg.FileBox.StoragePath))
@@ -301,6 +385,7 @@ namespace GlassDesk
             }
             if (string.IsNullOrEmpty(cfg.FileBox.SortMode)) cfg.FileBox.SortMode = "folders_recent";
             if (cfg.FileBox.LocalTheme == null) cfg.FileBox.LocalTheme = cfg.GlobalTheme.Clone();
+            NormalizeTheme(cfg.FileBox.LocalTheme);
 
             EnsureDirectory(cfg.FileBox.StoragePath);
         }
@@ -701,8 +786,10 @@ namespace GlassDesk
         public byte B { get; set; }
         public bool IsTransparentMode { get; set; }
         public bool IsDarkBackground { get; set; }
+        public bool UseDwmRoundCorner { get; set; }
         public uint DwmAbgrColor { get; set; }
         public uint DwmBorderBgr { get; set; }
+        public Thickness OuterBorderThickness { get; set; }
         public MediaBrush OuterBackground { get; set; }
         public MediaBrush OuterBorderBrush { get; set; }
         public MediaBrush PrimaryTextBrush { get; set; }
@@ -776,55 +863,105 @@ namespace GlassDesk
             string frost = state.FrostLevel ?? "clear";
             bool isNone = string.Equals(frost, "none", StringComparison.OrdinalIgnoreCase);
 
-            byte dwmAlpha, tbAlpha, wpfTopAlpha, wpfBotAlpha, borderAlpha;
+            byte wpfAlpha, tbAlpha, borderAlpha;
             if (isNone)
             {
-                dwmAlpha = 0x00; tbAlpha = 0x00; wpfTopAlpha = 0; wpfBotAlpha = 0; borderAlpha = 0;
+                wpfAlpha = 0; tbAlpha = 0x00; borderAlpha = 0;
             }
             else if (string.Equals(frost, "ice", StringComparison.OrdinalIgnoreCase))
             {
-                dwmAlpha = 0x22; tbAlpha = 0x30; wpfTopAlpha = 10; wpfBotAlpha = 4; borderAlpha = 75;
+                wpfAlpha = 46; tbAlpha = 0x30; borderAlpha = 75;
             }
             else if (string.Equals(frost, "soft", StringComparison.OrdinalIgnoreCase))
             {
-                dwmAlpha = 0x62; tbAlpha = 0x78; wpfTopAlpha = 26; wpfBotAlpha = 12; borderAlpha = 118;
+                wpfAlpha = 126; tbAlpha = 0x78; borderAlpha = 125;
             }
             else if (string.Equals(frost, "rich", StringComparison.OrdinalIgnoreCase))
             {
-                dwmAlpha = 0x92; tbAlpha = 0xA6; wpfTopAlpha = 38; wpfBotAlpha = 20; borderAlpha = 140;
+                wpfAlpha = 178; tbAlpha = 0xA6; borderAlpha = 155;
             }
             else
             {
-                dwmAlpha = 0x3C; tbAlpha = 0x52; wpfTopAlpha = 16; wpfBotAlpha = 6; borderAlpha = 98;
+                // Default "clear" (~32%)
+                wpfAlpha = 82; tbAlpha = 0x52; borderAlpha = 102;
             }
+
+            string borderMode = state.BorderMode ?? "normal";
+            bool isFeather = string.Equals(borderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
+            int featherBlend = state.FeatherBlend;
+            if (featherBlend != 30 && featherBlend != 55 && featherBlend != 80 && featherBlend != 100) featherBlend = 55;
+
+            // In feather mode (all blend levels) or 0% transparent mode, disable the hard rectangular DWM backdrop
+            // so the SDF feathered glass gradient fades smoothly to 0% at every edge with zero hard seam!
+            bool disableDwmBackdrop = isNone || isFeather;
 
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
             bool isDark = isNone || (luma < 118.0);
 
             ResolvedGlassStyle res = new ResolvedGlassStyle();
             res.R = r; res.G = g; res.B = b;
-            res.IsTransparentMode = isNone;
+            res.IsTransparentMode = disableDwmBackdrop;
             res.IsDarkBackground = isDark;
-            res.DwmAbgrColor = ((uint)dwmAlpha << 24) | ((uint)b << 16) | ((uint)g << 8) | (uint)r;
+            res.UseDwmRoundCorner = !disableDwmBackdrop;
 
-            byte br = (byte)Math.Min(255, r + 35);
-            byte bg = (byte)Math.Min(255, g + 35);
-            byte bb = (byte)Math.Min(255, b + 35);
-            res.DwmBorderBgr = isNone ? 0xFFFFFFFE : (((uint)bb << 16) | ((uint)bg << 8) | (uint)br);
+            // DWM acrylic uses minimal neutral tint (0x01808080) purely for real backdrop blur,
+            // while WPF OuterBackground controls the exact color & 5 opacity levels responsively!
+            res.DwmAbgrColor = disableDwmBackdrop ? 0x00000000u : 0x01808080u;
 
             if (isNone)
             {
+                res.DwmBorderBgr = 0xFFFFFFFE;
+                res.OuterBorderThickness = new Thickness(0);
                 res.OuterBackground = MediaBrushes.Transparent;
                 res.OuterBorderBrush = MediaBrushes.Transparent;
             }
+            else if (isFeather)
+            {
+                // Exact per-window SDF feathered brush is generated by BuildFeatheredGlassBrush(w, h, r, ...)
+                res.DwmBorderBgr = 0xFFFFFFFE;
+                res.OuterBorderThickness = new Thickness(0);
+                res.OuterBorderBrush = MediaBrushes.Transparent;
+                res.OuterBackground = MediaBrushes.Transparent;
+            }
+            else if (isCustomBorder)
+            {
+                byte brC, bgC, bbC;
+                if (!TryParseHexRgb(state.BorderCustomHex, out brC, out bgC, out bbC))
+                {
+                    brC = 255; bgC = 255; bbC = 255;
+                }
+                res.DwmBorderBgr = ((uint)bbC << 16) | ((uint)bgC << 8) | (uint)brC;
+                res.OuterBorderThickness = new Thickness(1.5);
+                res.OuterBorderBrush = new SolidColorBrush(MediaColor.FromArgb(225, brC, bgC, bbC));
+
+                byte hiR = (byte)Math.Min(255, r + 28);
+                byte hiG = (byte)Math.Min(255, g + 28);
+                byte hiB = (byte)Math.Min(255, b + 28);
+                byte topA = (byte)Math.Min(225, wpfAlpha + 14);
+                byte botA = (byte)Math.Max(10, wpfAlpha - 6);
+                res.OuterBackground = new LinearGradientBrush(
+                    MediaColor.FromArgb(topA, hiR, hiG, hiB),
+                    MediaColor.FromArgb(botA, r, g, b),
+                    90);
+            }
             else
             {
-                byte hiR = (byte)Math.Min(255, r + 32);
-                byte hiG = (byte)Math.Min(255, g + 32);
-                byte hiB = (byte)Math.Min(255, b + 32);
+                // Normal refined glass hairline border
+                byte br = (byte)Math.Min(255, r + 35);
+                byte bg = (byte)Math.Min(255, g + 35);
+                byte bb = (byte)Math.Min(255, b + 35);
+                res.DwmBorderBgr = ((uint)bb << 16) | ((uint)bg << 8) | (uint)br;
+                res.OuterBorderThickness = new Thickness(1);
+
+                byte hiR = (byte)Math.Min(255, r + 28);
+                byte hiG = (byte)Math.Min(255, g + 28);
+                byte hiB = (byte)Math.Min(255, b + 28);
+                byte topA = (byte)Math.Min(225, wpfAlpha + 14);
+                byte botA = (byte)Math.Max(10, wpfAlpha - 6);
                 res.OuterBackground = new LinearGradientBrush(
-                    MediaColor.FromArgb(wpfTopAlpha, hiR, hiG, hiB),
-                    MediaColor.FromArgb(wpfBotAlpha, r, g, b),
+                    MediaColor.FromArgb(topA, hiR, hiG, hiB),
+                    MediaColor.FromArgb(botA, r, g, b),
                     90);
                 res.OuterBorderBrush = new SolidColorBrush(
                     isDark
@@ -919,7 +1056,7 @@ namespace GlassDesk
             {
                 ColorPresetDef preset = Presets[i];
                 MenuItem mi = new MenuItem();
-                mi.Header = preset.DisplayName;
+                mi.Header = L.T("preset_" + preset.Key);
                 mi.IsCheckable = true;
                 mi.IsChecked = string.Equals(activeTheme.ColorPreset, preset.Key, StringComparison.OrdinalIgnoreCase);
                 mi.Icon = CreateSwatchIcon(preset.R, preset.G, preset.B);
@@ -937,7 +1074,7 @@ namespace GlassDesk
             byte cr, cg, cb;
             TryParseHexRgb(activeTheme.CustomHex, out cr, out cg, out cb);
             MenuItem customMi = new MenuItem();
-            customMi.Header = "自定义实时取色...";
+            customMi.Header = L.T("custom_color");
             customMi.IsCheckable = true;
             customMi.IsChecked = string.Equals(activeTheme.ColorPreset, "custom", StringComparison.OrdinalIgnoreCase);
             customMi.Icon = CreateSwatchIcon(cr, cg, cb);
@@ -948,25 +1085,13 @@ namespace GlassDesk
                     onOpenCustomPicker();
                     return;
                 }
-                using (Forms.ColorDialog dlg = new Forms.ColorDialog())
-                {
-                    dlg.FullOpen = true;
-                    dlg.Color = System.Drawing.Color.FromArgb(cr, cg, cb);
-                    if (dlg.ShowDialog() == Forms.DialogResult.OK)
-                    {
-                        ThemeSettings next = activeTheme.Clone();
-                        next.ColorPreset = "custom";
-                        next.CustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B);
-                        onApply(next, syncAll, syncTaskbar);
-                    }
-                }
             };
             colorMenu.Items.Add(customMi);
 
             colorMenu.Items.Add(new Separator());
 
             MenuItem syncAllMi = new MenuItem();
-            syncAllMi.Header = "组件联动换色（传送带 + 文件箱同步）";
+            syncAllMi.Header = L.T("sync_all");
             syncAllMi.IsCheckable = true;
             syncAllMi.IsChecked = syncAll;
             syncAllMi.Click += delegate { onApply(activeTheme.Clone(), !syncAll, syncTaskbar); };
@@ -975,7 +1100,7 @@ namespace GlassDesk
             if (IsTranslucentTBInstalled())
             {
                 MenuItem syncTbMi = new MenuItem();
-                syncTbMi.Header = "同时联动 Windows 任务栏（TranslucentTB）";
+                syncTbMi.Header = L.T("sync_taskbar");
                 syncTbMi.IsCheckable = true;
                 syncTbMi.IsChecked = syncTaskbar;
                 syncTbMi.IsEnabled = syncAll;
@@ -983,11 +1108,124 @@ namespace GlassDesk
                 colorMenu.Items.Add(syncTbMi);
             }
 
-            AddFrostOption(frostMenu, "极透轻磨砂（~18%）", "ice", activeTheme, syncAll, syncTaskbar, onApply);
-            AddFrostOption(frostMenu, "清透磨砂（~30% 推荐）", "clear", activeTheme, syncAll, syncTaskbar, onApply);
-            AddFrostOption(frostMenu, "柔和磨砂（~45%）", "soft", activeTheme, syncAll, syncTaskbar, onApply);
-            AddFrostOption(frostMenu, "浓郁雾面（~65%）", "rich", activeTheme, syncAll, syncTaskbar, onApply);
-            AddFrostOption(frostMenu, "纯透明无背景（0%）", "none", activeTheme, syncAll, syncTaskbar, onApply);
+            AddFrostOption(frostMenu, L.T("frost_ice"), "ice", activeTheme, syncAll, syncTaskbar, onApply);
+            AddFrostOption(frostMenu, L.T("frost_clear"), "clear", activeTheme, syncAll, syncTaskbar, onApply);
+            AddFrostOption(frostMenu, L.T("frost_soft"), "soft", activeTheme, syncAll, syncTaskbar, onApply);
+            AddFrostOption(frostMenu, L.T("frost_rich"), "rich", activeTheme, syncAll, syncTaskbar, onApply);
+            AddFrostOption(frostMenu, L.T("frost_none"), "none", activeTheme, syncAll, syncTaskbar, onApply);
+        }
+
+        public static void PopulateWpfBorderMenu(
+            MenuItem borderMenu,
+            ThemeSettings activeTheme,
+            bool syncAll,
+            bool syncTaskbar,
+            Action<ThemeSettings, bool, bool> onApply,
+            Action onOpenCustomBorderPicker)
+        {
+            borderMenu.Items.Clear();
+            string curMode = activeTheme.BorderMode ?? "normal";
+
+            MenuItem normalMi = new MenuItem
+            {
+                Header = L.T("border_normal"),
+                IsCheckable = true,
+                IsChecked = string.Equals(curMode, "normal", StringComparison.OrdinalIgnoreCase)
+            };
+            normalMi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.BorderMode = "normal";
+                onApply(next, syncAll, syncTaskbar);
+            };
+            borderMenu.Items.Add(normalMi);
+
+            byte bcr, bcg, bcb;
+            if (!TryParseHexRgb(activeTheme.BorderCustomHex, out bcr, out bcg, out bcb))
+            {
+                bcr = 255; bcg = 255; bcb = 255;
+            }
+            MenuItem customBorderMi = new MenuItem
+            {
+                Header = L.T("border_custom"),
+                IsCheckable = true,
+                IsChecked = string.Equals(curMode, "custom", StringComparison.OrdinalIgnoreCase),
+                Icon = CreateSwatchIcon(bcr, bcg, bcb)
+            };
+            customBorderMi.Click += delegate
+            {
+                if (onOpenCustomBorderPicker != null) onOpenCustomBorderPicker();
+            };
+            borderMenu.Items.Add(customBorderMi);
+
+            MenuItem featherMi = new MenuItem
+            {
+                Header = L.T("border_feather"),
+                IsCheckable = true,
+                IsChecked = string.Equals(curMode, "feather", StringComparison.OrdinalIgnoreCase)
+            };
+            featherMi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.BorderMode = "feather";
+                onApply(next, syncAll, syncTaskbar);
+            };
+            borderMenu.Items.Add(featherMi);
+
+            borderMenu.Items.Add(new Separator());
+
+            MenuItem blendSub = new MenuItem { Header = L.T("border_blend_menu") };
+            AddFeatherBlendOption(blendSub, L.T("blend_30"), 30, activeTheme, syncAll, syncTaskbar, onApply);
+            AddFeatherBlendOption(blendSub, L.T("blend_55"), 55, activeTheme, syncAll, syncTaskbar, onApply);
+            AddFeatherBlendOption(blendSub, L.T("blend_80"), 80, activeTheme, syncAll, syncTaskbar, onApply);
+            AddFeatherBlendOption(blendSub, L.T("blend_100"), 100, activeTheme, syncAll, syncTaskbar, onApply);
+            borderMenu.Items.Add(blendSub);
+        }
+
+        public static void PopulateWpfLanguageMenu(MenuItem langMenu, Action<string> onSelectLang)
+        {
+            langMenu.Items.Clear();
+            for (int i = 0; i < L.Languages.Length; i++)
+            {
+                LanguageDef lang = L.Languages[i];
+                MenuItem mi = new MenuItem
+                {
+                    Header = lang.NativeName,
+                    IsCheckable = true,
+                    IsChecked = string.Equals(L.CurrentLanguage, lang.Code, StringComparison.OrdinalIgnoreCase)
+                };
+                mi.Click += delegate
+                {
+                    if (onSelectLang != null) onSelectLang(lang.Code);
+                };
+                langMenu.Items.Add(mi);
+            }
+        }
+
+        private static void AddFeatherBlendOption(
+            MenuItem parent,
+            string label,
+            int blend,
+            ThemeSettings activeTheme,
+            bool syncAll,
+            bool syncTaskbar,
+            Action<ThemeSettings, bool, bool> onApply)
+        {
+            bool isFeather = string.Equals(activeTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            MenuItem mi = new MenuItem
+            {
+                Header = label,
+                IsCheckable = true,
+                IsChecked = isFeather && activeTheme.FeatherBlend == blend
+            };
+            mi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.BorderMode = "feather";
+                next.FeatherBlend = blend;
+                onApply(next, syncAll, syncTaskbar);
+            };
+            parent.Items.Add(mi);
         }
 
         private static void AddFrostOption(
@@ -1010,6 +1248,217 @@ namespace GlassDesk
                 onApply(next, syncAll, syncTaskbar);
             };
             parent.Items.Add(mi);
+        }
+
+        private static ImageBrush _cachedNoiseBrush;
+
+        public static ImageBrush GetFrostedNoiseBrush()
+        {
+            if (_cachedNoiseBrush != null) return _cachedNoiseBrush;
+            try
+            {
+                int w = 64, h = 64;
+                byte[] pixels = new byte[w * h * 4];
+                Random rng = new Random(20261206);
+                for (int i = 0; i < w * h; i++)
+                {
+                    byte lum = (byte)rng.Next(215, 256);
+                    byte alpha = (byte)rng.Next(4, 15);
+                    double p = alpha / 255.0;
+                    int idx = i * 4;
+                    pixels[idx] = (byte)(lum * p);
+                    pixels[idx + 1] = (byte)(lum * p);
+                    pixels[idx + 2] = (byte)(lum * p);
+                    pixels[idx + 3] = alpha;
+                }
+                BitmapSource bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, pixels, w * 4);
+                bmp.Freeze();
+                ImageBrush ib = new ImageBrush(bmp);
+                ib.TileMode = TileMode.Tile;
+                ib.Viewport = new Rect(0, 0, 64, 64);
+                ib.ViewportUnits = BrushMappingMode.Absolute;
+                ib.Freeze();
+                _cachedNoiseBrush = ib;
+                return ib;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public static MediaBrush BuildFeatheredGlassBrush(
+            double widthDip,
+            double heightDip,
+            double cornerRadiusDip,
+            byte r,
+            byte g,
+            byte b,
+            string frostLevel,
+            int featherBlend)
+        {
+            if (string.Equals(frostLevel, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaBrushes.Transparent;
+            }
+
+            // Compute core opacity matching the 5 frost tiers cleanly
+            double maxAlpha;
+            if (string.Equals(frostLevel, "ice", StringComparison.OrdinalIgnoreCase)) maxAlpha = 64.0;
+            else if (string.Equals(frostLevel, "soft", StringComparison.OrdinalIgnoreCase)) maxAlpha = 148.0;
+            else if (string.Equals(frostLevel, "rich", StringComparison.OrdinalIgnoreCase)) maxAlpha = 200.0;
+            else maxAlpha = 104.0; // clear ~30-38% center fading out smoothly to 0%
+
+            double wDip = Math.Max(40.0, widthDip);
+            double hDip = Math.Max(40.0, heightDip);
+            double minDim = Math.Min(wDip, hDip);
+
+            // Feather fade band width scales proportionally with component size so both slim Conveyor and 3x3 FileBox
+            // achieve an equally lush, unmistakable inside-out gradient dissolving cleanly to 0% at every edge!
+            double halfMin = minDim * 0.5;
+            double featherDip;
+            double falloffPow;
+            double peakScale = 1.0;
+            if (featherBlend <= 30)
+            {
+                featherDip = halfMin * 0.42;
+                falloffPow = 1.15;
+            }
+            else if (featherBlend <= 55)
+            {
+                featherDip = halfMin * 0.68;
+                falloffPow = 1.25;
+            }
+            else if (featherBlend <= 80)
+            {
+                featherDip = halfMin * 0.88;
+                falloffPow = 1.40;
+            }
+            else
+            {
+                featherDip = halfMin * 1.00;
+                falloffPow = 1.55;
+                peakScale = 0.90;
+            }
+            maxAlpha *= peakScale;
+
+            // Render at 1/2 resolution (super fast ~1ms, GPU bilinear upscale makes gradients ultra-smooth)
+            int bw = Math.Max(32, (int)Math.Round(wDip * 0.5));
+            int bh = Math.Max(24, (int)Math.Round(hDip * 0.5));
+            double scaleX = bw / wDip;
+            double scaleY = bh / hDip;
+            double scaleAvg = (scaleX + scaleY) * 0.5;
+
+            double halfW = bw * 0.5;
+            double halfH = bh * 0.5;
+            double radPx = Math.Max(0.0, Math.Min(Math.Min(halfW, halfH), cornerRadiusDip * scaleAvg));
+            double featherPx = Math.Max(2.0, featherDip * scaleAvg);
+            double bx = Math.Max(0.0, halfW - radPx);
+            double by = Math.Max(0.0, halfH - radPx);
+
+            byte[] pixels = new byte[bw * bh * 4];
+            int stride = bw * 4;
+            // Subtle deterministic frosted grain
+            for (int y = 0; y < bh; y++)
+            {
+                double py = Math.Abs((y + 0.5) - halfH);
+                double dy = py - by;
+                double vGrad = 1.0 + 0.10 * (1.0 - (double)y / bh); // gentle top glass highlight
+                double cr = Math.Min(255.0, r * vGrad + 8.0 * (1.0 - (double)y / bh));
+                double cg = Math.Min(255.0, g * vGrad + 8.0 * (1.0 - (double)y / bh));
+                double cb = Math.Min(255.0, b * vGrad + 8.0 * (1.0 - (double)y / bh));
+
+                int rowBase = y * stride;
+                for (int x = 0; x < bw; x++)
+                {
+                    double px = Math.Abs((x + 0.5) - halfW);
+                    double dx = px - bx;
+
+                    // Exact Signed Distance Field (SDF) for a rounded rectangle:
+                    // negative inside, 0 on outer edge, positive outside
+                    double qx = Math.Max(dx, 0.0);
+                    double qy = Math.Max(dy, 0.0);
+                    double sdf = Math.Sqrt(qx * qx + qy * qy) + Math.Min(Math.Max(dx, dy), 0.0) - radPx;
+
+                    // Inset by 0.75px so the very outermost pixel ring is strictly 0% alpha (zero seam)
+                    double distInside = -sdf - 0.75;
+                    if (distInside <= 0.0) continue;
+
+                    double t = distInside / featherPx;
+                    if (t > 1.0) t = 1.0;
+
+                    // Smoothstep C1 falloff + gentle ease curve for silky vapor-like fade into wallpaper
+                    double smooth = t * t * (3.0 - 2.0 * t);
+                    double alphaFactor = Math.Pow(smooth, falloffPow);
+
+                    // Delicate frosted noise scaled by alphaFactor so outer edges stay 100% clean
+                    int hash = ((x * 73856093) ^ (y * 19349663)) & 255;
+                    double grain = ((hash / 255.0) - 0.5) * 10.0 * alphaFactor;
+
+                    double aOut = maxAlpha * alphaFactor;
+                    double premul = aOut / 255.0;
+
+                    int idx = rowBase + x * 4;
+                    pixels[idx]     = (byte)Math.Max(0, Math.Min(255, Math.Round((cb + grain) * premul)));
+                    pixels[idx + 1] = (byte)Math.Max(0, Math.Min(255, Math.Round((cg + grain) * premul)));
+                    pixels[idx + 2] = (byte)Math.Max(0, Math.Min(255, Math.Round((cr + grain) * premul)));
+                    pixels[idx + 3] = (byte)Math.Max(0, Math.Min(255, Math.Round(aOut)));
+                }
+            }
+
+            BitmapSource bmp = BitmapSource.Create(bw, bh, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+            bmp.Freeze();
+            ImageBrush brush = new ImageBrush(bmp);
+            brush.Stretch = Stretch.Fill;
+            brush.Freeze();
+            return brush;
+        }
+
+        public static MediaBrush BuildCustomRadiusGlassBackground(byte r, byte g, byte b, string frostLevel, string borderMode, int featherBlend)
+        {
+            if (string.Equals(frostLevel, "none", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaBrushes.Transparent;
+            }
+
+            byte baseAlpha;
+            if (string.Equals(frostLevel, "ice", StringComparison.OrdinalIgnoreCase)) baseAlpha = 56;
+            else if (string.Equals(frostLevel, "soft", StringComparison.OrdinalIgnoreCase)) baseAlpha = 132;
+            else if (string.Equals(frostLevel, "rich", StringComparison.OrdinalIgnoreCase)) baseAlpha = 186;
+            else baseAlpha = 92; // clear ~30-35% frosted glass look without DWM rectangle
+
+            byte hiR = (byte)Math.Min(255, r + 34);
+            byte hiG = (byte)Math.Min(255, g + 34);
+            byte hiB = (byte)Math.Min(255, b + 34);
+
+            bool isFeather = string.Equals(borderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            if (isFeather)
+            {
+                double edgeScale = (featherBlend == 30) ? 0.55 : ((featherBlend == 55) ? 0.25 : ((featherBlend == 80) ? 0.08 : 0.0));
+                byte centerA = (byte)Math.Min(205, Math.Round(baseAlpha * 1.12));
+                byte edgeA = (byte)Math.Round(baseAlpha * edgeScale);
+                RadialGradientBrush rad = new RadialGradientBrush
+                {
+                    Center = new MediaPoint(0.5, 0.5),
+                    GradientOrigin = new MediaPoint(0.5, 0.45),
+                    RadiusX = 0.58,
+                    RadiusY = 0.64
+                };
+                rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(centerA, hiR, hiG, hiB), 0.0));
+                rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Round((centerA + edgeA) * 0.55), r, g, b), 0.66));
+                rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(edgeA, r, g, b), 1.0));
+                return rad;
+            }
+
+            LinearGradientBrush grad = new LinearGradientBrush
+            {
+                StartPoint = new MediaPoint(0, 0),
+                EndPoint = new MediaPoint(0, 1)
+            };
+            grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Min(230, baseAlpha + 20), hiR, hiG, hiB), 0.0));
+            grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(baseAlpha, r, g, b), 0.55));
+            grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Min(230, baseAlpha + 10), (byte)(r * 0.92), (byte)(g * 0.92), (byte)(b * 0.95)), 1.0));
+            return grad;
         }
 
         private static UIElement CreateSwatchIcon(byte r, byte g, byte b)
@@ -1043,6 +1492,7 @@ namespace GlassDesk
         public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOZORDER = 0x0004;
         public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_FRAMECHANGED = 0x0020;
 
         public const uint GW_HWNDPREV = 3;
 
@@ -1051,7 +1501,10 @@ namespace GlassDesk
 
         public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         public const int DWMWA_BORDER_COLOR = 34;
+        public const int DWMWCP_DEFAULT = 0;
+        public const int DWMWCP_DONOTROUND = 1;
         public const int DWMWCP_ROUND = 2;
+        public const int DWMWCP_ROUNDSMALL = 3;
         public const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -1127,6 +1580,48 @@ namespace GlassDesk
 
         [DllImport("gdi32.dll")]
         public static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        public static extern IntPtr CreateRoundRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect, int nWidthEllipse, int nHeightEllipse);
+
+        [DllImport("user32.dll")]
+        public static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+        public static void ApplyWindowCornerRadius(IntPtr hwnd, double radiusDip, double widthDip, double heightDip, double dpiScaleX, double dpiScaleY, bool useDwmBackdrop)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            double maxR = Math.Min(widthDip, heightDip) * 0.5;
+            double r = Math.Max(0.0, Math.Min(maxR, radiusDip));
+
+            // Clear any legacy Win32 region — Win11 DWM handles <=10px natively,
+            // and >10px uses pure anti-aliased WPF transparent capsule without rectangular DWM backdrop!
+            try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch { }
+
+            if (!useDwmBackdrop || r > 10.5)
+            {
+                try
+                {
+                    int pref = DWMWCP_DONOTROUND;
+                    DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+                    uint none = DWMWA_COLOR_NONE;
+                    DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref none, sizeof(uint));
+                }
+                catch { }
+                return;
+            }
+
+            try
+            {
+                int pref;
+                if (r <= 0.5) pref = DWMWCP_DONOTROUND;
+                else if (r <= 5.5) pref = DWMWCP_ROUNDSMALL;
+                else pref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+            }
+            catch
+            {
+            }
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct SIZE
@@ -1222,20 +1717,33 @@ namespace GlassDesk
         {
             if (hwnd == IntPtr.Zero) return;
 
-            AccentPolicy accent = new AccentPolicy();
-            accent.AccentState = state;
-            accent.AccentFlags = (state == AccentState.ACCENT_DISABLED) ? 0 : 2;
-            accent.GradientColor = abgrColor;
-
-            int size = Marshal.SizeOf(accent);
+            int size = Marshal.SizeOf(typeof(AccentPolicy));
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
             {
-                Marshal.StructureToPtr(accent, ptr, false);
                 WindowCompositionAttributeData data = new WindowCompositionAttributeData();
                 data.Attribute = 19;
                 data.SizeOfData = size;
                 data.Data = ptr;
+
+                if (state == AccentState.ACCENT_DISABLED)
+                {
+                    // On Windows 11, transitioning directly from ACCENT_ENABLE_ACRYLICBLURBEHIND -> ACCENT_DISABLED
+                    // can leave the cached rectangular acrylic HostBackdropBrush stuck on the HWND.
+                    // Flushing through ACCENT_ENABLE_TRANSPARENTGRADIENT (alpha 0) first reliably evicts it!
+                    AccentPolicy clearStep = new AccentPolicy();
+                    clearStep.AccentState = AccentState.ACCENT_ENABLE_TRANSPARENTGRADIENT;
+                    clearStep.AccentFlags = 0;
+                    clearStep.GradientColor = 0x00000000;
+                    Marshal.StructureToPtr(clearStep, ptr, false);
+                    SetWindowCompositionAttribute(hwnd, ref data);
+                }
+
+                AccentPolicy accent = new AccentPolicy();
+                accent.AccentState = state;
+                accent.AccentFlags = (state == AccentState.ACCENT_DISABLED) ? 0 : 2;
+                accent.GradientColor = abgrColor;
+                Marshal.StructureToPtr(accent, ptr, false);
                 SetWindowCompositionAttribute(hwnd, ref data);
             }
             finally
@@ -1245,11 +1753,18 @@ namespace GlassDesk
 
             try
             {
-                int corner = showCorner ? DWMWCP_ROUND : 0;
+                int corner = showCorner ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
                 DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
 
                 uint bColor = borderColor;
                 DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref bColor, sizeof(uint));
+
+                if (state == AccentState.ACCENT_DISABLED)
+                {
+                    SetWindowPos(
+                        hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                }
             }
             catch
             {
@@ -1341,6 +1856,467 @@ namespace GlassDesk
             rtb.Render(dv);
             rtb.Freeze();
             return rtb;
+        }
+
+        public static BitmapSource BuildWaterReflectionBitmap(BitmapSource source, string quality)
+        {
+            if (source == null) return null;
+            try
+            {
+                int targetW;
+                bool softBlur;
+                if (string.Equals(quality, "low", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetW = 36;
+                    softBlur = false;
+                }
+                else if (string.Equals(quality, "high", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetW = 80;
+                    softBlur = true;
+                }
+                else
+                {
+                    targetW = 56;
+                    softBlur = true;
+                }
+
+                double scaleX = (double)targetW / Math.Max(1, source.PixelWidth);
+                double scaleY = (double)targetW / Math.Max(1, source.PixelHeight);
+                TransformedBitmap scaled = new TransformedBitmap(source, new ScaleTransform(scaleX, scaleY));
+                FormatConvertedBitmap bgra = new FormatConvertedBitmap(scaled, PixelFormats.Bgra32, null, 0);
+
+                int w = bgra.PixelWidth;
+                int h = bgra.PixelHeight;
+                if (w <= 0 || h <= 0) return null;
+
+                int stride = w * 4;
+                byte[] srcPixels = new byte[h * stride];
+                bgra.CopyPixels(srcPixels, stride, 0);
+
+                // Find lowest non-transparent row so the reflection sits right beneath the icon's true bottom edge
+                int bottomOpaqueRow = h - 1;
+                for (int y = h - 1; y >= 0; y--)
+                {
+                    bool found = false;
+                    int rowBase = y * stride;
+                    for (int x = 0; x < w; x++)
+                    {
+                        if (srcPixels[rowBase + x * 4 + 3] > 24)
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found)
+                    {
+                        bottomOpaqueRow = y;
+                        break;
+                    }
+                }
+
+                // Keep reflection compact (~38% of icon height) so it stays delicate and understated
+                int refH = Math.Max(10, (int)Math.Round(h * 0.38));
+                byte[] dstPixels = new byte[refH * stride];
+
+                for (int ry = 0; ry < refH; ry++)
+                {
+                    int srcY = bottomOpaqueRow - ry;
+                    if (srcY < 0) break;
+
+                    double t = (double)ry / Math.Max(1, refH - 1);
+                    // Smooth water fade-out curve: ~0.44 at waterline down to 0.0 at bottom
+                    double fade = 0.44 * Math.Pow(1.0 - t, 1.55);
+
+                    int srcRow = srcY * stride;
+                    int dstRow = ry * stride;
+
+                    for (int x = 0; x < w; x++)
+                    {
+                        int idx = srcRow + x * 4;
+                        double b = srcPixels[idx];
+                        double g = srcPixels[idx + 1];
+                        double r = srcPixels[idx + 2];
+                        double a = srcPixels[idx + 3];
+
+                        if (softBlur && x > 0 && x < w - 1)
+                        {
+                            int idxL = srcRow + (x - 1) * 4;
+                            int idxR = srcRow + (x + 1) * 4;
+                            b = b * 0.5 + srcPixels[idxL] * 0.25 + srcPixels[idxR] * 0.25;
+                            g = g * 0.5 + srcPixels[idxL + 1] * 0.25 + srcPixels[idxR + 1] * 0.25;
+                            r = r * 0.5 + srcPixels[idxL + 2] * 0.25 + srcPixels[idxR + 2] * 0.25;
+                            a = a * 0.5 + srcPixels[idxL + 3] * 0.25 + srcPixels[idxR + 3] * 0.25;
+                        }
+
+                        double outAlpha = a * fade;
+                        double premul = outAlpha / 255.0;
+                        int dIdx = dstRow + x * 4;
+                        dstPixels[dIdx] = (byte)Math.Max(0, Math.Min(255, Math.Round(b * premul)));
+                        dstPixels[dIdx + 1] = (byte)Math.Max(0, Math.Min(255, Math.Round(g * premul)));
+                        dstPixels[dIdx + 2] = (byte)Math.Max(0, Math.Min(255, Math.Round(r * premul)));
+                        dstPixels[dIdx + 3] = (byte)Math.Max(0, Math.Min(255, Math.Round(outAlpha)));
+                    }
+                }
+
+                BitmapSource result = BitmapSource.Create(w, refH, 96, 96, PixelFormats.Pbgra32, null, dstPixels, stride);
+                result.Freeze();
+                return result;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    internal static class DesktopIconPositioner
+    {
+        private const uint PROCESS_VM_OPERATION = 0x0008;
+        private const uint PROCESS_VM_READ = 0x0010;
+        private const uint PROCESS_VM_WRITE = 0x0020;
+        private const uint MEM_COMMIT = 0x1000;
+        private const uint MEM_RELEASE = 0x8000;
+        private const uint PAGE_READWRITE = 0x04;
+
+        private const int LVM_GETITEMCOUNT = 0x1004;
+        private const int LVM_GETITEMPOSITION = 0x1010;
+        private const int LVM_SETITEMPOSITION32 = 0x1031;
+        private const int LVM_GETITEMTEXTW = 0x1073;
+        private const int LVM_GETITEMSPACING = 0x1033;
+        private const int LVIF_TEXT = 0x0001;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVITEMW
+        {
+            public uint mask;
+            public int iItem;
+            public int iSubItem;
+            public uint state;
+            public uint stateMask;
+            public IntPtr pszText;
+            public int cchTextMax;
+            public int iImage;
+            public IntPtr lParam;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr VirtualAllocEx(IntPtr hProcess, IntPtr lpAddress, IntPtr dwSize, uint flAllocationType, uint flProtect);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool VirtualFreeEx(IntPtr hProcess, IntPtr lpAddress, IntPtr dwSize, uint dwFreeType);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool WriteProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, IntPtr nSize, out IntPtr lpNumberOfBytesWritten);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, byte[] lpBuffer, IntPtr nSize, out IntPtr lpNumberOfBytesRead);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        public static void NotifyDesktopRefresh()
+        {
+            try
+            {
+                SHChangeNotify(0x00001000, 0x0000, IntPtr.Zero, IntPtr.Zero); // SHCNE_UPDATEDIR
+            }
+            catch
+            {
+            }
+        }
+
+        private static IntPtr GetDesktopListViewHandle()
+        {
+            IntPtr defHost = NativeMethods.GetDesktopDefViewHost();
+            if (defHost == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr shellView = NativeMethods.FindWindowEx(defHost, IntPtr.Zero, "SHELLDLL_DefView", null);
+            if (shellView == IntPtr.Zero) return IntPtr.Zero;
+            return NativeMethods.FindWindowEx(shellView, IntPtr.Zero, "SysListView32", "FolderView");
+        }
+
+        public static Dictionary<string, System.Drawing.Point> CaptureAllDesktopIconPositions()
+        {
+            Dictionary<string, System.Drawing.Point> map = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+            IntPtr lv = GetDesktopListViewHandle();
+            if (lv == IntPtr.Zero) return map;
+
+            int count = SendMessage(lv, LVM_GETITEMCOUNT, IntPtr.Zero, IntPtr.Zero).ToInt32();
+            if (count <= 0) return map;
+
+            uint pid;
+            GetWindowThreadProcessId(lv, out pid);
+            IntPtr hProc = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, false, pid);
+            if (hProc == IntPtr.Zero) return map;
+
+            IntPtr remoteMem = IntPtr.Zero;
+            try
+            {
+                int lviSize = Marshal.SizeOf(typeof(LVITEMW));
+                int textBytes = 520;
+                int ptSize = Marshal.SizeOf(typeof(POINT));
+                int totalBytes = lviSize + textBytes + ptSize + 16;
+
+                remoteMem = VirtualAllocEx(hProc, IntPtr.Zero, new IntPtr(totalBytes), MEM_COMMIT, PAGE_READWRITE);
+                if (remoteMem == IntPtr.Zero) return map;
+
+                IntPtr remoteText = new IntPtr(remoteMem.ToInt64() + lviSize);
+                IntPtr remotePt = new IntPtr(remoteText.ToInt64() + textBytes);
+
+                byte[] lviBuf = new byte[lviSize];
+                byte[] textBuf = new byte[textBytes];
+                byte[] ptBuf = new byte[ptSize];
+
+                for (int i = 0; i < count; i++)
+                {
+                    LVITEMW lvi = new LVITEMW();
+                    lvi.mask = LVIF_TEXT;
+                    lvi.iItem = i;
+                    lvi.iSubItem = 0;
+                    lvi.pszText = remoteText;
+                    lvi.cchTextMax = 256;
+
+                    IntPtr localPtr = Marshal.AllocHGlobal(lviSize);
+                    try
+                    {
+                        Marshal.StructureToPtr(lvi, localPtr, false);
+                        Marshal.Copy(localPtr, lviBuf, 0, lviSize);
+                    }
+                    finally { Marshal.FreeHGlobal(localPtr); }
+
+                    IntPtr written;
+                    WriteProcessMemory(hProc, remoteMem, lviBuf, new IntPtr(lviSize), out written);
+                    int chars = SendMessage(lv, LVM_GETITEMTEXTW, new IntPtr(i), remoteMem).ToInt32();
+
+                    string name = "";
+                    if (chars > 0)
+                    {
+                        IntPtr read;
+                        if (ReadProcessMemory(hProc, remoteText, textBuf, new IntPtr(Math.Min(textBytes, chars * 2)), out read))
+                        {
+                            name = Encoding.Unicode.GetString(textBuf, 0, Math.Min(textBytes, chars * 2)).TrimEnd('\0');
+                        }
+                    }
+
+                    SendMessage(lv, LVM_GETITEMPOSITION, new IntPtr(i), remotePt);
+                    IntPtr readPt;
+                    if (!string.IsNullOrEmpty(name) && ReadProcessMemory(hProc, remotePt, ptBuf, new IntPtr(ptSize), out readPt))
+                    {
+                        int x = BitConverter.ToInt32(ptBuf, 0);
+                        int y = BitConverter.ToInt32(ptBuf, 4);
+                        if (!map.ContainsKey(name))
+                        {
+                            map[name] = new System.Drawing.Point(x, y);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
+                CloseHandle(hProc);
+            }
+            return map;
+        }
+
+        public static void RestorePositionsOnDesktop(List<DockItemConfig> restoredItems)
+        {
+            if (restoredItems == null || restoredItems.Count == 0) return;
+
+            IntPtr lv = GetDesktopListViewHandle();
+            if (lv == IntPtr.Zero) return;
+
+            // Give Explorer a brief moment to register the restored .lnk/.url files on desktop
+            NotifyDesktopRefresh();
+            System.Threading.Thread.Sleep(550);
+
+            uint pid;
+            GetWindowThreadProcessId(lv, out pid);
+            IntPtr hProc = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_READ | PROCESS_VM_WRITE, false, pid);
+            if (hProc == IntPtr.Zero) return;
+
+            IntPtr remoteMem = IntPtr.Zero;
+            try
+            {
+                int lviSize = Marshal.SizeOf(typeof(LVITEMW));
+                int textBytes = 520;
+                int ptSize = Marshal.SizeOf(typeof(POINT));
+                remoteMem = VirtualAllocEx(hProc, IntPtr.Zero, new IntPtr(lviSize + textBytes + ptSize + 16), MEM_COMMIT, PAGE_READWRITE);
+                if (remoteMem == IntPtr.Zero) return;
+
+                IntPtr remoteText = new IntPtr(remoteMem.ToInt64() + lviSize);
+                IntPtr remotePt = new IntPtr(remoteText.ToInt64() + textBytes);
+
+                // Query desktop icon grid spacing
+                int spacing = SendMessage(lv, LVM_GETITEMSPACING, IntPtr.Zero, IntPtr.Zero).ToInt32();
+                int cellW = Math.Max(68, spacing & 0xFFFF);
+                int cellH = Math.Max(78, (spacing >> 16) & 0xFFFF);
+
+                // Build name -> ListView index map and collect occupied positions of OTHER desktop icons
+                HashSet<string> restoredNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < restoredItems.Count; i++)
+                {
+                    if (!string.IsNullOrEmpty(restoredItems[i].Name)) restoredNames.Add(restoredItems[i].Name);
+                    if (!string.IsNullOrEmpty(restoredItems[i].OriginalDesktopPath))
+                    {
+                        restoredNames.Add(Path.GetFileNameWithoutExtension(restoredItems[i].OriginalDesktopPath));
+                    }
+                }
+
+                Dictionary<string, int> nameToIdx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                List<System.Drawing.Point> occupied = new List<System.Drawing.Point>();
+
+                int count = SendMessage(lv, LVM_GETITEMCOUNT, IntPtr.Zero, IntPtr.Zero).ToInt32();
+                byte[] lviBuf = new byte[lviSize];
+                byte[] textBuf = new byte[textBytes];
+                byte[] ptBuf = new byte[ptSize];
+
+                int minX = int.MaxValue;
+                int minY = int.MaxValue;
+
+                for (int i = 0; i < count; i++)
+                {
+                    LVITEMW lvi = new LVITEMW { mask = LVIF_TEXT, iItem = i, iSubItem = 0, pszText = remoteText, cchTextMax = 256 };
+                    IntPtr localPtr = Marshal.AllocHGlobal(lviSize);
+                    try { Marshal.StructureToPtr(lvi, localPtr, false); Marshal.Copy(localPtr, lviBuf, 0, lviSize); }
+                    finally { Marshal.FreeHGlobal(localPtr); }
+
+                    IntPtr written;
+                    WriteProcessMemory(hProc, remoteMem, lviBuf, new IntPtr(lviSize), out written);
+                    int chars = SendMessage(lv, LVM_GETITEMTEXTW, new IntPtr(i), remoteMem).ToInt32();
+                    string name = "";
+                    if (chars > 0)
+                    {
+                        IntPtr read;
+                        if (ReadProcessMemory(hProc, remoteText, textBuf, new IntPtr(Math.Min(textBytes, chars * 2)), out read))
+                        {
+                            name = Encoding.Unicode.GetString(textBuf, 0, Math.Min(textBytes, chars * 2)).TrimEnd('\0');
+                        }
+                    }
+
+                    SendMessage(lv, LVM_GETITEMPOSITION, new IntPtr(i), remotePt);
+                    IntPtr readPt;
+                    int x = 0, y = 0;
+                    if (ReadProcessMemory(hProc, remotePt, ptBuf, new IntPtr(ptSize), out readPt))
+                    {
+                        x = BitConverter.ToInt32(ptBuf, 0);
+                        y = BitConverter.ToInt32(ptBuf, 4);
+                    }
+
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        if (!nameToIdx.ContainsKey(name)) nameToIdx[name] = i;
+                        if (!restoredNames.Contains(name))
+                        {
+                            occupied.Add(new System.Drawing.Point(x, y));
+                            if (x >= 0 && x < minX) minX = x;
+                            if (y >= 0 && y < minY) minY = y;
+                        }
+                    }
+                }
+
+                int startX = (minX < 200 && minX >= 0) ? minX : 22;
+                int startY = (minY < 200 && minY >= 0) ? minY : 10;
+                int screenH = Forms.Screen.PrimaryScreen.WorkingArea.Height;
+                int screenW = Forms.Screen.PrimaryScreen.WorkingArea.Width;
+                int rowsPerCol = Math.Max(4, (screenH - startY - 20) / cellH);
+                int maxCols = Math.Max(4, (screenW - startX - 20) / cellW);
+
+                for (int i = 0; i < restoredItems.Count; i++)
+                {
+                    DockItemConfig item = restoredItems[i];
+                    int lvIdx = -1;
+                    if (!string.IsNullOrEmpty(item.Name) && nameToIdx.ContainsKey(item.Name)) lvIdx = nameToIdx[item.Name];
+                    else if (!string.IsNullOrEmpty(item.OriginalDesktopPath))
+                    {
+                        string alt = Path.GetFileNameWithoutExtension(item.OriginalDesktopPath);
+                        if (nameToIdx.ContainsKey(alt)) lvIdx = nameToIdx[alt];
+                    }
+                    if (lvIdx < 0) continue;
+
+                    System.Drawing.Point targetPt;
+                    if (item.HasOrigPos && !IsPositionOccupied(occupied, item.OrigDesktopX, item.OrigDesktopY, cellW, cellH))
+                    {
+                        targetPt = new System.Drawing.Point(item.OrigDesktopX, item.OrigDesktopY);
+                    }
+                    else
+                    {
+                        // Original slot is occupied (or unknown) -> place in sequential desktop grid order
+                        targetPt = FindNextFreeDesktopSlot(occupied, startX, startY, cellW, cellH, rowsPerCol, maxCols);
+                    }
+
+                    occupied.Add(targetPt);
+
+                    byte[] setBuf = new byte[8];
+                    Array.Copy(BitConverter.GetBytes(targetPt.X), 0, setBuf, 0, 4);
+                    Array.Copy(BitConverter.GetBytes(targetPt.Y), 0, setBuf, 4, 4);
+                    IntPtr wr;
+                    WriteProcessMemory(hProc, remotePt, setBuf, new IntPtr(8), out wr);
+                    SendMessage(lv, LVM_SETITEMPOSITION32, new IntPtr(lvIdx), remotePt);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
+                CloseHandle(hProc);
+            }
+        }
+
+        private static bool IsPositionOccupied(List<System.Drawing.Point> occupied, int x, int y, int cellW, int cellH)
+        {
+            int threshX = Math.Max(28, cellW / 2);
+            int threshY = Math.Max(28, cellH / 2);
+            for (int i = 0; i < occupied.Count; i++)
+            {
+                if (Math.Abs(occupied[i].X - x) < threshX && Math.Abs(occupied[i].Y - y) < threshY)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static System.Drawing.Point FindNextFreeDesktopSlot(
+            List<System.Drawing.Point> occupied, int startX, int startY, int cellW, int cellH, int rowsPerCol, int maxCols)
+        {
+            for (int col = 0; col < maxCols; col++)
+            {
+                for (int row = 0; row < rowsPerCol; row++)
+                {
+                    int cx = startX + col * cellW;
+                    int cy = startY + row * cellH;
+                    if (!IsPositionOccupied(occupied, cx, cy, cellW, cellH))
+                    {
+                        return new System.Drawing.Point(cx, cy);
+                    }
+                }
+            }
+            return new System.Drawing.Point(startX, startY);
         }
     }
 

@@ -38,7 +38,7 @@ namespace GlassDesk
             HideSelectedFromDesktop = true;
             Confirmed = false;
 
-            Title = "琉璃桌面 · 选择放入传送带的应用";
+            Title = L.T("wizard_title");
             Width = 560;
             Height = 520;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -63,7 +63,7 @@ namespace GlassDesk
             StackPanel header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             header.Children.Add(new TextBlock
             {
-                Text = "欢迎使用琉璃桌面 · 选择应用快捷方式",
+                Text = L.T("wizard_h1"),
                 FontSize = 17,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -71,7 +71,7 @@ namespace GlassDesk
             });
             header.Children.Add(new TextBlock
             {
-                Text = "默认已全选桌面上的应用快捷方式，你可以取消不需要的项，确认后立即放入顶部传送带。",
+                Text = L.T("wizard_sub"),
                 FontSize = 12,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 Foreground = new SolidColorBrush(MediaColor.FromRgb(106, 86, 142)),
@@ -97,8 +97,8 @@ namespace GlassDesk
             toolbar.Children.Add(_countText);
 
             StackPanel quickBtns = new StackPanel { Orientation = Orientation.Horizontal };
-            Button selectAllBtn = CreateSmallGhostButton("全选", delegate { SetAllChecked(true); });
-            Button deselectAllBtn = CreateSmallGhostButton("取消全选", delegate { SetAllChecked(false); });
+            Button selectAllBtn = CreateSmallGhostButton(L.T("wizard_sel_all"), delegate { SetAllChecked(true); });
+            Button deselectAllBtn = CreateSmallGhostButton(L.T("wizard_desel_all"), delegate { SetAllChecked(false); });
             deselectAllBtn.Margin = new Thickness(8, 0, 0, 0);
             quickBtns.Children.Add(selectAllBtn);
             quickBtns.Children.Add(deselectAllBtn);
@@ -156,7 +156,7 @@ namespace GlassDesk
             _hideDesktopCheck = new CheckBox
             {
                 IsChecked = true,
-                Content = "验证传送带可正常启动后，自动从桌面隐藏已选中的快捷方式",
+                Content = L.T("wizard_hide_cb"),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -165,7 +165,7 @@ namespace GlassDesk
             optStack.Children.Add(_hideDesktopCheck);
             optStack.Children.Add(new TextBlock
             {
-                Text = "安全保障：先完整复制并校验目标程序有效再隐藏桌面原图标；日后右键随时可一键还原回桌面。",
+                Text = L.T("wizard_hide_note"),
                 FontSize = 11,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 Foreground = new SolidColorBrush(MediaColor.FromRgb(108, 86, 146)),
@@ -184,7 +184,7 @@ namespace GlassDesk
 
             Button skipBtn = new Button
             {
-                Content = "暂不导入",
+                Content = L.T("wizard_skip"),
                 Width = 92,
                 Height = 34,
                 FontSize = 13,
@@ -363,10 +363,10 @@ namespace GlassDesk
             {
                 if (_bindings[i].Candidate.IsSelected) selected++;
             }
-            _countText.Text = string.Format("已选择 {0} / {1} 个桌面应用", selected, _candidates.Count);
+            _countText.Text = L.F("wizard_count", selected, _candidates.Count);
             if (_confirmBtn != null)
             {
-                _confirmBtn.Content = selected > 0 ? string.Format("确认导入 ({0})", selected) : "不导入并启动";
+                _confirmBtn.Content = selected > 0 ? L.F("wizard_confirm_n", selected) : L.T("wizard_confirm_0");
             }
         }
 
