@@ -13,9 +13,45 @@ namespace GlassDesk
     public class GlassDeskHost
     {
         public GlassDeskConfig Config { get; private set; }
-        private ConveyorWindow _dockWin;
+        private List<ConveyorWindow> _dockWins = new List<ConveyorWindow>();
         private FileBoxWindow _boxWin;
+        private SettingsWindow _settingsWin;
         private Forms.NotifyIcon _trayIcon;
+
+        internal List<ConveyorWindow> DockWins { get { return _dockWins; } }
+        internal ConveyorWindow DockWin { get { return (_dockWins.Count > 0) ? _dockWins[0] : null; } }
+        internal FileBoxWindow BoxWin { get { return _boxWin; } }
+
+        internal ConveyorWindow FindDockById(string dockId)
+        {
+            if (string.IsNullOrEmpty(dockId)) return DockWin;
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                if (string.Equals(_dockWins[i].DockCfg.Id, dockId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return _dockWins[i];
+                }
+            }
+            return DockWin;
+        }
+
+        private void ApplyThemeToAllDocks()
+        {
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyTheme();
+        }
+
+        private void SetExternalGuardAllDocks(bool active)
+        {
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].SetExternalDialogGuard(active);
+        }
+
+        public void NotifySettingsChanged()
+        {
+            if (_settingsWin != null && _settingsWin.IsVisible)
+            {
+                _settingsWin.RefreshFromExternalChange();
+            }
+        }
         private Forms.ContextMenuStrip _trayMenu;
         private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
         private string _pendingTaskbarHex = null;
@@ -25,6 +61,7 @@ namespace GlassDesk
         public void Start()
         {
             Config = AppDataStore.Load();
+            FestivalEngine.ActiveSettings = Config.Festival;
 
             if (!Config.Initialized)
             {
@@ -49,13 +86,35 @@ namespace GlassDesk
                 };
             }
 
-            _dockWin = new ConveyorWindow(this);
+            _dockWins.Clear();
+            if (Config.Docks == null || Config.Docks.Count == 0)
+            {
+                Config.Docks = new List<DockSettings> { Config.Dock ?? DockSettings.CreateDefault() };
+            }
+            for (int i = 0; i < Config.Docks.Count; i++)
+            {
+                DockSettings dCfg = Config.Docks[i];
+                ConveyorWindow dw = new ConveyorWindow(this, dCfg);
+                _dockWins.Add(dw);
+            }
             _boxWin = new FileBoxWindow(this);
 
-            if (Config.Dock.Visible) _dockWin.Show();
-            if (Config.FileBox.Visible) _boxWin.Show();
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                if (dw.DockCfg.Visible)
+                {
+                    if (dw.DockCfg.DrawerMode) dw.StartInDrawerCollapsed();
+                    else dw.Show();
+                }
+            }
+            if (Config.FileBox.Visible)
+            {
+                if (Config.FileBox.SidebarMode) _boxWin.StartInSidebarCollapsed();
+                else _boxWin.Show();
+            }
 
-            if (_dockWin != null) _dockWin.ApplyLanguage();
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyLanguage();
             if (_boxWin != null) _boxWin.ApplyLanguage();
 
             SetupTrayIcon();
@@ -95,13 +154,18 @@ namespace GlassDesk
                 bool usable = AppDataStore.VerifyShortcutUsable(managedPath);
 
                 DockItemConfig entry = null;
-                for (int j = 0; j < Config.Dock.Items.Count; j++)
+                for (int dIdx = 0; dIdx < Config.Docks.Count && entry == null; dIdx++)
                 {
-                    if (string.Equals(Config.Dock.Items[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(Config.Dock.Items[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                    List<DockItemConfig> dItems = Config.Docks[dIdx].Items;
+                    if (dItems == null) continue;
+                    for (int j = 0; j < dItems.Count; j++)
                     {
-                        entry = Config.Dock.Items[j];
-                        break;
+                        if (string.Equals(dItems[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(dItems[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            entry = dItems[j];
+                            break;
+                        }
                     }
                 }
 
@@ -173,14 +237,19 @@ namespace GlassDesk
             if (!Config.Dock.AutoCollectAndRestoreDesktop) return;
 
             List<DockItemConfig> restoredList = new List<DockItemConfig>();
-            for (int i = 0; i < Config.Dock.Items.Count; i++)
+            for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
             {
-                DockItemConfig item = Config.Dock.Items[i];
-                if (item.RemovedFromDesktop)
+                List<DockItemConfig> items = Config.Docks[dIdx].Items;
+                if (items == null) continue;
+                for (int i = 0; i < items.Count; i++)
                 {
-                    if (AppDataStore.RestoreShortcutToDesktop(item))
+                    DockItemConfig item = items[i];
+                    if (item.RemovedFromDesktop)
                     {
-                        restoredList.Add(item);
+                        if (AppDataStore.RestoreShortcutToDesktop(item))
+                        {
+                            restoredList.Add(item);
+                        }
                     }
                 }
             }
@@ -310,20 +379,25 @@ namespace GlassDesk
             }
 
             AppDataStore.Save(Config);
-            if (_dockWin != null) _dockWin.ReloadDockItems();
+            if (DockWin != null) DockWin.ReloadDockItems();
         }
 
         public void RestoreAllHiddenDesktopShortcuts()
         {
             List<DockItemConfig> restoredList = new List<DockItemConfig>();
-            for (int i = 0; i < Config.Dock.Items.Count; i++)
+            for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
             {
-                DockItemConfig item = Config.Dock.Items[i];
-                if (item.RemovedFromDesktop || !string.IsNullOrEmpty(item.OriginalDesktopPath))
+                List<DockItemConfig> items = Config.Docks[dIdx].Items;
+                if (items == null) continue;
+                for (int i = 0; i < items.Count; i++)
                 {
-                    if (AppDataStore.RestoreShortcutToDesktop(item))
+                    DockItemConfig item = items[i];
+                    if (item.RemovedFromDesktop || !string.IsNullOrEmpty(item.OriginalDesktopPath))
                     {
-                        restoredList.Add(item);
+                        if (AppDataStore.RestoreShortcutToDesktop(item))
+                        {
+                            restoredList.Add(item);
+                        }
                     }
                 }
             }
@@ -345,8 +419,9 @@ namespace GlassDesk
             Config.Language = L.CurrentLanguage;
             AppDataStore.Save(Config);
 
-            if (_dockWin != null) _dockWin.ApplyLanguage();
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyLanguage();
             if (_boxWin != null) _boxWin.ApplyLanguage();
+            if (_settingsWin != null && _settingsWin.IsVisible) _settingsWin.RefreshFromExternalChange();
             if (_trayIcon != null)
             {
                 string tip = L.T("tray_tip");
@@ -365,11 +440,18 @@ namespace GlassDesk
                 Config.GlobalTheme.ColorPreset = nextTheme.ColorPreset;
                 Config.GlobalTheme.CustomHex = nextTheme.CustomHex;
                 Config.GlobalTheme.FrostLevel = nextTheme.FrostLevel;
+                Config.GlobalTheme.CustomOpacity = nextTheme.CustomOpacity;
                 Config.GlobalTheme.BorderMode = nextTheme.BorderMode;
                 Config.GlobalTheme.BorderCustomHex = nextTheme.BorderCustomHex;
                 Config.GlobalTheme.FeatherBlend = nextTheme.FeatherBlend;
 
-                Config.Dock.LocalTheme = nextTheme.Clone();
+                for (int i = 0; i < Config.Docks.Count; i++)
+                {
+                    if (!Config.Docks[i].UseCustomStyle)
+                    {
+                        Config.Docks[i].LocalTheme = nextTheme.Clone();
+                    }
+                }
                 Config.FileBox.LocalTheme = nextTheme.Clone();
 
                 if (syncTaskbar)
@@ -386,43 +468,812 @@ namespace GlassDesk
 
             AppDataStore.Save(Config);
 
-            if (_dockWin != null) _dockWin.ApplyTheme();
+            ApplyThemeToAllDocks();
             if (_boxWin != null) _boxWin.ApplyTheme();
             UpdateTrayIconColor();
         }
 
-        public void OpenLiveCustomColorPicker(bool fromDock)
+        public void UpdateDockTheme(ConveyorWindow targetDock, ThemeSettings nextTheme, bool syncAll, bool syncTaskbar)
         {
-            bool syncAll = Config.GlobalTheme.SyncAll;
-            bool syncTb = Config.GlobalTheme.SyncTaskbar;
+            if (targetDock != null && targetDock.DockCfg.UseCustomStyle)
+            {
+                targetDock.DockCfg.LocalTheme = nextTheme.Clone();
+                AppDataStore.Save(Config);
+                targetDock.ApplyTheme();
+                NotifySettingsChanged();
+                return;
+            }
+            UpdateTheme(true, nextTheme, syncAll, syncTaskbar);
+            NotifySettingsChanged();
+        }
+
+        public ConveyorWindow CreateNewConveyor(string name)
+        {
+            string cleanName = string.IsNullOrEmpty(name) ? ("传送带 " + (Config.Docks.Count + 1)) : name.Trim();
+            if (string.IsNullOrEmpty(cleanName)) cleanName = "传送带 " + (Config.Docks.Count + 1);
+
+            Rect wa = SystemParameters.WorkArea;
+            DockSettings dCfg = DockSettings.CreateDefault();
+            dCfg.Id = "dock-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            dCfg.Name = cleanName;
+            dCfg.ShowNameBadge = true;
+            dCfg.UseCustomStyle = false;
+            dCfg.AutoCollectAndRestoreDesktop = false;
+            dCfg.Width = 680;
+            dCfg.Left = Math.Round(wa.Left + (wa.Width - dCfg.Width) * 0.5);
+            dCfg.Top = Math.Round(wa.Top + 14.0 + ((Config.Docks.Count % 5) * 112.0));
+            if (dCfg.Top + 104.0 > wa.Bottom) dCfg.Top = wa.Top + 120.0;
+            dCfg.LocalTheme = Config.GlobalTheme.Clone();
+
+            Config.Docks.Add(dCfg);
+            AppDataStore.Save(Config);
+
+            ConveyorWindow win = new ConveyorWindow(this, dCfg);
+            _dockWins.Add(win);
+            win.Show();
+            win.ApplyLanguage();
+            win.ApplyTheme();
+            win.ApplyPinMode();
+            NotifySettingsChanged();
+            return win;
+        }
+
+        public ConveyorWindow PromptCreateNewConveyor()
+        {
+            SetExternalGuardAllDocks(true);
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+            try
+            {
+                string defName = "传送带 " + (Config.Docks.Count + 1);
+                SimpleInputDialog dlg = new SimpleInputDialog("新建传送带", "请输入新传送带的名称（例如：办公工具、游戏启动台）：", defName);
+                if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
+                {
+                    return CreateNewConveyor(dlg.InputText);
+                }
+            }
+            finally
+            {
+                SetExternalGuardAllDocks(false);
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+            }
+            return null;
+        }
+
+        public void PromptRenameConveyor(ConveyorWindow win)
+        {
+            if (win == null) return;
+            SetExternalGuardAllDocks(true);
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+            try
+            {
+                SimpleInputDialog dlg = new SimpleInputDialog("重命名传送带", "请输入新的传送带名称：", win.DockCfg.Name ?? "默认传送带");
+                if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
+                {
+                    string nm = dlg.InputText.Trim();
+                    if (!string.IsNullOrEmpty(nm))
+                    {
+                        win.DockCfg.Name = nm;
+                        win.RefreshNameBadge();
+                        AppDataStore.Save(Config);
+                        NotifySettingsChanged();
+                    }
+                }
+            }
+            finally
+            {
+                SetExternalGuardAllDocks(false);
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+            }
+        }
+
+        public bool DeleteConveyor(ConveyorWindow win, bool promptUser)
+        {
+            if (win == null || Config.Docks.Count <= 1)
+            {
+                if (promptUser)
+                {
+                    MessageBox.Show("最少需要保留 1 条默认传送带，无法全部删除。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                return false;
+            }
+
+            List<DockItemConfig> desktopItems = new List<DockItemConfig>();
+            if (win.DockCfg.Items != null)
+            {
+                for (int i = 0; i < win.DockCfg.Items.Count; i++)
+                {
+                    if (win.DockCfg.Items[i].RemovedFromDesktop) desktopItems.Add(win.DockCfg.Items[i]);
+                }
+            }
+
+            if (promptUser)
+            {
+                string msg = (desktopItems.Count > 0)
+                    ? string.Format("确定删除传送带“{0}”吗？\n\n其中 {1} 个从桌面收纳的快捷方式将自动原位还原回桌面。", win.DockCfg.Name, desktopItems.Count)
+                    : string.Format("确定删除传送带“{0}”吗？", win.DockCfg.Name);
+                if (MessageBox.Show(msg, "确认删除传送带", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    return false;
+                }
+            }
+
+            if (desktopItems.Count > 0)
+            {
+                List<DockItemConfig> restored = new List<DockItemConfig>();
+                for (int i = 0; i < desktopItems.Count; i++)
+                {
+                    if (AppDataStore.RestoreShortcutToDesktop(desktopItems[i])) restored.Add(desktopItems[i]);
+                }
+                if (restored.Count > 0)
+                {
+                    DesktopIconPositioner.RestorePositionsOnDesktop(restored);
+                }
+            }
+
+            win.ForceClose();
+            _dockWins.Remove(win);
+            Config.Docks.Remove(win.DockCfg);
+            if (Config.Docks.Count > 0) Config.Dock = Config.Docks[0];
+            AppDataStore.Save(Config);
+            NotifySettingsChanged();
+            return true;
+        }
+
+        public void ToggleConveyorCustomStyle(ConveyorWindow win, bool useCustom)
+        {
+            if (win == null) return;
+            if (useCustom && !win.DockCfg.UseCustomStyle)
+            {
+                win.DockCfg.LocalTheme = Config.GlobalTheme.Clone();
+            }
+            win.DockCfg.UseCustomStyle = useCustom;
+            AppDataStore.Save(Config);
+            win.ApplyTheme();
+            NotifySettingsChanged();
+        }
+
+        public void UpdateFestivalSettings(bool enabled, string mode)
+        {
+            if (Config.Festival == null) Config.Festival = FestivalSettings.CreateDefault();
+            Config.Festival.Enabled = enabled;
+            if (!string.IsNullOrEmpty(mode)) Config.Festival.Mode = mode;
+            FestivalEngine.ActiveSettings = Config.Festival;
+
+            AppDataStore.Save(Config);
+
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme.SyncTaskbar)
+            {
+                string tbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(tbHex); });
+            }
+            UpdateTrayIconColor();
+        }
+
+        public void UpdateFestivalRegion(string regionCode)
+        {
+            if (Config.Festival == null) Config.Festival = FestivalSettings.CreateDefault();
+            Config.Festival.RegionOverride = string.IsNullOrEmpty(regionCode) ? "auto" : regionCode;
+            FestivalEngine.ActiveSettings = Config.Festival;
+            AppDataStore.Save(Config);
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            UpdateTrayIconColor();
+        }
+
+        public void OpenSettingsWindow(int initialTab)
+        {
+            OpenSettingsWindow(initialTab, null);
+        }
+
+        public void OpenSettingsWindow(int initialTab, string dockId)
+        {
+            if (_settingsWin != null && _settingsWin.IsLoaded)
+            {
+                if (!string.IsNullOrEmpty(dockId)) _settingsWin.SelectDockById(dockId);
+                _settingsWin.SelectTab(initialTab);
+                if (!_settingsWin.IsVisible) _settingsWin.Show();
+                try { _settingsWin.Activate(); } catch { }
+                return;
+            }
+
+            SetExternalGuardAllDocks(true);
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+
+            _settingsWin = new SettingsWindow(this, initialTab, dockId);
+            _settingsWin.Closed += delegate
+            {
+                _settingsWin = null;
+                SetExternalGuardAllDocks(false);
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+            };
+            _settingsWin.Show();
+            try { _settingsWin.Activate(); } catch { }
+        }
+
+        public void ResetPreferencesToDefaults()
+        {
+            ThemeSettings defTheme = ThemeSettings.CreateDefault();
+            Config.GlobalTheme = defTheme.Clone();
+            Config.FileBox.LocalTheme = defTheme.Clone();
+            Config.Festival = FestivalSettings.CreateDefault();
+            FestivalEngine.ActiveSettings = Config.Festival;
+
+            for (int i = 0; i < Config.Docks.Count; i++)
+            {
+                DockSettings d = Config.Docks[i];
+                d.UseCustomStyle = false;
+                d.ShowNameBadge = false;
+                d.LocalTheme = defTheme.Clone();
+                d.Width = (i == 0) ? 879 : 680;
+                d.Speed = 48.0;
+                d.Direction = 1;
+                d.CornerRadius = 20.0;
+                d.WaterReflection = true;
+                d.ReflectionQuality = "high";
+                d.LoopScrolling = false;
+                d.StaticPagedMode = false;
+                d.Paused = false;
+                d.Locked = true;
+                d.PinToDesktop = true;
+            }
+
+            Config.FileBox.Locked = false;
+            Config.FileBox.PinToDesktop = true;
+            Config.FileBox.SortMode = "folders_recent";
+
+            AppDataStore.Save(Config);
+
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                dw.SetDrawerMode(false, false);
+                dw.SetDockWidth(dw.DockCfg.Width);
+                dw.ApplyReflectionSettings(true, "high");
+                dw.SetScrollMode(false, false);
+                dw.SetLocked(true);
+                dw.RefreshNameBadge();
+                dw.ApplyPinMode();
+                dw.ApplyTheme();
+            }
+            if (_boxWin != null)
+            {
+                _boxWin.SetSidebarMode(true, "right", false);
+                _boxWin.SetSortMode("folders_recent");
+                _boxWin.ApplyPinMode();
+                _boxWin.ApplyTheme();
+            }
+            UpdateTrayIconColor();
+        }
+
+        public void RefreshTrayIconPublic()
+        {
+            UpdateTrayIconColor();
+        }
+
+        public void OpenCustomOpacitySliderDialog(bool fromDock)
+        {
+            OpenCustomOpacitySliderDialogInternal(fromDock, fromDock ? DockWin : null);
+        }
+
+        public void OpenCustomOpacitySliderDialogForDock(ConveyorWindow targetDock)
+        {
+            OpenCustomOpacitySliderDialogInternal(true, targetDock);
+        }
+
+        private void OpenCustomOpacitySliderDialogInternal(bool fromDock, ConveyorWindow targetDock)
+        {
+            bool singleCustomDock = (targetDock != null && targetDock.DockCfg.UseCustomStyle);
+            bool syncAll = !singleCustomDock && Config.GlobalTheme.SyncAll;
+            bool syncTb = !singleCustomDock && Config.GlobalTheme.SyncTaskbar;
 
             ThemeSettings origGlobal = Config.GlobalTheme.Clone();
-            ThemeSettings origDock = Config.Dock.LocalTheme.Clone();
+            ThemeSettings[] origDocks = new ThemeSettings[Config.Docks.Count];
+            for (int i = 0; i < Config.Docks.Count; i++) origDocks[i] = Config.Docks[i].LocalTheme.Clone();
             ThemeSettings origBox = Config.FileBox.LocalTheme.Clone();
 
-            ThemeSettings active = syncAll ? Config.GlobalTheme : (fromDock ? Config.Dock.LocalTheme : Config.FileBox.LocalTheme);
+            ThemeSettings active = singleCustomDock
+                ? targetDock.DockCfg.LocalTheme
+                : (syncAll ? Config.GlobalTheme : (fromDock && targetDock != null ? targetDock.DockCfg.LocalTheme : Config.FileBox.LocalTheme));
+            int initPct = ThemeEngine.GetEffectiveOpacityPercent(active);
+            bool confirmed = false;
+
+            if (_taskbarDebounceTimer == null)
+            {
+                _taskbarDebounceTimer = new System.Windows.Threading.DispatcherTimer();
+                _taskbarDebounceTimer.Interval = TimeSpan.FromMilliseconds(260);
+                _taskbarDebounceTimer.Tick += delegate
+                {
+                    _taskbarDebounceTimer.Stop();
+                    string hexToWrite = _pendingTaskbarHex;
+                    if (!string.IsNullOrEmpty(hexToWrite))
+                    {
+                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(hexToWrite); });
+                    }
+                };
+            }
+
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+            SetExternalGuardAllDocks(true);
+
+            Window dlg = new Window
+            {
+                Title = L.T("opacity_dlg_title"),
+                Width = 370,
+                Height = 205,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize,
+                Topmost = true,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 248, 255))
+            };
+
+            System.Windows.Controls.StackPanel root = new System.Windows.Controls.StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+
+            System.Windows.Controls.Grid topRow = new System.Windows.Controls.Grid { Margin = new Thickness(0, 0, 0, 10) };
+            topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+            topRow.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = L.T("opacity_dlg_label"),
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 26, 74)),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            System.Windows.Controls.TextBlock valText = new System.Windows.Controls.TextBlock
+            {
+                Text = string.Format("{0}%", initPct),
+                FontSize = 14.5,
+                FontWeight = FontWeights.Bold,
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(126, 86, 212)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Controls.Grid.SetColumn(valText, 1);
+            topRow.Children.Add(valText);
+            root.Children.Add(topRow);
+
+            Action<int> applyLivePercent = delegate(int pct)
+            {
+                int clamped = Math.Max(0, Math.Min(100, pct));
+                if (singleCustomDock)
+                {
+                    targetDock.DockCfg.LocalTheme.FrostLevel = "custom";
+                    targetDock.DockCfg.LocalTheme.CustomOpacity = clamped;
+                    targetDock.ApplyTheme();
+                }
+                else if (syncAll)
+                {
+                    Config.GlobalTheme.FrostLevel = "custom";
+                    Config.GlobalTheme.CustomOpacity = clamped;
+                    for (int i = 0; i < Config.Docks.Count; i++)
+                    {
+                        if (!Config.Docks[i].UseCustomStyle)
+                        {
+                            Config.Docks[i].LocalTheme.FrostLevel = "custom";
+                            Config.Docks[i].LocalTheme.CustomOpacity = clamped;
+                        }
+                    }
+                    Config.FileBox.LocalTheme.FrostLevel = "custom";
+                    Config.FileBox.LocalTheme.CustomOpacity = clamped;
+                    ApplyThemeToAllDocks();
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                    if (syncTb)
+                    {
+                        _pendingTaskbarHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                        _taskbarDebounceTimer.Stop();
+                        _taskbarDebounceTimer.Start();
+                    }
+                }
+                else if (fromDock && targetDock != null)
+                {
+                    targetDock.DockCfg.LocalTheme.FrostLevel = "custom";
+                    targetDock.DockCfg.LocalTheme.CustomOpacity = clamped;
+                    targetDock.ApplyTheme();
+                }
+                else
+                {
+                    Config.FileBox.LocalTheme.FrostLevel = "custom";
+                    Config.FileBox.LocalTheme.CustomOpacity = clamped;
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                }
+            };
+
+            System.Windows.Controls.Slider slider = new System.Windows.Controls.Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = initPct,
+                IsSnapToTickEnabled = true,
+                TickFrequency = 1,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+            slider.ValueChanged += delegate(object s, RoutedPropertyChangedEventArgs<double> ev)
+            {
+                int v = (int)Math.Round(ev.NewValue);
+                valText.Text = string.Format("{0}%", v);
+                applyLivePercent(v);
+            };
+            root.Children.Add(slider);
+
+            // Quick preset pills: 0% / 18% / 30% / 50% / 75% / 100%
+            System.Windows.Controls.StackPanel pills = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 16)
+            };
+            int[] quickVals = new int[] { 0, 18, 30, 50, 75, 100 };
+            for (int i = 0; i < quickVals.Length; i++)
+            {
+                int qv = quickVals[i];
+                System.Windows.Controls.Button qb = new System.Windows.Controls.Button
+                {
+                    Content = qv + "%",
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Margin = new Thickness(2.5, 0, 2.5, 0),
+                    FontSize = 11.5,
+                    FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                    Background = System.Windows.Media.Brushes.White,
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 62, 122)),
+                    BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(210, 198, 236)),
+                    BorderThickness = new Thickness(1),
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+                qb.Click += delegate { slider.Value = qv; };
+                pills.Children.Add(qb);
+            }
+            root.Children.Add(pills);
+
+            System.Windows.Controls.StackPanel btnRow = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            System.Windows.Controls.Button cancelBtn = new System.Windows.Controls.Button
+            {
+                Content = L.T("cancel_restore"),
+                Width = 86,
+                Height = 30,
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = System.Windows.Media.Brushes.White,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(90, 74, 120)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(210, 198, 232)),
+                BorderThickness = new Thickness(1),
+                IsCancel = true,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            cancelBtn.Click += delegate { confirmed = false; dlg.Close(); };
+
+            System.Windows.Controls.Button okBtn = new System.Windows.Controls.Button
+            {
+                Content = L.T("apply"),
+                Width = 96,
+                Height = 30,
+                FontWeight = FontWeights.SemiBold,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(138, 96, 224)),
+                Foreground = System.Windows.Media.Brushes.White,
+                BorderThickness = new Thickness(0),
+                IsDefault = true,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            okBtn.Click += delegate
+            {
+                confirmed = true;
+                applyLivePercent((int)Math.Round(slider.Value));
+                AppDataStore.Save(Config);
+                dlg.Close();
+            };
+
+            btnRow.Children.Add(cancelBtn);
+            btnRow.Children.Add(okBtn);
+            root.Children.Add(btnRow);
+            dlg.Content = root;
+
+            dlg.Closed += delegate
+            {
+                if (_taskbarDebounceTimer != null) _taskbarDebounceTimer.Stop();
+                _pendingTaskbarHex = null;
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+                SetExternalGuardAllDocks(false);
+
+                if (!confirmed)
+                {
+                    Config.GlobalTheme = origGlobal;
+                    for (int i = 0; i < origDocks.Length && i < Config.Docks.Count; i++) Config.Docks[i].LocalTheme = origDocks[i];
+                    Config.FileBox.LocalTheme = origBox;
+                    ApplyThemeToAllDocks();
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                    if (syncAll && syncTb)
+                    {
+                        string origTb = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(origTb); });
+                    }
+                }
+                else
+                {
+                    if (syncAll && syncTb)
+                    {
+                        string finalTb = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
+                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(finalTb); });
+                    }
+                    NotifySettingsChanged();
+                }
+            };
+
+            dlg.ShowDialog();
+        }
+
+        public void OpenCustomFeatherSliderDialog(bool fromDock)
+        {
+            OpenCustomFeatherSliderDialogInternal(fromDock, fromDock ? DockWin : null);
+        }
+
+        public void OpenCustomFeatherSliderDialogForDock(ConveyorWindow targetDock)
+        {
+            OpenCustomFeatherSliderDialogInternal(true, targetDock);
+        }
+
+        private void OpenCustomFeatherSliderDialogInternal(bool fromDock, ConveyorWindow targetDock)
+        {
+            bool singleCustomDock = (targetDock != null && targetDock.DockCfg.UseCustomStyle);
+            bool syncAll = !singleCustomDock && Config.GlobalTheme.SyncAll;
+
+            ThemeSettings origGlobal = Config.GlobalTheme.Clone();
+            ThemeSettings[] origDocks = new ThemeSettings[Config.Docks.Count];
+            for (int i = 0; i < Config.Docks.Count; i++) origDocks[i] = Config.Docks[i].LocalTheme.Clone();
+            ThemeSettings origBox = Config.FileBox.LocalTheme.Clone();
+
+            ThemeSettings active = singleCustomDock
+                ? targetDock.DockCfg.LocalTheme
+                : (syncAll ? Config.GlobalTheme : (fromDock && targetDock != null ? targetDock.DockCfg.LocalTheme : Config.FileBox.LocalTheme));
+            int initBlend = Math.Max(0, Math.Min(100, active.FeatherBlend));
+            bool confirmed = false;
+
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+            SetExternalGuardAllDocks(true);
+
+            Window dlg = new Window
+            {
+                Title = L.T("feather_dlg_title"),
+                Width = 370,
+                Height = 205,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                ResizeMode = ResizeMode.NoResize,
+                Topmost = true,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(250, 248, 255))
+            };
+
+            System.Windows.Controls.StackPanel root = new System.Windows.Controls.StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+
+            System.Windows.Controls.Grid topRow = new System.Windows.Controls.Grid { Margin = new Thickness(0, 0, 0, 10) };
+            topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+            topRow.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = L.T("feather_dlg_label"),
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 26, 74)),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            System.Windows.Controls.TextBlock valText = new System.Windows.Controls.TextBlock
+            {
+                Text = string.Format("{0}%", initBlend),
+                FontSize = 14.5,
+                FontWeight = FontWeights.Bold,
+                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(126, 86, 212)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Controls.Grid.SetColumn(valText, 1);
+            topRow.Children.Add(valText);
+            root.Children.Add(topRow);
+
+            Action<int> applyLiveBlend = delegate(int bVal)
+            {
+                int clamped = Math.Max(0, Math.Min(100, bVal));
+                if (singleCustomDock)
+                {
+                    targetDock.DockCfg.LocalTheme.BorderMode = "feather";
+                    targetDock.DockCfg.LocalTheme.FeatherBlend = clamped;
+                    targetDock.ApplyTheme();
+                }
+                else if (syncAll)
+                {
+                    Config.GlobalTheme.BorderMode = "feather";
+                    Config.GlobalTheme.FeatherBlend = clamped;
+                    for (int i = 0; i < Config.Docks.Count; i++)
+                    {
+                        if (!Config.Docks[i].UseCustomStyle)
+                        {
+                            Config.Docks[i].LocalTheme.BorderMode = "feather";
+                            Config.Docks[i].LocalTheme.FeatherBlend = clamped;
+                        }
+                    }
+                    Config.FileBox.LocalTheme.BorderMode = "feather";
+                    Config.FileBox.LocalTheme.FeatherBlend = clamped;
+                    ApplyThemeToAllDocks();
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                }
+                else if (fromDock && targetDock != null)
+                {
+                    targetDock.DockCfg.LocalTheme.BorderMode = "feather";
+                    targetDock.DockCfg.LocalTheme.FeatherBlend = clamped;
+                    targetDock.ApplyTheme();
+                }
+                else
+                {
+                    Config.FileBox.LocalTheme.BorderMode = "feather";
+                    Config.FileBox.LocalTheme.FeatherBlend = clamped;
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                }
+            };
+
+            // Preview immediately so user sees feathered effect right away
+            applyLiveBlend(initBlend);
+
+            System.Windows.Controls.Slider slider = new System.Windows.Controls.Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                Value = initBlend,
+                IsSnapToTickEnabled = true,
+                TickFrequency = 1,
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+            slider.ValueChanged += delegate(object s, RoutedPropertyChangedEventArgs<double> ev)
+            {
+                int v = (int)Math.Round(ev.NewValue);
+                valText.Text = string.Format("{0}%", v);
+                applyLiveBlend(v);
+            };
+            root.Children.Add(slider);
+
+            System.Windows.Controls.StackPanel pills = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 16)
+            };
+            int[] quickVals = new int[] { 0, 25, 50, 75, 100 };
+            for (int i = 0; i < quickVals.Length; i++)
+            {
+                int qv = quickVals[i];
+                System.Windows.Controls.Button qb = new System.Windows.Controls.Button
+                {
+                    Content = qv + "%",
+                    Padding = new Thickness(10, 3, 10, 3),
+                    Margin = new Thickness(3, 0, 3, 0),
+                    FontSize = 11.5,
+                    FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                    Background = System.Windows.Media.Brushes.White,
+                    Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(82, 62, 122)),
+                    BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(210, 198, 236)),
+                    BorderThickness = new Thickness(1),
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+                qb.Click += delegate { slider.Value = qv; };
+                pills.Children.Add(qb);
+            }
+            root.Children.Add(pills);
+
+            System.Windows.Controls.StackPanel btnRow = new System.Windows.Controls.StackPanel
+            {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            System.Windows.Controls.Button cancelBtn = new System.Windows.Controls.Button
+            {
+                Content = L.T("cancel_restore"),
+                Width = 86,
+                Height = 30,
+                Margin = new Thickness(0, 0, 10, 0),
+                Background = System.Windows.Media.Brushes.White,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(90, 74, 120)),
+                BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(210, 198, 232)),
+                BorderThickness = new Thickness(1),
+                IsCancel = true,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            cancelBtn.Click += delegate { confirmed = false; dlg.Close(); };
+
+            System.Windows.Controls.Button okBtn = new System.Windows.Controls.Button
+            {
+                Content = L.T("apply"),
+                Width = 96,
+                Height = 30,
+                FontWeight = FontWeights.SemiBold,
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(138, 96, 224)),
+                Foreground = System.Windows.Media.Brushes.White,
+                BorderThickness = new Thickness(0),
+                IsDefault = true,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            okBtn.Click += delegate
+            {
+                confirmed = true;
+                applyLiveBlend((int)Math.Round(slider.Value));
+                AppDataStore.Save(Config);
+                dlg.Close();
+            };
+
+            btnRow.Children.Add(cancelBtn);
+            btnRow.Children.Add(okBtn);
+            root.Children.Add(btnRow);
+            dlg.Content = root;
+
+            dlg.Closed += delegate
+            {
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+                SetExternalGuardAllDocks(false);
+                if (!confirmed)
+                {
+                    Config.GlobalTheme = origGlobal;
+                    for (int i = 0; i < origDocks.Length && i < Config.Docks.Count; i++) Config.Docks[i].LocalTheme = origDocks[i];
+                    Config.FileBox.LocalTheme = origBox;
+                    ApplyThemeToAllDocks();
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                }
+                else
+                {
+                    NotifySettingsChanged();
+                }
+            };
+
+            dlg.ShowDialog();
+        }
+
+        public void OpenLiveCustomColorPicker(bool fromDock)
+        {
+            OpenLiveCustomColorPickerInternal(fromDock, fromDock ? DockWin : null);
+        }
+
+        public void OpenLiveCustomColorPickerForDock(ConveyorWindow targetDock)
+        {
+            OpenLiveCustomColorPickerInternal(true, targetDock);
+        }
+
+        private void OpenLiveCustomColorPickerInternal(bool fromDock, ConveyorWindow targetDock)
+        {
+            bool singleCustomDock = (targetDock != null && targetDock.DockCfg.UseCustomStyle);
+            bool syncAll = !singleCustomDock && Config.GlobalTheme.SyncAll;
+            bool syncTb = !singleCustomDock && Config.GlobalTheme.SyncTaskbar;
+
+            ThemeSettings origGlobal = Config.GlobalTheme.Clone();
+            ThemeSettings[] origDocks = new ThemeSettings[Config.Docks.Count];
+            for (int i = 0; i < Config.Docks.Count; i++) origDocks[i] = Config.Docks[i].LocalTheme.Clone();
+            ThemeSettings origBox = Config.FileBox.LocalTheme.Clone();
+
+            ThemeSettings active = singleCustomDock
+                ? targetDock.DockCfg.LocalTheme
+                : (syncAll ? Config.GlobalTheme : (fromDock && targetDock != null ? targetDock.DockCfg.LocalTheme : Config.FileBox.LocalTheme));
             byte initR, initG, initB;
             ThemeEngine.ResolveRgb(active.ColorPreset, active.CustomHex, out initR, out initG, out initB);
 
-            // Compute fast WPF preview alpha matching the user's selected frost level
-            byte previewAlpha;
-            byte tbAlpha;
-            string frost = active.FrostLevel ?? "clear";
-            if (string.Equals(frost, "none", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 0; tbAlpha = 0x00; }
-            else if (string.Equals(frost, "ice", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 46; tbAlpha = 0x30; }
-            else if (string.Equals(frost, "soft", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 126; tbAlpha = 0x78; }
-            else if (string.Equals(frost, "rich", StringComparison.OrdinalIgnoreCase)) { previewAlpha = 178; tbAlpha = 0xA6; }
-            else { previewAlpha = 82; tbAlpha = 0x52; }
+            int effPct = ThemeEngine.GetEffectiveOpacityPercent(active);
+            byte previewAlpha = (byte)Math.Max(0, Math.Min(255, Math.Round(effPct * 2.55)));
+            byte tbAlpha = previewAlpha;
 
-            // Put target widget(s) into zero-DWM-rebuild GPU preview mode ONCE
-            if (syncAll)
+            if (singleCustomDock)
             {
-                if (_dockWin != null) _dockWin.BeginLiveColorPreview();
+                targetDock.BeginLiveColorPreview();
+            }
+            else if (syncAll)
+            {
+                for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].BeginLiveColorPreview();
                 if (_boxWin != null) _boxWin.BeginLiveColorPreview();
             }
-            else if (fromDock)
+            else if (fromDock && targetDock != null)
             {
-                if (_dockWin != null) _dockWin.BeginLiveColorPreview();
+                targetDock.BeginLiveColorPreview();
             }
             else
             {
@@ -444,12 +1295,16 @@ namespace GlassDesk
                 };
             }
 
-            LiveColorPickerWindow picker = new LiveColorPickerWindow(initR, initG, initB, delegate(byte r, byte g, byte b)
+            Action<byte, byte, byte> pushLiveColor = delegate(byte r, byte g, byte b)
             {
-                bool isDark = (previewAlpha == 0) || ((0.299 * r + 0.587 * g + 0.114 * b) < 118.0);
-                if (syncAll)
+                bool isDark = (previewAlpha <= 56) || ((0.299 * r + 0.587 * g + 0.114 * b) < 118.0);
+                if (singleCustomDock)
                 {
-                    if (_dockWin != null) _dockWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    targetDock.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                }
+                else if (syncAll)
+                {
+                    for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                     if (_boxWin != null) _boxWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                     if (syncTb)
                     {
@@ -458,31 +1313,18 @@ namespace GlassDesk
                         _taskbarDebounceTimer.Start();
                     }
                 }
-                else if (fromDock)
+                else if (fromDock && targetDock != null)
                 {
-                    if (_dockWin != null) _dockWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    targetDock.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                 }
                 else
                 {
                     if (_boxWin != null) _boxWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                 }
-            });
+            };
 
-            // Initialize preview tint immediately so the transition is seamless
-            bool initDark = (previewAlpha == 0) || ((0.299 * initR + 0.587 * initG + 0.114 * initB) < 118.0);
-            if (syncAll)
-            {
-                if (_dockWin != null) _dockWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
-                if (_boxWin != null) _boxWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
-            }
-            else if (fromDock)
-            {
-                if (_dockWin != null) _dockWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
-            }
-            else
-            {
-                if (_boxWin != null) _boxWin.UpdateLiveColorPreview(initR, initG, initB, previewAlpha, initDark);
-            }
+            LiveColorPickerWindow picker = new LiveColorPickerWindow(initR, initG, initB, pushLiveColor);
+            pushLiveColor(initR, initG, initB);
 
             bool? res = picker.ShowDialog();
 
@@ -495,18 +1337,22 @@ namespace GlassDesk
                 committed.ColorPreset = "custom";
                 committed.CustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
 
-                if (syncAll)
+                if (singleCustomDock)
+                {
+                    targetDock.DockCfg.LocalTheme = committed.Clone();
+                }
+                else if (syncAll)
                 {
                     Config.GlobalTheme.ColorPreset = committed.ColorPreset;
                     Config.GlobalTheme.CustomHex = committed.CustomHex;
-                    Config.Dock.LocalTheme = committed.Clone();
+                    for (int i = 0; i < Config.Docks.Count; i++) if (!Config.Docks[i].UseCustomStyle) Config.Docks[i].LocalTheme = committed.Clone();
                     Config.FileBox.LocalTheme = committed.Clone();
                 }
-                else if (fromDock) Config.Dock.LocalTheme = committed.Clone();
+                else if (fromDock && targetDock != null) targetDock.DockCfg.LocalTheme = committed.Clone();
                 else Config.FileBox.LocalTheme = committed.Clone();
 
                 AppDataStore.Save(Config);
-                if (_dockWin != null) _dockWin.EndLiveColorPreview();
+                for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveColorPreview();
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
@@ -514,13 +1360,14 @@ namespace GlassDesk
                     ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(finalTbHex); });
                 }
                 UpdateTrayIconColor();
+                NotifySettingsChanged();
             }
             else
             {
                 Config.GlobalTheme = origGlobal;
-                Config.Dock.LocalTheme = origDock;
+                for (int i = 0; i < origDocks.Length && i < Config.Docks.Count; i++) Config.Docks[i].LocalTheme = origDocks[i];
                 Config.FileBox.LocalTheme = origBox;
-                if (_dockWin != null) _dockWin.EndLiveColorPreview();
+                for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveColorPreview();
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
@@ -533,64 +1380,56 @@ namespace GlassDesk
 
         public void OpenLiveCustomBorderPicker(bool fromDock)
         {
-            bool syncAll = Config.GlobalTheme.SyncAll;
-            bool syncTb = Config.GlobalTheme.SyncTaskbar;
+            OpenLiveCustomBorderPickerInternal(fromDock, fromDock ? DockWin : null);
+        }
 
-            ThemeSettings active = syncAll ? Config.GlobalTheme : (fromDock ? Config.Dock.LocalTheme : Config.FileBox.LocalTheme);
+        public void OpenLiveCustomBorderPickerForDock(ConveyorWindow targetDock)
+        {
+            OpenLiveCustomBorderPickerInternal(true, targetDock);
+        }
+
+        private void OpenLiveCustomBorderPickerInternal(bool fromDock, ConveyorWindow targetDock)
+        {
+            bool singleCustomDock = (targetDock != null && targetDock.DockCfg.UseCustomStyle);
+            bool syncAll = !singleCustomDock && Config.GlobalTheme.SyncAll;
+
+            ThemeSettings active = singleCustomDock
+                ? targetDock.DockCfg.LocalTheme
+                : (syncAll ? Config.GlobalTheme : (fromDock && targetDock != null ? targetDock.DockCfg.LocalTheme : Config.FileBox.LocalTheme));
             byte initR, initG, initB;
             if (!ThemeEngine.TryParseHexRgb(active.BorderCustomHex, out initR, out initG, out initB))
             {
                 initR = 255; initG = 255; initB = 255;
             }
 
-            if (syncAll)
+            if (singleCustomDock) targetDock.BeginLiveBorderPreview();
+            else if (syncAll)
             {
-                if (_dockWin != null) _dockWin.BeginLiveBorderPreview();
+                for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].BeginLiveBorderPreview();
                 if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
             }
-            else if (fromDock)
+            else if (fromDock && targetDock != null) targetDock.BeginLiveBorderPreview();
+            else if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
+
+            Action<byte, byte, byte> pushLiveBorder = delegate(byte r, byte g, byte b)
             {
-                if (_dockWin != null) _dockWin.BeginLiveBorderPreview();
-            }
-            else
-            {
-                if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
-            }
+                if (singleCustomDock) targetDock.UpdateLiveBorderPreview(r, g, b);
+                else if (syncAll)
+                {
+                    for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].UpdateLiveBorderPreview(r, g, b);
+                    if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
+                }
+                else if (fromDock && targetDock != null) targetDock.UpdateLiveBorderPreview(r, g, b);
+                else if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
+            };
 
             LiveColorPickerWindow picker = new LiveColorPickerWindow(
                 initR, initG, initB,
-                delegate(byte r, byte g, byte b)
-                {
-                    if (syncAll)
-                    {
-                        if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(r, g, b);
-                        if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
-                    }
-                    else if (fromDock)
-                    {
-                        if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(r, g, b);
-                    }
-                    else
-                    {
-                        if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
-                    }
-                },
+                pushLiveBorder,
                 L.T("picker_border_title"),
                 L.T("picker_border_sub"));
 
-            if (syncAll)
-            {
-                if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(initR, initG, initB);
-                if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(initR, initG, initB);
-            }
-            else if (fromDock)
-            {
-                if (_dockWin != null) _dockWin.UpdateLiveBorderPreview(initR, initG, initB);
-            }
-            else
-            {
-                if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(initR, initG, initB);
-            }
+            pushLiveBorder(initR, initG, initB);
 
             bool? res = picker.ShowDialog();
             if (res == true && picker.Confirmed)
@@ -599,38 +1438,36 @@ namespace GlassDesk
                 committed.BorderMode = "custom";
                 committed.BorderCustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
 
-                if (syncAll)
+                if (singleCustomDock) targetDock.DockCfg.LocalTheme = committed.Clone();
+                else if (syncAll)
                 {
                     Config.GlobalTheme.BorderMode = committed.BorderMode;
                     Config.GlobalTheme.BorderCustomHex = committed.BorderCustomHex;
-                    Config.Dock.LocalTheme = committed.Clone();
+                    for (int i = 0; i < Config.Docks.Count; i++) if (!Config.Docks[i].UseCustomStyle) Config.Docks[i].LocalTheme = committed.Clone();
                     Config.FileBox.LocalTheme = committed.Clone();
                 }
-                else if (fromDock) Config.Dock.LocalTheme = committed.Clone();
+                else if (fromDock && targetDock != null) targetDock.DockCfg.LocalTheme = committed.Clone();
                 else Config.FileBox.LocalTheme = committed.Clone();
 
                 AppDataStore.Save(Config);
+                NotifySettingsChanged();
             }
 
-            if (_dockWin != null) _dockWin.EndLiveBorderPreview();
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveBorderPreview();
             if (_boxWin != null) _boxWin.EndLiveBorderPreview();
         }
 
         public void SetDockVisible(bool visible)
         {
-            Config.Dock.Visible = visible;
+            SetDockVisible(DockWin, visible);
+        }
+
+        public void SetDockVisible(ConveyorWindow win, bool visible)
+        {
+            if (win == null) return;
+            win.DockCfg.Visible = visible;
             AppDataStore.Save(Config);
-            if (_dockWin == null) return;
-            if (visible)
-            {
-                _dockWin.Show();
-                _dockWin.ApplyTheme();
-                _dockWin.ApplyPinMode();
-            }
-            else
-            {
-                _dockWin.Hide();
-            }
+            win.SetVisibleByHost(visible);
         }
 
         public void SetFileBoxVisible(bool visible)
@@ -638,55 +1475,64 @@ namespace GlassDesk
             Config.FileBox.Visible = visible;
             AppDataStore.Save(Config);
             if (_boxWin == null) return;
-            if (visible)
-            {
-                _boxWin.Show();
-                _boxWin.ApplyTheme();
-                _boxWin.ApplyPinMode();
-            }
-            else
-            {
-                _boxWin.Hide();
-            }
+            _boxWin.SetVisibleByHost(visible);
         }
 
         public void SetAllPinMode(bool pinToDesktop)
         {
-            Config.Dock.PinToDesktop = pinToDesktop;
+            for (int i = 0; i < Config.Docks.Count; i++) Config.Docks[i].PinToDesktop = pinToDesktop;
             Config.FileBox.PinToDesktop = pinToDesktop;
             AppDataStore.Save(Config);
-            if (_dockWin != null) _dockWin.ApplyPinMode();
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyPinMode();
             if (_boxWin != null) _boxWin.ApplyPinMode();
         }
 
         public void ResetAllPositions()
         {
-            if (_dockWin != null) _dockWin.ResetPositionToTopCenter();
+            Rect wa = SystemParameters.WorkArea;
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                if (dw.DockCfg.DrawerMode) dw.SetDrawerMode(false, false);
+                dw.Left = Math.Round(wa.Left + (wa.Width - dw.Width) * 0.5);
+                dw.Top = Math.Round(wa.Top + 14.0 + (i * 112.0));
+                dw.DockCfg.Left = dw.Left;
+                dw.DockCfg.Top = dw.Top;
+            }
+            AppDataStore.Save(Config);
             if (_boxWin != null) _boxWin.SnapToTopRight();
         }
 
         public void BringVisibleToFrontTemporarily()
         {
             SetAllPinMode(false);
-            if (Config.Dock.Visible && _dockWin != null)
+            for (int i = 0; i < _dockWins.Count; i++)
             {
-                _dockWin.Show();
-                _dockWin.Activate();
+                ConveyorWindow dw = _dockWins[i];
+                if (!dw.DockCfg.Visible) continue;
+                if (dw.DockCfg.DrawerMode) dw.ExpandDrawer(true, false);
+                else { dw.Show(); dw.Activate(); }
             }
             if (Config.FileBox.Visible && _boxWin != null)
             {
-                _boxWin.Show();
-                _boxWin.Activate();
+                if (Config.FileBox.SidebarMode) _boxWin.ExpandSidebar(true, false);
+                else { _boxWin.Show(); _boxWin.Activate(); }
             }
         }
 
         public void ExitAll()
         {
-            if (_dockWin != null) _dockWin.Hide();
+            if (_settingsWin != null)
+            {
+                try { _settingsWin.Close(); } catch { }
+                _settingsWin = null;
+            }
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].Hide();
             if (_boxWin != null) _boxWin.Hide();
             RestoreCollectedShortcutsOnExit();
             AppDataStore.Save(Config);
-            if (_dockWin != null) _dockWin.ForceClose();
+            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ForceClose();
+            _dockWins.Clear();
             if (_boxWin != null) _boxWin.ForceClose();
             if (_trayIcon != null)
             {
@@ -734,15 +1580,59 @@ namespace GlassDesk
         {
             _trayMenu.Items.Clear();
 
-            Forms.ToolStripMenuItem dockVis = new Forms.ToolStripMenuItem(L.T("tray_show_dock"));
-            dockVis.Checked = Config.Dock.Visible;
-            dockVis.Click += delegate { InvokeUI(delegate { SetDockVisible(!Config.Dock.Visible); }); };
-            _trayMenu.Items.Add(dockVis);
+            Forms.ToolStripMenuItem openSettings = new Forms.ToolStripMenuItem(L.T("tray_open_settings"));
+            openSettings.Font = new Font(openSettings.Font, System.Drawing.FontStyle.Bold);
+            openSettings.Click += delegate { InvokeUI(delegate { OpenSettingsWindow(0); }); };
+            _trayMenu.Items.Add(openSettings);
+            _trayMenu.Items.Add(new Forms.ToolStripSeparator());
+
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                string dLabel = (_dockWins.Count == 1)
+                    ? L.T("tray_show_dock")
+                    : ("🚀 " + (dw.DockCfg.Name ?? ("传送带 " + (i + 1))));
+                Forms.ToolStripMenuItem dVis = new Forms.ToolStripMenuItem(dLabel);
+                dVis.Checked = dw.DockCfg.Visible;
+                dVis.Click += delegate { InvokeUI(delegate { SetDockVisible(dw, !dw.DockCfg.Visible); }); };
+                _trayMenu.Items.Add(dVis);
+            }
+
+            Forms.ToolStripMenuItem newDockTray = new Forms.ToolStripMenuItem(L.T("dock_new"));
+            newDockTray.Click += delegate { InvokeUI(delegate { PromptCreateNewConveyor(); }); };
+            _trayMenu.Items.Add(newDockTray);
+
+            Forms.ToolStripMenuItem dockModeSub = new Forms.ToolStripMenuItem(L.T("dock_display_menu"));
+            Forms.ToolStripMenuItem dmNormal = new Forms.ToolStripMenuItem(L.T("dock_mode_normal"));
+            dmNormal.Checked = !Config.Dock.DrawerMode;
+            dmNormal.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.SetDrawerMode(false, false); }); };
+            Forms.ToolStripMenuItem dmDrawer = new Forms.ToolStripMenuItem(L.T("dock_mode_drawer"));
+            dmDrawer.Checked = Config.Dock.DrawerMode;
+            dmDrawer.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.SetDrawerMode(true, true); }); };
+            dockModeSub.DropDownItems.Add(dmNormal);
+            dockModeSub.DropDownItems.Add(dmDrawer);
+            _trayMenu.Items.Add(dockModeSub);
 
             Forms.ToolStripMenuItem boxVis = new Forms.ToolStripMenuItem(L.T("tray_show_box"));
             boxVis.Checked = Config.FileBox.Visible;
             boxVis.Click += delegate { InvokeUI(delegate { SetFileBoxVisible(!Config.FileBox.Visible); }); };
             _trayMenu.Items.Add(boxVis);
+
+            Forms.ToolStripMenuItem boxModeSub = new Forms.ToolStripMenuItem(L.T("box_mode_menu"));
+            bool boxIsRight = !string.Equals(Config.FileBox.SidebarSide, "left", StringComparison.OrdinalIgnoreCase);
+            Forms.ToolStripMenuItem bmCard = new Forms.ToolStripMenuItem(L.T("box_mode_card"));
+            bmCard.Checked = !Config.FileBox.SidebarMode;
+            bmCard.Click += delegate { InvokeUI(delegate { if (_boxWin != null) _boxWin.SetSidebarMode(false, Config.FileBox.SidebarSide, false); }); };
+            Forms.ToolStripMenuItem bmRight = new Forms.ToolStripMenuItem(L.T("box_mode_sidebar_right"));
+            bmRight.Checked = Config.FileBox.SidebarMode && boxIsRight;
+            bmRight.Click += delegate { InvokeUI(delegate { if (_boxWin != null) _boxWin.SetSidebarMode(true, "right", true); }); };
+            Forms.ToolStripMenuItem bmLeft = new Forms.ToolStripMenuItem(L.T("box_mode_sidebar_left"));
+            bmLeft.Checked = Config.FileBox.SidebarMode && !boxIsRight;
+            bmLeft.Click += delegate { InvokeUI(delegate { if (_boxWin != null) _boxWin.SetSidebarMode(true, "left", true); }); };
+            boxModeSub.DropDownItems.Add(bmCard);
+            boxModeSub.DropDownItems.Add(bmRight);
+            boxModeSub.DropDownItems.Add(bmLeft);
+            _trayMenu.Items.Add(boxModeSub);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -750,20 +1640,20 @@ namespace GlassDesk
             Forms.ToolStripMenuItem scrollSub = new Forms.ToolStripMenuItem(L.T("menu_scroll_mode"));
             Forms.ToolStripMenuItem modeLoop = new Forms.ToolStripMenuItem(L.T("mode_loop"));
             modeLoop.Checked = Config.Dock.LoopScrolling;
-            modeLoop.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(true, false); }); };
+            modeLoop.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.SetScrollMode(true, false); }); };
             Forms.ToolStripMenuItem modeStatic = new Forms.ToolStripMenuItem(L.T("mode_static"));
             modeStatic.Checked = !Config.Dock.LoopScrolling && !Config.Dock.StaticPagedMode;
-            modeStatic.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(false, false); }); };
+            modeStatic.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.SetScrollMode(false, false); }); };
             Forms.ToolStripMenuItem modePaged = new Forms.ToolStripMenuItem(L.T("mode_paged"));
             modePaged.Checked = !Config.Dock.LoopScrolling && Config.Dock.StaticPagedMode;
-            modePaged.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.SetScrollMode(false, true); }); };
+            modePaged.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.SetScrollMode(false, true); }); };
             scrollSub.DropDownItems.Add(modeLoop);
             scrollSub.DropDownItems.Add(modeStatic);
             scrollSub.DropDownItems.Add(modePaged);
             _trayMenu.Items.Add(scrollSub);
 
             Forms.ToolStripMenuItem orderMi = new Forms.ToolStripMenuItem(L.T("menu_manage_order"));
-            orderMi.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.OpenOrderManager(); }); };
+            orderMi.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.OpenOrderManager(); }); };
             _trayMenu.Items.Add(orderMi);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
@@ -804,6 +1694,12 @@ namespace GlassDesk
             AddTrayFrostItem(frostSub, L.T("frost_soft"), "soft");
             AddTrayFrostItem(frostSub, L.T("frost_rich"), "rich");
             AddTrayFrostItem(frostSub, L.T("frost_none"), "none");
+            frostSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem customOpMi = new Forms.ToolStripMenuItem(
+                L.F("frost_custom_slider", ThemeEngine.GetEffectiveOpacityPercent(Config.GlobalTheme)));
+            customOpMi.Checked = string.Equals(Config.GlobalTheme.FrostLevel, "custom", StringComparison.OrdinalIgnoreCase);
+            customOpMi.Click += delegate { InvokeUI(delegate { OpenCustomOpacitySliderDialog(true); }); };
+            frostSub.DropDownItems.Add(customOpMi);
             _trayMenu.Items.Add(frostSub);
 
             // Border style submenu
@@ -846,13 +1742,74 @@ namespace GlassDesk
             AddTrayFeatherItem(borderSub, L.T("blend_55"), 55);
             AddTrayFeatherItem(borderSub, L.T("blend_80"), 80);
             AddTrayFeatherItem(borderSub, L.T("blend_100"), 100);
+            borderSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem customBlendMi = new Forms.ToolStripMenuItem(
+                L.F("blend_custom_slider", Math.Max(0, Math.Min(100, Config.GlobalTheme.FeatherBlend))));
+            customBlendMi.Checked = string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase);
+            customBlendMi.Click += delegate { InvokeUI(delegate { OpenCustomFeatherSliderDialog(true); }); };
+            borderSub.DropDownItems.Add(customBlendMi);
             _trayMenu.Items.Add(borderSub);
+
+            // Festival atmosphere theme submenu
+            Forms.ToolStripMenuItem festSub = new Forms.ToolStripMenuItem(L.T("menu_festival"));
+            bool festEn = (Config.Festival != null && Config.Festival.Enabled);
+            string festMode = (Config.Festival != null && !string.IsNullOrEmpty(Config.Festival.Mode)) ? Config.Festival.Mode : "auto";
+
+            Forms.ToolStripMenuItem fEnable = new Forms.ToolStripMenuItem(L.T("fest_enable"));
+            fEnable.Checked = festEn;
+            fEnable.Click += delegate { InvokeUI(delegate { UpdateFestivalSettings(!festEn, festMode); }); };
+            festSub.DropDownItems.Add(fEnable);
+
+            festSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+
+            Forms.ToolStripMenuItem fAuto = new Forms.ToolStripMenuItem(L.F("fest_mode_auto", FestivalEngine.GetAutoDetectionSummary(Config.Festival)));
+            fAuto.Checked = festEn && string.Equals(festMode, "auto", StringComparison.OrdinalIgnoreCase);
+            fAuto.Click += delegate { InvokeUI(delegate { UpdateFestivalSettings(true, "auto"); }); };
+            festSub.DropDownItems.Add(fAuto);
+
+            festSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+
+            for (int i = 0; i < FestivalEngine.AllFestivalKeys.Length; i++)
+            {
+                string fk = FestivalEngine.AllFestivalKeys[i];
+                if (i == 7) festSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+                FestivalPalette fp = FestivalEngine.GetPalette(fk);
+                Forms.ToolStripMenuItem fItem = new Forms.ToolStripMenuItem(L.T("fest_mode_" + fk));
+                fItem.Checked = festEn && string.Equals(festMode, fk, StringComparison.OrdinalIgnoreCase);
+                if (fp != null) fItem.Image = CreateSwatchBitmap(fp.BaseR, fp.BaseG, fp.BaseB);
+                fItem.Click += delegate { InvokeUI(delegate { UpdateFestivalSettings(true, fk); }); };
+                festSub.DropDownItems.Add(fItem);
+            }
+
+            if (festEn && string.Equals(festMode, "naiwa", StringComparison.OrdinalIgnoreCase))
+            {
+                festSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+                Forms.ToolStripMenuItem fLaugh = new Forms.ToolStripMenuItem(L.T("fest_naiwa_trigger"));
+                fLaugh.Click += delegate { InvokeUI(delegate { NaiwaAudioPlayer.PlayThunderLaugh(); }); };
+                festSub.DropDownItems.Add(fLaugh);
+
+                Forms.ToolStripMenuItem packSub = new Forms.ToolStripMenuItem(L.T("fest_naiwa_pack"));
+                for (int c = 0; c < NaiwaAudioPlayer.Clips.Length; c++)
+                {
+                    int clipIdx = c;
+                    Forms.ToolStripMenuItem cItem = new Forms.ToolStripMenuItem(NaiwaAudioPlayer.Clips[c].Label);
+                    cItem.Click += delegate { InvokeUI(delegate { NaiwaAudioPlayer.PlayClipByIndex(clipIdx); }); };
+                    packSub.DropDownItems.Add(cItem);
+                }
+                festSub.DropDownItems.Add(packSub);
+            }
+
+            festSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem fNote = new Forms.ToolStripMenuItem(L.T("fest_note_opacity"));
+            fNote.Enabled = false;
+            festSub.DropDownItems.Add(fNote);
+            _trayMenu.Items.Add(festSub);
 
             // Water reflection submenu
             Forms.ToolStripMenuItem reflSub = new Forms.ToolStripMenuItem(L.T("menu_tray_refl"));
             Forms.ToolStripMenuItem reflOn = new Forms.ToolStripMenuItem(L.T("refl_enable"));
             reflOn.Checked = Config.Dock.WaterReflection;
-            reflOn.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.ApplyReflectionSettings(!Config.Dock.WaterReflection, Config.Dock.ReflectionQuality); }); };
+            reflOn.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.ApplyReflectionSettings(!Config.Dock.WaterReflection, Config.Dock.ReflectionQuality); }); };
             reflSub.DropDownItems.Add(reflOn);
             reflSub.DropDownItems.Add(new Forms.ToolStripSeparator());
             AddTrayReflItem(reflSub, L.T("refl_low"), "low");
@@ -871,7 +1828,7 @@ namespace GlassDesk
             AddTrayCornerItem(cornerSub, L.T("corner_pill"), pillR);
             cornerSub.DropDownItems.Add(new Forms.ToolStripSeparator());
             Forms.ToolStripMenuItem cornerSliderMi = new Forms.ToolStripMenuItem(L.T("corner_slider"));
-            cornerSliderMi.Click += delegate { InvokeUI(delegate { if (_dockWin != null) _dockWin.OpenCornerRadiusSliderDialog(); }); };
+            cornerSliderMi.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.OpenCornerRadiusSliderDialog(); }); };
             cornerSub.DropDownItems.Add(cornerSliderMi);
             _trayMenu.Items.Add(cornerSub);
 
@@ -976,7 +1933,7 @@ namespace GlassDesk
             {
                 InvokeUI(delegate
                 {
-                    if (_dockWin != null) _dockWin.ApplyReflectionSettings(true, qualityKey);
+                    if (DockWin != null) DockWin.ApplyReflectionSettings(true, qualityKey);
                 });
             };
             parent.DropDownItems.Add(mi);
@@ -1008,7 +1965,7 @@ namespace GlassDesk
             {
                 InvokeUI(delegate
                 {
-                    if (_dockWin != null) _dockWin.SetCornerRadius(targetRadius, true);
+                    if (DockWin != null) DockWin.SetCornerRadius(targetRadius, true);
                 });
             };
             parent.DropDownItems.Add(mi);

@@ -70,6 +70,9 @@ namespace GlassDesk
         public string FrostLevel { get; set; }
 
         [DataMember]
+        public int CustomOpacity { get; set; }
+
+        [DataMember]
         public bool SyncAll { get; set; }
 
         [DataMember]
@@ -84,17 +87,25 @@ namespace GlassDesk
         [DataMember]
         public int FeatherBlend { get; set; }
 
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            CustomOpacity = 43;
+            FeatherBlend = 9;
+        }
+
         public static ThemeSettings CreateDefault()
         {
             ThemeSettings t = new ThemeSettings();
             t.ColorPreset = "lavender";
             t.CustomHex = "#F4A261";
-            t.FrostLevel = "clear";
+            t.FrostLevel = "custom";
+            t.CustomOpacity = 43;
             t.SyncAll = true;
             t.SyncTaskbar = true;
-            t.BorderMode = "normal";
+            t.BorderMode = "feather";
             t.BorderCustomHex = "#FFFFFF";
-            t.FeatherBlend = 55;
+            t.FeatherBlend = 9;
             return t;
         }
 
@@ -104,6 +115,7 @@ namespace GlassDesk
             c.ColorPreset = this.ColorPreset;
             c.CustomHex = this.CustomHex;
             c.FrostLevel = this.FrostLevel;
+            c.CustomOpacity = this.CustomOpacity;
             c.SyncAll = this.SyncAll;
             c.SyncTaskbar = this.SyncTaskbar;
             c.BorderMode = this.BorderMode;
@@ -116,6 +128,18 @@ namespace GlassDesk
     [DataContract]
     public class DockSettings
     {
+        [DataMember]
+        public string Id { get; set; }
+
+        [DataMember]
+        public string Name { get; set; }
+
+        [DataMember]
+        public bool ShowNameBadge { get; set; }
+
+        [DataMember]
+        public bool UseCustomStyle { get; set; }
+
         [DataMember]
         public bool Visible { get; set; }
 
@@ -165,6 +189,9 @@ namespace GlassDesk
         public bool StaticPagedMode { get; set; }
 
         [DataMember]
+        public bool DrawerMode { get; set; }
+
+        [DataMember]
         public List<string> ExcludedShortcutNames { get; set; }
 
         [DataMember]
@@ -173,33 +200,41 @@ namespace GlassDesk
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
-            CornerRadius = 10.0;
-            ReflectionQuality = "medium";
+            ShowNameBadge = false;
+            UseCustomStyle = false;
+            CornerRadius = 20.0;
+            ReflectionQuality = "high";
             AutoCollectAndRestoreDesktop = true;
-            LoopScrolling = true;
+            LoopScrolling = false;
             StaticPagedMode = false;
+            DrawerMode = false;
             ExcludedShortcutNames = new List<string>();
         }
 
         public static DockSettings CreateDefault()
         {
             DockSettings d = new DockSettings();
+            d.Id = "dock-default";
+            d.Name = "默认传送带";
+            d.ShowNameBadge = false;
+            d.UseCustomStyle = false;
             d.Visible = true;
             d.Items = new List<DockItemConfig>();
             d.Left = -99999;
             d.Top = -99999;
-            d.Width = 820;
+            d.Width = 879;
             d.Speed = 48.0;
             d.Direction = 1;
             d.PinToDesktop = true;
-            d.Locked = false;
+            d.Locked = true;
             d.Paused = false;
-            d.WaterReflection = false;
-            d.ReflectionQuality = "medium";
-            d.CornerRadius = 10.0;
+            d.WaterReflection = true;
+            d.ReflectionQuality = "high";
+            d.CornerRadius = 20.0;
             d.AutoCollectAndRestoreDesktop = true;
-            d.LoopScrolling = true;
+            d.LoopScrolling = false;
             d.StaticPagedMode = false;
+            d.DrawerMode = false;
             d.ExcludedShortcutNames = new List<string>();
             d.LocalTheme = ThemeSettings.CreateDefault();
             return d;
@@ -231,7 +266,20 @@ namespace GlassDesk
         public string SortMode { get; set; }
 
         [DataMember]
+        public bool SidebarMode { get; set; }
+
+        [DataMember]
+        public string SidebarSide { get; set; }
+
+        [DataMember]
         public ThemeSettings LocalTheme { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            SidebarMode = true;
+            SidebarSide = "right";
+        }
 
         public static FileBoxSettings CreateDefault()
         {
@@ -245,7 +293,39 @@ namespace GlassDesk
             f.PinToDesktop = true;
             f.Locked = false;
             f.SortMode = "folders_recent";
+            f.SidebarMode = true;
+            f.SidebarSide = "right";
             f.LocalTheme = ThemeSettings.CreateDefault();
+            return f;
+        }
+    }
+
+    [DataContract]
+    public class FestivalSettings
+    {
+        [DataMember]
+        public bool Enabled { get; set; }
+
+        [DataMember]
+        public string Mode { get; set; }
+
+        [DataMember]
+        public string RegionOverride { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            Enabled = true;
+            Mode = "auto";
+            RegionOverride = "auto";
+        }
+
+        public static FestivalSettings CreateDefault()
+        {
+            FestivalSettings f = new FestivalSettings();
+            f.Enabled = true;
+            f.Mode = "auto";
+            f.RegionOverride = "auto";
             return f;
         }
     }
@@ -263,7 +343,13 @@ namespace GlassDesk
         public DockSettings Dock { get; set; }
 
         [DataMember]
+        public List<DockSettings> Docks { get; set; }
+
+        [DataMember]
         public FileBoxSettings FileBox { get; set; }
+
+        [DataMember]
+        public FestivalSettings Festival { get; set; }
 
         [DataMember]
         public bool Initialized { get; set; }
@@ -272,6 +358,7 @@ namespace GlassDesk
         private void OnDeserializing(StreamingContext ctx)
         {
             Language = "zh-CN";
+            Festival = FestivalSettings.CreateDefault();
         }
 
         public static GlassDeskConfig CreateDefault()
@@ -280,7 +367,9 @@ namespace GlassDesk
             cfg.Language = "zh-CN";
             cfg.GlobalTheme = ThemeSettings.CreateDefault();
             cfg.Dock = DockSettings.CreateDefault();
+            cfg.Docks = new List<DockSettings> { cfg.Dock };
             cfg.FileBox = FileBoxSettings.CreateDefault();
+            cfg.Festival = FestivalSettings.CreateDefault();
             cfg.Initialized = false;
             return cfg;
         }
@@ -359,9 +448,32 @@ namespace GlassDesk
             if (string.IsNullOrEmpty(t.ColorPreset)) t.ColorPreset = "lavender";
             if (string.IsNullOrEmpty(t.CustomHex)) t.CustomHex = "#F4A261";
             if (string.IsNullOrEmpty(t.FrostLevel)) t.FrostLevel = "clear";
+            t.CustomOpacity = Math.Max(0, Math.Min(100, t.CustomOpacity));
             if (string.IsNullOrEmpty(t.BorderMode)) t.BorderMode = "normal";
             if (string.IsNullOrEmpty(t.BorderCustomHex)) t.BorderCustomHex = "#FFFFFF";
-            if (t.FeatherBlend != 30 && t.FeatherBlend != 55 && t.FeatherBlend != 80 && t.FeatherBlend != 100) t.FeatherBlend = 55;
+            t.FeatherBlend = Math.Max(0, Math.Min(100, t.FeatherBlend));
+        }
+
+        private static void NormalizeDock(DockSettings d, ThemeSettings fallbackGlobal, int index)
+        {
+            if (d == null) return;
+            if (string.IsNullOrEmpty(d.Id))
+            {
+                d.Id = (index == 0) ? "dock-default" : ("dock-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            }
+            if (string.IsNullOrEmpty(d.Name))
+            {
+                d.Name = (index == 0) ? "默认传送带" : ("传送带 " + (index + 1));
+            }
+            if (d.Items == null) d.Items = new List<DockItemConfig>();
+            if (d.Width < 280 || d.Width > 3840) d.Width = 820;
+            if (d.Speed <= 0 || d.Speed > 500) d.Speed = 48.0;
+            if (d.Direction != 1 && d.Direction != -1) d.Direction = 1;
+            if (string.IsNullOrEmpty(d.ReflectionQuality)) d.ReflectionQuality = "medium";
+            if (d.CornerRadius < 0 || d.CornerRadius > 60) d.CornerRadius = 10.0;
+            if (d.ExcludedShortcutNames == null) d.ExcludedShortcutNames = new List<string>();
+            if (d.LocalTheme == null) d.LocalTheme = fallbackGlobal.Clone();
+            NormalizeTheme(d.LocalTheme);
         }
 
         private static void Normalize(GlassDeskConfig cfg)
@@ -372,16 +484,18 @@ namespace GlassDesk
             if (cfg.GlobalTheme == null) cfg.GlobalTheme = ThemeSettings.CreateDefault();
             NormalizeTheme(cfg.GlobalTheme);
 
-            if (cfg.Dock == null) cfg.Dock = DockSettings.CreateDefault();
-            if (cfg.Dock.Items == null) cfg.Dock.Items = new List<DockItemConfig>();
-            if (cfg.Dock.Width < 320 || cfg.Dock.Width > 3000) cfg.Dock.Width = 820;
-            if (cfg.Dock.Speed <= 0 || cfg.Dock.Speed > 500) cfg.Dock.Speed = 48.0;
-            if (cfg.Dock.Direction != 1 && cfg.Dock.Direction != -1) cfg.Dock.Direction = 1;
-            if (string.IsNullOrEmpty(cfg.Dock.ReflectionQuality)) cfg.Dock.ReflectionQuality = "medium";
-            if (cfg.Dock.CornerRadius < 0 || cfg.Dock.CornerRadius > 60) cfg.Dock.CornerRadius = 10.0;
-            if (cfg.Dock.ExcludedShortcutNames == null) cfg.Dock.ExcludedShortcutNames = new List<string>();
-            if (cfg.Dock.LocalTheme == null) cfg.Dock.LocalTheme = cfg.GlobalTheme.Clone();
-            NormalizeTheme(cfg.Dock.LocalTheme);
+            if (cfg.Docks == null || cfg.Docks.Count == 0)
+            {
+                DockSettings primary = cfg.Dock ?? DockSettings.CreateDefault();
+                if (!cfg.GlobalTheme.SyncAll) primary.UseCustomStyle = true;
+                cfg.Docks = new List<DockSettings> { primary };
+            }
+            for (int i = 0; i < cfg.Docks.Count; i++)
+            {
+                if (cfg.Docks[i] == null) cfg.Docks[i] = DockSettings.CreateDefault();
+                NormalizeDock(cfg.Docks[i], cfg.GlobalTheme, i);
+            }
+            cfg.Dock = cfg.Docks[0];
 
             if (cfg.FileBox == null) cfg.FileBox = FileBoxSettings.CreateDefault();
             if (string.IsNullOrEmpty(cfg.FileBox.StoragePath))
@@ -391,6 +505,10 @@ namespace GlassDesk
             if (string.IsNullOrEmpty(cfg.FileBox.SortMode)) cfg.FileBox.SortMode = "folders_recent";
             if (cfg.FileBox.LocalTheme == null) cfg.FileBox.LocalTheme = cfg.GlobalTheme.Clone();
             NormalizeTheme(cfg.FileBox.LocalTheme);
+
+            if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
+            if (string.IsNullOrEmpty(cfg.Festival.Mode)) cfg.Festival.Mode = "auto";
+            if (string.IsNullOrEmpty(cfg.Festival.RegionOverride)) cfg.Festival.RegionOverride = "auto";
 
             EnsureDirectory(cfg.FileBox.StoragePath);
         }
@@ -413,6 +531,10 @@ namespace GlassDesk
         {
             try
             {
+                if (cfg != null && cfg.Docks != null && cfg.Docks.Count > 0)
+                {
+                    cfg.Dock = cfg.Docks[0];
+                }
                 using (MemoryStream ms = new MemoryStream())
                 {
                     DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
@@ -804,6 +926,9 @@ namespace GlassDesk
         public MediaBrush HeaderBorderBrush { get; set; }
         public MediaBrush BadgeBgBrush { get; set; }
         public MediaBrush DropOverlayBgBrush { get; set; }
+        public MediaBrush ButtonRestBgBrush { get; set; }
+        public MediaBrush ButtonRestBorderBrush { get; set; }
+        public System.Windows.Media.Effects.Effect TextShadowEffect { get; set; }
         public string TaskbarRgbaHex { get; set; }
     }
 
@@ -858,51 +983,65 @@ namespace GlassDesk
             }
         }
 
+        public static int GetEffectiveOpacityPercent(ThemeSettings state)
+        {
+            if (state == null) return 32;
+            return GetEffectiveOpacityPercent(state.FrostLevel, state.CustomOpacity);
+        }
+
+        public static int GetEffectiveOpacityPercent(string frostLevel, int customOpacity)
+        {
+            string frost = frostLevel ?? "clear";
+            if (string.Equals(frost, "custom", StringComparison.OrdinalIgnoreCase))
+            {
+                return Math.Max(0, Math.Min(100, customOpacity));
+            }
+            if (string.Equals(frost, "none", StringComparison.OrdinalIgnoreCase)) return 0;
+            if (string.Equals(frost, "ice", StringComparison.OrdinalIgnoreCase)) return 18;
+            if (string.Equals(frost, "soft", StringComparison.OrdinalIgnoreCase)) return 50;
+            if (string.Equals(frost, "rich", StringComparison.OrdinalIgnoreCase)) return 70;
+            return 32; // default "clear"
+        }
+
         public static ResolvedGlassStyle Resolve(ThemeSettings state)
+        {
+            return Resolve(state, true);
+        }
+
+        public static ResolvedGlassStyle Resolve(ThemeSettings state, bool allowFestival)
         {
             if (state == null) state = ThemeSettings.CreateDefault();
 
             byte r, g, b;
-            ResolveRgb(state.ColorPreset, state.CustomHex, out r, out g, out b);
-
-            string frost = state.FrostLevel ?? "clear";
-            bool isNone = string.Equals(frost, "none", StringComparison.OrdinalIgnoreCase);
-
-            byte wpfAlpha, tbAlpha, borderAlpha;
-            if (isNone)
+            FestivalPalette festPal = allowFestival ? FestivalEngine.GetCurrentActivePalette() : null;
+            if (festPal != null)
             {
-                wpfAlpha = 0; tbAlpha = 0x00; borderAlpha = 0;
-            }
-            else if (string.Equals(frost, "ice", StringComparison.OrdinalIgnoreCase))
-            {
-                wpfAlpha = 46; tbAlpha = 0x30; borderAlpha = 75;
-            }
-            else if (string.Equals(frost, "soft", StringComparison.OrdinalIgnoreCase))
-            {
-                wpfAlpha = 126; tbAlpha = 0x78; borderAlpha = 125;
-            }
-            else if (string.Equals(frost, "rich", StringComparison.OrdinalIgnoreCase))
-            {
-                wpfAlpha = 178; tbAlpha = 0xA6; borderAlpha = 155;
+                r = festPal.BaseR;
+                g = festPal.BaseG;
+                b = festPal.BaseB;
             }
             else
             {
-                // Default "clear" (~32%)
-                wpfAlpha = 82; tbAlpha = 0x52; borderAlpha = 102;
+                ResolveRgb(state.ColorPreset, state.CustomHex, out r, out g, out b);
             }
+
+            int pct = GetEffectiveOpacityPercent(state);
+            bool isNone = (pct <= 0);
+            byte wpfAlpha = (byte)Math.Max(0, Math.Min(255, Math.Round(pct * 2.55)));
+            byte tbAlpha = wpfAlpha;
+            byte borderAlpha = isNone ? (byte)0 : (byte)Math.Min(220, 52 + Math.Round(pct * 1.55));
 
             string borderMode = state.BorderMode ?? "normal";
             bool isFeather = string.Equals(borderMode, "feather", StringComparison.OrdinalIgnoreCase);
             bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
-            int featherBlend = state.FeatherBlend;
-            if (featherBlend != 30 && featherBlend != 55 && featherBlend != 80 && featherBlend != 100) featherBlend = 55;
+            int featherBlend = Math.Max(0, Math.Min(100, state.FeatherBlend));
 
             // In feather mode (all blend levels) or 0% transparent mode, disable the hard rectangular DWM backdrop
             // so the SDF feathered glass gradient fades smoothly to 0% at every edge with zero hard seam!
             bool disableDwmBackdrop = isNone || isFeather;
 
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
-            bool isDark = isNone || (luma < 118.0);
+            bool isDark = (pct <= 22) || (luma < 118.0);
 
             ResolvedGlassStyle res = new ResolvedGlassStyle();
             res.R = r; res.G = g; res.B = b;
@@ -918,7 +1057,8 @@ namespace GlassDesk
             {
                 res.DwmBorderBgr = 0xFFFFFFFE;
                 res.OuterBorderThickness = new Thickness(0);
-                res.OuterBackground = MediaBrushes.Transparent;
+                // 1/255 alpha is invisible to the human eye while keeping AllowsTransparency=true windows 100% hit-testable!
+                res.OuterBackground = new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
                 res.OuterBorderBrush = MediaBrushes.Transparent;
             }
             else if (isFeather)
@@ -952,16 +1092,16 @@ namespace GlassDesk
             }
             else
             {
-                // Normal refined glass hairline border
-                byte br = (byte)Math.Min(255, r + 35);
-                byte bg = (byte)Math.Min(255, g + 35);
-                byte bb = (byte)Math.Min(255, b + 35);
+                // Normal refined glass hairline border (or festive gold hairline when a festival theme is active)
+                byte br = (festPal != null) ? festPal.BorderR : (byte)Math.Min(255, r + 35);
+                byte bg = (festPal != null) ? festPal.BorderG : (byte)Math.Min(255, g + 35);
+                byte bb = (festPal != null) ? festPal.BorderB : (byte)Math.Min(255, b + 35);
                 res.DwmBorderBgr = ((uint)bb << 16) | ((uint)bg << 8) | (uint)br;
                 res.OuterBorderThickness = new Thickness(1);
 
-                byte hiR = (byte)Math.Min(255, r + 28);
-                byte hiG = (byte)Math.Min(255, g + 28);
-                byte hiB = (byte)Math.Min(255, b + 28);
+                byte hiR = (festPal != null) ? festPal.TopR : (byte)Math.Min(255, r + 28);
+                byte hiG = (festPal != null) ? festPal.TopG : (byte)Math.Min(255, g + 28);
+                byte hiB = (festPal != null) ? festPal.TopB : (byte)Math.Min(255, b + 28);
                 byte topA = (byte)Math.Min(225, wpfAlpha + 14);
                 byte botA = (byte)Math.Max(10, wpfAlpha - 6);
                 res.OuterBackground = new LinearGradientBrush(
@@ -969,30 +1109,78 @@ namespace GlassDesk
                     MediaColor.FromArgb(botA, r, g, b),
                     90);
                 res.OuterBorderBrush = new SolidColorBrush(
-                    isDark
-                        ? MediaColor.FromArgb((byte)Math.Min(110, (int)borderAlpha), 255, 255, 255)
-                        : MediaColor.FromArgb(borderAlpha, 255, 255, 255));
+                    (festPal != null)
+                        ? MediaColor.FromArgb((byte)Math.Min(205, (int)borderAlpha + 50), festPal.BorderR, festPal.BorderG, festPal.BorderB)
+                        : (isDark
+                            ? MediaColor.FromArgb((byte)Math.Min(110, (int)borderAlpha), 255, 255, 255)
+                            : MediaColor.FromArgb(borderAlpha, 255, 255, 255)));
             }
 
-            if (isDark)
+            bool useLightTextShadow = false;
+            if (festPal != null)
             {
-                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(245, 250, 250, 255));
-                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(195, 224, 224, 236));
-                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(24, 255, 255, 255));
-                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(42, 255, 255, 255));
-                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(52, 255, 255, 255));
+                double festLuma = 0.299 * festPal.PrimaryText.R + 0.587 * festPal.PrimaryText.G + 0.114 * festPal.PrimaryText.B;
+                useLightTextShadow = (festLuma >= 150.0);
+                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, festPal.PrimaryText.R, festPal.PrimaryText.G, festPal.PrimaryText.B));
+                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(240, festPal.SecondaryText.R, festPal.SecondaryText.G, festPal.SecondaryText.B));
+                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(36, festPal.BorderR, festPal.BorderG, festPal.BorderB));
+                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(95, festPal.BorderR, festPal.BorderG, festPal.BorderB));
+                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(155, festPal.AccentR, festPal.AccentG, festPal.AccentB));
+            }
+            else if (isDark)
+            {
+                useLightTextShadow = true;
+                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, 255, 255, 255));
+                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(238, 236, 236, 246));
+                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(38, 255, 255, 255));
+                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(72, 255, 255, 255));
+                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(140, 32, 30, 48));
             }
             else
             {
-                byte tr = (byte)(r * 0.22);
-                byte tg = (byte)(g * 0.20);
-                byte tb = (byte)(b * 0.24);
-                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(242, tr, tg, tb));
-                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(185, (byte)Math.Min(255, tr + 26), (byte)Math.Min(255, tg + 22), (byte)Math.Min(255, tb + 28)));
-                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(26, 255, 255, 255));
-                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(62, 255, 255, 255));
-                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(80, 255, 255, 255));
+                useLightTextShadow = false;
+                byte tr = (byte)(r * 0.16);
+                byte tg = (byte)(g * 0.14);
+                byte tb = (byte)(b * 0.18);
+                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, tr, tg, tb));
+                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(238, (byte)Math.Min(255, tr + 24), (byte)Math.Min(255, tg + 20), (byte)Math.Min(255, tb + 26)));
+                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(36, 255, 255, 255));
+                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(88, 255, 255, 255));
+                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
             }
+
+            if (useLightTextShadow)
+            {
+                res.ButtonRestBgBrush = new SolidColorBrush(MediaColor.FromArgb(120, 22, 20, 34));
+                res.ButtonRestBorderBrush = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
+                System.Windows.Media.Effects.DropShadowEffect ds = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = MediaColor.FromRgb(0, 0, 0),
+                    Direction = 270,
+                    ShadowDepth = 1.0,
+                    BlurRadius = 4.5,
+                    Opacity = 0.88
+                };
+                ds.Freeze();
+                res.TextShadowEffect = ds;
+            }
+            else
+            {
+                res.ButtonRestBgBrush = new SolidColorBrush(MediaColor.FromArgb(135, 255, 255, 255));
+                res.ButtonRestBorderBrush = new SolidColorBrush(MediaColor.FromArgb(175, 110, 96, 145));
+                System.Windows.Media.Effects.DropShadowEffect ds = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = MediaColor.FromRgb(255, 255, 255),
+                    Direction = 270,
+                    ShadowDepth = 0.0,
+                    BlurRadius = 4.0,
+                    Opacity = 0.85
+                };
+                ds.Freeze();
+                res.TextShadowEffect = ds;
+            }
+            res.ButtonRestBgBrush.Freeze();
+            res.ButtonRestBorderBrush.Freeze();
 
             res.AccentSolidBrush = new SolidColorBrush(MediaColor.FromArgb(210, r, g, b));
             res.DropOverlayBgBrush = new SolidColorBrush(MediaColor.FromArgb(160, r, g, b));
@@ -1052,7 +1240,8 @@ namespace GlassDesk
             bool syncAll,
             bool syncTaskbar,
             Action<ThemeSettings, bool, bool> onApply,
-            Action onOpenCustomPicker)
+            Action onOpenCustomPicker,
+            Action onOpenCustomOpacitySlider)
         {
             colorMenu.Items.Clear();
             frostMenu.Items.Clear();
@@ -1118,6 +1307,19 @@ namespace GlassDesk
             AddFrostOption(frostMenu, L.T("frost_soft"), "soft", activeTheme, syncAll, syncTaskbar, onApply);
             AddFrostOption(frostMenu, L.T("frost_rich"), "rich", activeTheme, syncAll, syncTaskbar, onApply);
             AddFrostOption(frostMenu, L.T("frost_none"), "none", activeTheme, syncAll, syncTaskbar, onApply);
+            if (onOpenCustomOpacitySlider != null)
+            {
+                frostMenu.Items.Add(new Separator());
+                int curPct = GetEffectiveOpacityPercent(activeTheme);
+                MenuItem custOpMi = new MenuItem
+                {
+                    Header = L.F("frost_custom_slider", curPct),
+                    IsCheckable = true,
+                    IsChecked = string.Equals(activeTheme.FrostLevel, "custom", StringComparison.OrdinalIgnoreCase)
+                };
+                custOpMi.Click += delegate { onOpenCustomOpacitySlider(); };
+                frostMenu.Items.Add(custOpMi);
+            }
         }
 
         public static void PopulateWpfBorderMenu(
@@ -1126,7 +1328,8 @@ namespace GlassDesk
             bool syncAll,
             bool syncTaskbar,
             Action<ThemeSettings, bool, bool> onApply,
-            Action onOpenCustomBorderPicker)
+            Action onOpenCustomBorderPicker,
+            Action onOpenCustomFeatherSlider)
         {
             borderMenu.Items.Clear();
             string curMode = activeTheme.BorderMode ?? "normal";
@@ -1184,6 +1387,18 @@ namespace GlassDesk
             AddFeatherBlendOption(blendSub, L.T("blend_55"), 55, activeTheme, syncAll, syncTaskbar, onApply);
             AddFeatherBlendOption(blendSub, L.T("blend_80"), 80, activeTheme, syncAll, syncTaskbar, onApply);
             AddFeatherBlendOption(blendSub, L.T("blend_100"), 100, activeTheme, syncAll, syncTaskbar, onApply);
+            if (onOpenCustomFeatherSlider != null)
+            {
+                blendSub.Items.Add(new Separator());
+                MenuItem sliderMi = new MenuItem
+                {
+                    Header = L.F("blend_custom_slider", Math.Max(0, Math.Min(100, activeTheme.FeatherBlend))),
+                    IsCheckable = true,
+                    IsChecked = string.Equals(curMode, "feather", StringComparison.OrdinalIgnoreCase)
+                };
+                sliderMi.Click += delegate { onOpenCustomFeatherSlider(); };
+                blendSub.Items.Add(sliderMi);
+            }
             borderMenu.Items.Add(blendSub);
         }
 
@@ -1299,52 +1514,29 @@ namespace GlassDesk
             byte r,
             byte g,
             byte b,
-            string frostLevel,
+            int opacityPercent,
             int featherBlend)
         {
-            if (string.Equals(frostLevel, "none", StringComparison.OrdinalIgnoreCase))
+            int pct = Math.Max(0, Math.Min(100, opacityPercent));
+            if (pct <= 0)
             {
-                return MediaBrushes.Transparent;
+                return new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
             }
 
-            // Compute core opacity matching the 5 frost tiers cleanly
-            double maxAlpha;
-            if (string.Equals(frostLevel, "ice", StringComparison.OrdinalIgnoreCase)) maxAlpha = 64.0;
-            else if (string.Equals(frostLevel, "soft", StringComparison.OrdinalIgnoreCase)) maxAlpha = 148.0;
-            else if (string.Equals(frostLevel, "rich", StringComparison.OrdinalIgnoreCase)) maxAlpha = 200.0;
-            else maxAlpha = 104.0; // clear ~30-38% center fading out smoothly to 0%
+            // Smooth continuous core opacity spanning 1%..100%
+            double maxAlpha = Math.Min(255.0, Math.Round(pct * 2.65));
 
             double wDip = Math.Max(40.0, widthDip);
             double hDip = Math.Max(40.0, heightDip);
             double minDim = Math.Min(wDip, hDip);
 
-            // Feather fade band width scales proportionally with component size so both slim Conveyor and 3x3 FileBox
-            // achieve an equally lush, unmistakable inside-out gradient dissolving cleanly to 0% at every edge!
+            // Smooth continuous feather blend spanning 0%..100% proportionally to component size!
+            int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
+            double bFrac = clampedBlend / 100.0;
             double halfMin = minDim * 0.5;
-            double featherDip;
-            double falloffPow;
-            double peakScale = 1.0;
-            if (featherBlend <= 30)
-            {
-                featherDip = halfMin * 0.42;
-                falloffPow = 1.15;
-            }
-            else if (featherBlend <= 55)
-            {
-                featherDip = halfMin * 0.68;
-                falloffPow = 1.25;
-            }
-            else if (featherBlend <= 80)
-            {
-                featherDip = halfMin * 0.88;
-                falloffPow = 1.40;
-            }
-            else
-            {
-                featherDip = halfMin * 1.00;
-                falloffPow = 1.55;
-                peakScale = 0.90;
-            }
+            double featherDip = (clampedBlend <= 0) ? 1.5 : Math.Max(2.0, halfMin * (0.08 + 0.92 * bFrac));
+            double falloffPow = 1.0 + 0.56 * bFrac;
+            double peakScale = (bFrac > 0.78) ? (1.0 - 0.10 * ((bFrac - 0.78) / 0.22)) : 1.0;
             maxAlpha *= peakScale;
 
             // Render at 1/2 resolution (super fast ~1ms, GPU bilinear upscale makes gradients ultra-smooth)
@@ -1419,18 +1611,15 @@ namespace GlassDesk
             return brush;
         }
 
-        public static MediaBrush BuildCustomRadiusGlassBackground(byte r, byte g, byte b, string frostLevel, string borderMode, int featherBlend)
+        public static MediaBrush BuildCustomRadiusGlassBackground(byte r, byte g, byte b, int opacityPercent, string borderMode, int featherBlend)
         {
-            if (string.Equals(frostLevel, "none", StringComparison.OrdinalIgnoreCase))
+            int pct = Math.Max(0, Math.Min(100, opacityPercent));
+            if (pct <= 0)
             {
-                return MediaBrushes.Transparent;
+                return new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
             }
 
-            byte baseAlpha;
-            if (string.Equals(frostLevel, "ice", StringComparison.OrdinalIgnoreCase)) baseAlpha = 56;
-            else if (string.Equals(frostLevel, "soft", StringComparison.OrdinalIgnoreCase)) baseAlpha = 132;
-            else if (string.Equals(frostLevel, "rich", StringComparison.OrdinalIgnoreCase)) baseAlpha = 186;
-            else baseAlpha = 92; // clear ~30-35% frosted glass look without DWM rectangle
+            byte baseAlpha = (byte)Math.Max(1, Math.Min(255, Math.Round(pct * 2.55)));
 
             byte hiR = (byte)Math.Min(255, r + 34);
             byte hiG = (byte)Math.Min(255, g + 34);
@@ -1486,9 +1675,13 @@ namespace GlassDesk
     internal static class NativeMethods
     {
         public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_TRANSPARENT = 0x00000020;
         public const int WS_EX_TOOLWINDOW = 0x00000080;
         public const int WS_EX_APPWINDOW = 0x00040000;
+        public const int WS_EX_NOACTIVATE = 0x08000000;
 
+        public const int WM_MOUSEACTIVATE = 0x0021;
+        public const int MA_NOACTIVATE = 3;
         public const int WM_WINDOWPOSCHANGING = 0x0046;
         public const int WM_SYSCOMMAND = 0x0112;
         public const int SC_MINIMIZE = 0xF020;
@@ -1583,6 +1776,74 @@ namespace GlassDesk
         [DllImport("user32.dll")]
         public static extern bool IsWindowVisible(IntPtr hWnd);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WIN32_POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetCursorPos(out WIN32_POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr WindowFromPoint(WIN32_POINT Point);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        public static extern short GetAsyncKeyState(int vKey);
+
+        public static bool IsMouseButtonDown(int vk)
+        {
+            return (GetAsyncKeyState(vk) & 0x8000) != 0;
+        }
+
+        public static bool IsPointOnDesktopOrWindows(WIN32_POINT pt, IntPtr own1, IntPtr own2)
+        {
+            try
+            {
+                IntPtr hit = WindowFromPoint(pt);
+                if (hit == IntPtr.Zero) return true;
+                if (hit == own1 || hit == own2) return true;
+
+                IntPtr root = GetAncestor(hit, 2); // GA_ROOT
+                if (root == own1 || root == own2) return true;
+
+                StringBuilder sb = new StringBuilder(64);
+                GetClassName(hit, sb, sb.Capacity);
+                string hitCls = sb.ToString();
+                if (string.Equals(hitCls, "SysListView32", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(hitCls, "SHELLDLL_DefView", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(hitCls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(hitCls, "WorkerW", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                if (root != IntPtr.Zero)
+                {
+                    sb.Length = 0;
+                    GetClassName(root, sb, sb.Capacity);
+                    string rootCls = sb.ToString();
+                    if (string.Equals(rootCls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(rootCls, "WorkerW", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         [DllImport("gdi32.dll")]
         public static extern bool DeleteObject(IntPtr hObject);
 
@@ -1598,30 +1859,26 @@ namespace GlassDesk
             double maxR = Math.Min(widthDip, heightDip) * 0.5;
             double r = Math.Max(0.0, Math.Min(maxR, radiusDip));
 
-            // Clear any legacy Win32 region — Win11 DWM handles <=10px natively,
-            // and >10px uses pure anti-aliased WPF transparent capsule without rectangular DWM backdrop!
-            try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch { }
-
-            if (!useDwmBackdrop || r > 10.5)
+            if (!useDwmBackdrop || r <= 0.5)
             {
-                try
-                {
-                    int pref = DWMWCP_DONOTROUND;
-                    DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
-                    uint none = DWMWA_COLOR_NONE;
-                    DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref none, sizeof(uint));
-                }
-                catch { }
+                try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch { }
                 return;
             }
 
             try
             {
-                int pref;
-                if (r <= 0.5) pref = DWMWCP_DONOTROUND;
-                else if (r <= 5.5) pref = DWMWCP_ROUNDSMALL;
-                else pref = DWMWCP_ROUND;
-                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+                int wPx = Math.Max(1, (int)Math.Round(widthDip * dpiScaleX));
+                int hPx = Math.Max(1, (int)Math.Round(heightDip * dpiScaleY));
+                int diamX = Math.Max(2, (int)Math.Round(r * 2.0 * dpiScaleX));
+                int diamY = Math.Max(2, (int)Math.Round(r * 2.0 * dpiScaleY));
+                IntPtr rgn = CreateRoundRectRgn(0, 0, wPx + 1, hPx + 1, diamX, diamY);
+                if (rgn != IntPtr.Zero)
+                {
+                    if (SetWindowRgn(hwnd, rgn, true) == 0)
+                    {
+                        DeleteObject(rgn);
+                    }
+                }
             }
             catch
             {
@@ -1731,48 +1988,19 @@ namespace GlassDesk
                 data.SizeOfData = size;
                 data.Data = ptr;
 
-                if (state == AccentState.ACCENT_DISABLED)
-                {
-                    // On Windows 11, transitioning directly from ACCENT_ENABLE_ACRYLICBLURBEHIND -> ACCENT_DISABLED
-                    // can leave the cached rectangular acrylic HostBackdropBrush stuck on the HWND.
-                    // Flushing through ACCENT_ENABLE_TRANSPARENTGRADIENT (alpha 0) first reliably evicts it!
-                    AccentPolicy clearStep = new AccentPolicy();
-                    clearStep.AccentState = AccentState.ACCENT_ENABLE_TRANSPARENTGRADIENT;
-                    clearStep.AccentFlags = 0;
-                    clearStep.GradientColor = 0x00000000;
-                    Marshal.StructureToPtr(clearStep, ptr, false);
-                    SetWindowCompositionAttribute(hwnd, ref data);
-                }
-
+                // On layered (AllowsTransparency=true) WPF windows, apply ACCENT_ENABLE_BLURBEHIND or
+                // ACCENT_DISABLED directly without ACCENT_ENABLE_TRANSPARENTGRADIENT / SWP_FRAMECHANGED
+                // so Windows 11 DWM never drops per-pixel alpha or flashes black.
                 AccentPolicy accent = new AccentPolicy();
                 accent.AccentState = state;
                 accent.AccentFlags = (state == AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND) ? 2 : 0;
-                accent.GradientColor = abgrColor;
+                accent.GradientColor = (state == AccentState.ACCENT_DISABLED) ? 0x00000000u : abgrColor;
                 Marshal.StructureToPtr(accent, ptr, false);
                 SetWindowCompositionAttribute(hwnd, ref data);
             }
             finally
             {
                 Marshal.FreeHGlobal(ptr);
-            }
-
-            try
-            {
-                int corner = showCorner ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
-                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
-
-                uint bColor = borderColor;
-                DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref bColor, sizeof(uint));
-
-                if (state == AccentState.ACCENT_DISABLED)
-                {
-                    SetWindowPos(
-                        hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-                }
-            }
-            catch
-            {
             }
         }
 
