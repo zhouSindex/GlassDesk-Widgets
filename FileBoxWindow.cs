@@ -147,6 +147,8 @@ namespace GlassDesk
             _headerBar = new Border();
             _headerBar.BorderThickness = new Thickness(0, 0, 0, 1);
             _headerBar.Padding = new Thickness(12, 0, 8, 0);
+            _headerBar.Cursor = _boxCfg.Locked ? Cursors.Arrow : Cursors.SizeAll;
+            _headerBar.ToolTip = "按住标题栏可自由拖动位置（右键可锁定或归位）";
             _headerBar.MouseLeftButtonDown += OnHeaderMouseDown;
 
             Grid headerGrid = new Grid();
@@ -207,6 +209,7 @@ namespace GlassDesk
             _rootGrid.Children.Add(_headerBar);
 
             Grid bodyHost = new Grid { Background = MediaBrushes.Transparent };
+            bodyHost.MouseLeftButtonDown += OnHeaderMouseDown;
 
             _scrollViewer = new ScrollViewer();
             _scrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -1248,6 +1251,10 @@ namespace GlassDesk
                 delegate(ThemeSettings next, bool syncAll, bool syncTb)
                 {
                     _host.UpdateTheme(false, next, syncAll, syncTb);
+                },
+                delegate
+                {
+                    _host.OpenLiveCustomColorPicker(false);
                 });
             menu.Items.Add(colorMenu);
             menu.Items.Add(frostMenu);
@@ -1262,8 +1269,13 @@ namespace GlassDesk
             topmostMi.Click += delegate { _boxCfg.PinToDesktop = false; AppDataStore.Save(_config); ApplyPinMode(); };
             menu.Items.Add(topmostMi);
 
-            MenuItem lockMi = new MenuItem { Header = "锁定位置在右上角", IsCheckable = true, IsChecked = _boxCfg.Locked };
-            lockMi.Click += delegate { _boxCfg.Locked = !_boxCfg.Locked; AppDataStore.Save(_config); };
+            MenuItem lockMi = new MenuItem { Header = "锁定位置（防止误拖）", IsCheckable = true, IsChecked = _boxCfg.Locked };
+            lockMi.Click += delegate
+            {
+                _boxCfg.Locked = !_boxCfg.Locked;
+                _headerBar.Cursor = _boxCfg.Locked ? Cursors.Arrow : Cursors.SizeAll;
+                AppDataStore.Save(_config);
+            };
             menu.Items.Add(lockMi);
 
             MenuItem snapMi = new MenuItem { Header = "还原到屏幕右上角" };

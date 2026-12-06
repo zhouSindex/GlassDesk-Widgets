@@ -838,6 +838,10 @@ namespace GlassDesk
                 delegate(ThemeSettings next, bool syncAll, bool syncTb)
                 {
                     _host.UpdateTheme(true, next, syncAll, syncTb);
+                },
+                delegate
+                {
+                    _host.OpenLiveCustomColorPicker(true);
                 });
             menu.Items.Add(colorMenu);
             menu.Items.Add(frostMenu);

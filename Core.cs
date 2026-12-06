@@ -180,7 +180,7 @@ namespace GlassDesk
             f.Left = -99999;
             f.Top = -99999;
             f.PinToDesktop = true;
-            f.Locked = true;
+            f.Locked = false;
             f.SortMode = "folders_recent";
             f.LocalTheme = ThemeSettings.CreateDefault();
             return f;
@@ -909,7 +909,8 @@ namespace GlassDesk
             ThemeSettings activeTheme,
             bool syncAll,
             bool syncTaskbar,
-            Action<ThemeSettings, bool, bool> onApply)
+            Action<ThemeSettings, bool, bool> onApply,
+            Action onOpenCustomPicker)
         {
             colorMenu.Items.Clear();
             frostMenu.Items.Clear();
@@ -936,12 +937,17 @@ namespace GlassDesk
             byte cr, cg, cb;
             TryParseHexRgb(activeTheme.CustomHex, out cr, out cg, out cb);
             MenuItem customMi = new MenuItem();
-            customMi.Header = "自定义取色...";
+            customMi.Header = "自定义实时取色...";
             customMi.IsCheckable = true;
             customMi.IsChecked = string.Equals(activeTheme.ColorPreset, "custom", StringComparison.OrdinalIgnoreCase);
             customMi.Icon = CreateSwatchIcon(cr, cg, cb);
             customMi.Click += delegate
             {
+                if (onOpenCustomPicker != null)
+                {
+                    onOpenCustomPicker();
+                    return;
+                }
                 using (Forms.ColorDialog dlg = new Forms.ColorDialog())
                 {
                     dlg.FullOpen = true;

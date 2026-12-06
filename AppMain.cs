@@ -17,6 +17,7 @@ namespace GlassDesk
         private FileBoxWindow _boxWin;
         private Forms.NotifyIcon _trayIcon;
         private Forms.ContextMenuStrip _trayMenu;
+        private DateTime _lastTaskbarPreviewSyncUtc = DateTime.MinValue;
 
         public void Start()
         {
@@ -192,6 +193,88 @@ namespace GlassDesk
             UpdateTrayIconColor();
         }
 
+        public void OpenLiveCustomColorPicker(bool fromDock)
+        {
+            bool syncAll = Config.GlobalTheme.SyncAll;
+            bool syncTb = Config.GlobalTheme.SyncTaskbar;
+
+            ThemeSettings origGlobal = Config.GlobalTheme.Clone();
+            ThemeSettings origDock = Config.Dock.LocalTheme.Clone();
+            ThemeSettings origBox = Config.FileBox.LocalTheme.Clone();
+
+            ThemeSettings active = syncAll ? Config.GlobalTheme : (fromDock ? Config.Dock.LocalTheme : Config.FileBox.LocalTheme);
+            byte initR, initG, initB;
+            ThemeEngine.ResolveRgb(active.ColorPreset, active.CustomHex, out initR, out initG, out initB);
+
+            LiveColorPickerWindow picker = new LiveColorPickerWindow(initR, initG, initB, delegate(byte r, byte g, byte b)
+            {
+                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", r, g, b);
+                ApplyLivePreviewRgb(fromDock, hex, syncAll, syncTb);
+            });
+
+            bool? res = picker.ShowDialog();
+            if (res == true && picker.Confirmed)
+            {
+                ThemeSettings committed = active.Clone();
+                committed.ColorPreset = "custom";
+                committed.CustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
+                UpdateTheme(fromDock, committed, syncAll, syncTb);
+            }
+            else
+            {
+                // Restore original themes cleanly if cancelled
+                Config.GlobalTheme = origGlobal;
+                Config.Dock.LocalTheme = origDock;
+                Config.FileBox.LocalTheme = origBox;
+                if (_dockWin != null) _dockWin.ApplyTheme();
+                if (_boxWin != null) _boxWin.ApplyTheme();
+                if (syncAll && syncTb)
+                {
+                    ResolvedGlassStyle origResolved = ThemeEngine.Resolve(Config.GlobalTheme);
+                    ThemeEngine.SyncTranslucentTB(origResolved.TaskbarRgbaHex);
+                }
+                UpdateTrayIconColor();
+            }
+        }
+
+        private void ApplyLivePreviewRgb(bool fromDock, string hex, bool syncAll, bool syncTaskbar)
+        {
+            if (syncAll)
+            {
+                Config.GlobalTheme.ColorPreset = "custom";
+                Config.GlobalTheme.CustomHex = hex;
+                Config.Dock.LocalTheme.ColorPreset = "custom";
+                Config.Dock.LocalTheme.CustomHex = hex;
+                Config.FileBox.LocalTheme.ColorPreset = "custom";
+                Config.FileBox.LocalTheme.CustomHex = hex;
+
+                if (_dockWin != null) _dockWin.ApplyTheme();
+                if (_boxWin != null) _boxWin.ApplyTheme();
+
+                if (syncTaskbar && (DateTime.UtcNow - _lastTaskbarPreviewSyncUtc).TotalMilliseconds >= 120)
+                {
+                    _lastTaskbarPreviewSyncUtc = DateTime.UtcNow;
+                    ResolvedGlassStyle resolved = ThemeEngine.Resolve(Config.GlobalTheme);
+                    ThemeEngine.SyncTranslucentTB(resolved.TaskbarRgbaHex);
+                }
+            }
+            else
+            {
+                if (fromDock)
+                {
+                    Config.Dock.LocalTheme.ColorPreset = "custom";
+                    Config.Dock.LocalTheme.CustomHex = hex;
+                    if (_dockWin != null) _dockWin.ApplyTheme();
+                }
+                else
+                {
+                    Config.FileBox.LocalTheme.ColorPreset = "custom";
+                    Config.FileBox.LocalTheme.CustomHex = hex;
+                    if (_boxWin != null) _boxWin.ApplyTheme();
+                }
+            }
+        }
+
         public void SetDockVisible(bool visible)
         {
             Config.Dock.Visible = visible;
@@ -337,27 +420,11 @@ namespace GlassDesk
                 colorSub.DropDownItems.Add(ci);
             }
             colorSub.DropDownItems.Add(new Forms.ToolStripSeparator());
-            Forms.ToolStripMenuItem customCi = new Forms.ToolStripMenuItem("自定义取色...");
+            Forms.ToolStripMenuItem customCi = new Forms.ToolStripMenuItem("自定义实时取色...");
             customCi.Checked = string.Equals(Config.GlobalTheme.ColorPreset, "custom", StringComparison.OrdinalIgnoreCase);
             customCi.Click += delegate
             {
-                InvokeUI(delegate
-                {
-                    byte cr, cg, cb;
-                    ThemeEngine.TryParseHexRgb(Config.GlobalTheme.CustomHex, out cr, out cg, out cb);
-                    using (Forms.ColorDialog dlg = new Forms.ColorDialog())
-                    {
-                        dlg.FullOpen = true;
-                        dlg.Color = Color.FromArgb(cr, cg, cb);
-                        if (dlg.ShowDialog() == Forms.DialogResult.OK)
-                        {
-                            ThemeSettings next = Config.GlobalTheme.Clone();
-                            next.ColorPreset = "custom";
-                            next.CustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", dlg.Color.R, dlg.Color.G, dlg.Color.B);
-                            UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
-                        }
-                    }
-                });
+                InvokeUI(delegate { OpenLiveCustomColorPicker(true); });
             };
             colorSub.DropDownItems.Add(customCi);
             _trayMenu.Items.Add(colorSub);
