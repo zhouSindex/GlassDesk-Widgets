@@ -116,12 +116,14 @@ namespace GlassDesk
                 Application.Current.SessionEnding += delegate
                 {
                     DesktopWatchdog.SignalCleanExit();
+                    if (!_suppressRestoreOnExit) ThemeEngine.RestoreTaskbar(false, false);
                     AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
                 Application.Current.Exit += delegate
                 {
                     DesktopWatchdog.SignalCleanExit();
+                    if (!_suppressRestoreOnExit) ThemeEngine.RestoreTaskbar(false, true);
                     AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
@@ -161,6 +163,16 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.ApplyLanguage();
 
             SetupTrayIcon();
+
+            // Sync bottom Windows taskbar immediately on startup (or clean up any stale native backup if disabled)
+            if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            else
+            {
+                ThemeEngine.RestoreTaskbarAsync(false);
+            }
 
             Updater = new AutoUpdater(this);
             Updater.StartScheduler();
@@ -413,7 +425,7 @@ namespace GlassDesk
             {
                 if (!isFirstRun)
                 {
-                    MessageBox.Show("当前桌面上没有找到新的应用快捷方式（.lnk / .url）。", "选择桌面快捷方式", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(L.T("msg_no_new_shortcuts"), L.T("msg_pick_shortcuts_title"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 return;
             }
@@ -425,7 +437,22 @@ namespace GlassDesk
 
             FirstRunPickerWindow picker = new FirstRunPickerWindow(candidates);
             bool? res = picker.ShowDialog();
-            if (res != true || !picker.Confirmed) return;
+            if (res != true || !picker.Confirmed)
+            {
+                // Respect user's first-run "Skip / Do not import" decision on future launches!
+                if (isFirstRun)
+                {
+                    Config.Dock.AutoCollectAndRestoreDesktop = false;
+                    AppDataStore.Save(Config);
+                    SyncWatchdogState();
+                }
+                return;
+            }
+            if (isFirstRun && (!picker.HideSelectedFromDesktop || picker.SelectedCandidates.Count == 0))
+            {
+                Config.Dock.AutoCollectAndRestoreDesktop = false;
+                SyncWatchdogState();
+            }
 
             HashSet<string> selectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < picker.SelectedCandidates.Count; i++)
@@ -565,11 +592,11 @@ namespace GlassDesk
             if (restoredList.Count > 0)
             {
                 DesktopIconPositioner.RestorePositionsOnDesktop(restoredList, actualPaths);
-                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面原位并刷新图标缓存（若个别历史条目无旧坐标，排好后可点「记录当前桌面布局」锁定）。", restoredList.Count), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(L.F("dlg_restore_done_msg", restoredList.Count), L.T("dlg_restore_done_title"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
-                MessageBox.Show("当前没有需要还原的桌面快捷方式。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(L.T("dlg_restore_none_msg"), L.T("msg_tip"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 
@@ -592,6 +619,7 @@ namespace GlassDesk
 
         public void UpdateTheme(bool fromDock, ThemeSettings nextTheme, bool syncAll, bool syncTaskbar)
         {
+            bool wasSyncTaskbar = Config.GlobalTheme.SyncTaskbar;
             Config.GlobalTheme.SyncAll = syncAll;
             Config.GlobalTheme.SyncTaskbar = syncTaskbar;
 
@@ -603,6 +631,7 @@ namespace GlassDesk
                 Config.GlobalTheme.CustomOpacity = nextTheme.CustomOpacity;
                 Config.GlobalTheme.BorderMode = nextTheme.BorderMode;
                 Config.GlobalTheme.BorderCustomHex = nextTheme.BorderCustomHex;
+                Config.GlobalTheme.BorderLaceStyle = ThemeEngine.NormalizeLaceStyle(nextTheme.BorderLaceStyle);
                 Config.GlobalTheme.FeatherBlend = nextTheme.FeatherBlend;
                 Config.GlobalTheme.GlassMaterial = string.IsNullOrEmpty(nextTheme.GlassMaterial) ? "frosted" : nextTheme.GlassMaterial;
 
@@ -614,17 +643,35 @@ namespace GlassDesk
                     }
                 }
                 Config.FileBox.LocalTheme = nextTheme.Clone();
-
-                if (syncTaskbar)
-                {
-                    ResolvedGlassStyle resolved = ThemeEngine.Resolve(Config.GlobalTheme);
-                    ThemeEngine.SyncTranslucentTB(resolved.TaskbarRgbaHex);
-                }
             }
             else
             {
-                if (fromDock) Config.Dock.LocalTheme = nextTheme.Clone();
-                else Config.FileBox.LocalTheme = nextTheme.Clone();
+                if (fromDock)
+                {
+                    Config.Dock.LocalTheme = nextTheme.Clone();
+                    Config.GlobalTheme.ColorPreset = nextTheme.ColorPreset;
+                    Config.GlobalTheme.CustomHex = nextTheme.CustomHex;
+                    Config.GlobalTheme.FrostLevel = nextTheme.FrostLevel;
+                    Config.GlobalTheme.CustomOpacity = nextTheme.CustomOpacity;
+                    Config.GlobalTheme.BorderMode = nextTheme.BorderMode;
+                    Config.GlobalTheme.BorderCustomHex = nextTheme.BorderCustomHex;
+                    Config.GlobalTheme.BorderLaceStyle = ThemeEngine.NormalizeLaceStyle(nextTheme.BorderLaceStyle);
+                    Config.GlobalTheme.FeatherBlend = nextTheme.FeatherBlend;
+                    Config.GlobalTheme.GlassMaterial = string.IsNullOrEmpty(nextTheme.GlassMaterial) ? "frosted" : nextTheme.GlassMaterial;
+                }
+                else
+                {
+                    Config.FileBox.LocalTheme = nextTheme.Clone();
+                }
+            }
+
+            if (syncTaskbar && (syncAll || fromDock || !wasSyncTaskbar))
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            else if (wasSyncTaskbar && !syncTaskbar)
+            {
+                ThemeEngine.RestoreTaskbarAsync(true);
             }
 
             AppDataStore.Save(Config);
@@ -650,8 +697,8 @@ namespace GlassDesk
 
         public ConveyorWindow CreateNewConveyor(string name)
         {
-            string cleanName = string.IsNullOrEmpty(name) ? ("传送带 " + (Config.Docks.Count + 1)) : name.Trim();
-            if (string.IsNullOrEmpty(cleanName)) cleanName = "传送带 " + (Config.Docks.Count + 1);
+            string cleanName = string.IsNullOrEmpty(name) ? L.F("set_dock_fallback_name", Config.Docks.Count + 1) : name.Trim();
+            if (string.IsNullOrEmpty(cleanName)) cleanName = L.F("set_dock_fallback_name", Config.Docks.Count + 1);
 
             Rect wa = SystemParameters.WorkArea;
             DockSettings dCfg = DockSettings.CreateDefault();
@@ -685,8 +732,8 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
             try
             {
-                string defName = "传送带 " + (Config.Docks.Count + 1);
-                SimpleInputDialog dlg = new SimpleInputDialog("新建传送带", "请输入新传送带的名称（例如：办公工具、游戏启动台）：", defName);
+                string defName = L.F("set_dock_fallback_name", Config.Docks.Count + 1);
+                SimpleInputDialog dlg = new SimpleInputDialog(L.T("dlg_new_dock_title"), L.T("dlg_new_dock_prompt"), defName);
                 if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
                 {
                     return CreateNewConveyor(dlg.InputText);
@@ -707,7 +754,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
             try
             {
-                SimpleInputDialog dlg = new SimpleInputDialog("重命名传送带", "请输入新的传送带名称：", win.DockCfg.Name ?? "默认传送带");
+                SimpleInputDialog dlg = new SimpleInputDialog(L.T("dlg_rename_dock_title"), L.T("dlg_rename_dock_prompt"), win.DockCfg.Name ?? L.T("dock_default_name"));
                 if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
                 {
                     string nm = dlg.InputText.Trim();
@@ -733,7 +780,7 @@ namespace GlassDesk
             {
                 if (promptUser)
                 {
-                    MessageBox.Show("最少需要保留 1 条默认传送带，无法全部删除。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                    MessageBox.Show(L.T("dlg_del_dock_min_msg"), L.T("msg_tip"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 return false;
             }
@@ -750,9 +797,9 @@ namespace GlassDesk
             if (promptUser)
             {
                 string msg = (desktopItems.Count > 0)
-                    ? string.Format("确定删除传送带“{0}”吗？\n\n其中 {1} 个从桌面收纳的快捷方式将自动原位还原回桌面。", win.DockCfg.Name, desktopItems.Count)
-                    : string.Format("确定删除传送带“{0}”吗？", win.DockCfg.Name);
-                if (MessageBox.Show(msg, "确认删除传送带", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    ? L.F("dlg_del_dock_msg_items", win.DockCfg.Name, desktopItems.Count)
+                    : L.F("dlg_del_dock_msg", win.DockCfg.Name);
+                if (MessageBox.Show(msg, L.T("dlg_del_dock_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 {
                     return false;
                 }
@@ -762,6 +809,7 @@ namespace GlassDesk
             {
                 List<DockItemConfig> restored = new List<DockItemConfig>();
                 List<string> restoredPaths = new List<string>();
+                int failedCount = 0;
                 for (int i = 0; i < desktopItems.Count; i++)
                 {
                     string wp;
@@ -770,10 +818,24 @@ namespace GlassDesk
                         restored.Add(desktopItems[i]);
                         restoredPaths.Add(wp);
                     }
+                    else
+                    {
+                        failedCount++;
+                    }
                 }
                 if (restored.Count > 0)
                 {
                     DesktopIconPositioner.RestorePositionsOnDesktop(restored, restoredPaths);
+                }
+                if (failedCount > 0)
+                {
+                    AppDataStore.Save(Config);
+                    MessageBox.Show(
+                        L.F("restore_fail_delete_dock", failedCount),
+                        L.T("msg_warn_title"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return false;
                 }
             }
 
@@ -812,8 +874,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.ApplyTheme();
             if (Config.GlobalTheme.SyncTaskbar)
             {
-                string tbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
-                ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(tbHex); });
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
             }
             UpdateTrayIconColor();
         }
@@ -826,6 +887,10 @@ namespace GlassDesk
             AppDataStore.Save(Config);
             ApplyThemeToAllDocks();
             if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
             UpdateTrayIconColor();
         }
 
@@ -859,6 +924,45 @@ namespace GlassDesk
             try { _settingsWin.Activate(); } catch { }
         }
 
+        public void ApplyRecommendedMinimalStyle()
+        {
+            bool keepSyncTb = (Config.GlobalTheme == null) ? true : Config.GlobalTheme.SyncTaskbar;
+            ThemeSettings rec = ThemeSettings.CreateDefault();
+            rec.SyncTaskbar = keepSyncTb;
+            Config.GlobalTheme = rec.Clone();
+            Config.FileBox.LocalTheme = rec.Clone();
+            if (Config.Festival == null) Config.Festival = FestivalSettings.CreateDefault();
+            Config.Festival.Enabled = false;
+            FestivalEngine.ActiveSettings = Config.Festival;
+
+            for (int i = 0; i < Config.Docks.Count; i++)
+            {
+                DockSettings d = Config.Docks[i];
+                d.UseCustomStyle = false;
+                d.LocalTheme = rec.Clone();
+                d.HideAppNames = true;
+                d.WaterReflection = false;
+                d.CornerRadius = 23.0;
+            }
+            AppDataStore.Save(Config);
+
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                dw.SetHideAppNames(true);
+                dw.ApplyReflectionSettings(false, dw.DockCfg.ReflectionQuality);
+                dw.SetCornerRadius(23.0, false);
+                dw.ApplyTheme();
+            }
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            UpdateTrayIconColor();
+            NotifySettingsChanged();
+        }
+
         public void ResetPreferencesToDefaults()
         {
             ThemeSettings defTheme = ThemeSettings.CreateDefault();
@@ -872,13 +976,13 @@ namespace GlassDesk
                 DockSettings d = Config.Docks[i];
                 d.UseCustomStyle = false;
                 d.ShowNameBadge = false;
-                d.HideAppNames = false;
+                d.HideAppNames = true;
                 d.LocalTheme = defTheme.Clone();
                 d.Width = (i == 0) ? 879 : 680;
                 d.Speed = 48.0;
                 d.Direction = 1;
-                d.CornerRadius = 20.0;
-                d.WaterReflection = true;
+                d.CornerRadius = 23.0;
+                d.WaterReflection = false;
                 d.ReflectionQuality = "high";
                 d.LoopScrolling = false;
                 d.StaticPagedMode = false;
@@ -899,9 +1003,10 @@ namespace GlassDesk
             {
                 ConveyorWindow dw = _dockWins[i];
                 dw.SetDrawerMode(false, false);
-                dw.SetHideAppNames(false);
+                dw.SetHideAppNames(true);
                 dw.SetDockWidth(dw.DockCfg.Width);
-                dw.ApplyReflectionSettings(true, "high");
+                dw.ApplyReflectionSettings(false, "high");
+                dw.SetCornerRadius(23.0, false);
                 dw.SetScrollMode(false, false);
                 dw.SetLocked(true);
                 dw.RefreshNameBadge();
@@ -914,6 +1019,10 @@ namespace GlassDesk
                 _boxWin.SetSortMode("folders_recent");
                 _boxWin.ApplyPinMode();
                 _boxWin.ApplyTheme();
+            }
+            if (Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
             }
             UpdateTrayIconColor();
         }
@@ -960,7 +1069,7 @@ namespace GlassDesk
                     string hexToWrite = _pendingTaskbarHex;
                     if (!string.IsNullOrEmpty(hexToWrite))
                     {
-                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(hexToWrite); });
+                        ThemeEngine.SyncTaskbarFromRgbaAsync(hexToWrite, Config.GlobalTheme, true);
                     }
                 };
             }
@@ -1161,16 +1270,14 @@ namespace GlassDesk
                     if (_boxWin != null) _boxWin.ApplyTheme();
                     if (syncAll && syncTb)
                     {
-                        string origTb = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
-                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(origTb); });
+                        ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
                     }
                 }
                 else
                 {
                     if (syncAll && syncTb)
                     {
-                        string finalTb = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
-                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(finalTb); });
+                        ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
                     }
                     NotifySettingsChanged();
                 }
@@ -1463,7 +1570,7 @@ namespace GlassDesk
                     string hexToWrite = _pendingTaskbarHex;
                     if (!string.IsNullOrEmpty(hexToWrite))
                     {
-                        ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(hexToWrite); });
+                        ThemeEngine.SyncTaskbarFromRgbaAsync(hexToWrite, Config.GlobalTheme, true);
                     }
                 };
             }
@@ -1529,8 +1636,7 @@ namespace GlassDesk
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
-                    string finalTbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
-                    ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(finalTbHex); });
+                    ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
                 }
                 UpdateTrayIconColor();
                 NotifySettingsChanged();
@@ -1544,8 +1650,7 @@ namespace GlassDesk
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
-                    string origTbHex = ThemeEngine.Resolve(Config.GlobalTheme).TaskbarRgbaHex;
-                    ThreadPool.QueueUserWorkItem(delegate { ThemeEngine.SyncTranslucentTB(origTbHex); });
+                    ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
                 }
                 UpdateTrayIconColor();
             }
@@ -1608,7 +1713,7 @@ namespace GlassDesk
             if (res == true && picker.Confirmed)
             {
                 ThemeSettings committed = active.Clone();
-                committed.BorderMode = "custom";
+                committed.BorderMode = ThemeEngine.IsLaceBorder(active) ? "lace" : "custom";
                 committed.BorderCustomHex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
 
                 if (singleCustomDock) targetDock.DockCfg.LocalTheme = committed.Clone();
@@ -1728,6 +1833,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.Hide();
             if (!forUpdateRestart)
             {
+                ThemeEngine.RestoreTaskbar(false, true);
                 RestoreCollectedShortcutsOnExit();
             }
             AppDataStore.FlushSave();
@@ -1817,7 +1923,7 @@ namespace GlassDesk
                 ConveyorWindow dw = _dockWins[i];
                 string dLabel = (_dockWins.Count == 1)
                     ? L.T("tray_show_dock")
-                    : ("🚀 " + (dw.DockCfg.Name ?? ("传送带 " + (i + 1))));
+                    : (dw.DockCfg.Name ?? L.F("set_dock_fallback_name", i + 1));
                 Forms.ToolStripMenuItem dVis = new Forms.ToolStripMenuItem(dLabel);
                 dVis.Checked = dw.DockCfg.Visible;
                 dVis.Click += delegate { InvokeUI(delegate { SetDockVisible(dw, !dw.DockCfg.Visible); }); };
@@ -1911,6 +2017,18 @@ namespace GlassDesk
                 InvokeUI(delegate { OpenLiveCustomColorPicker(true); });
             };
             colorSub.DropDownItems.Add(customCi);
+            colorSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem syncTbTray = new Forms.ToolStripMenuItem(L.T("sync_taskbar"));
+            syncTbTray.Checked = Config.GlobalTheme.SyncTaskbar;
+            syncTbTray.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    UpdateTheme(true, Config.GlobalTheme.Clone(), Config.GlobalTheme.SyncAll, !Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
+                });
+            };
+            colorSub.DropDownItems.Add(syncTbTray);
             _trayMenu.Items.Add(colorSub);
 
             // Frost submenu
@@ -1977,6 +2095,58 @@ namespace GlassDesk
                 });
             };
             borderSub.DropDownItems.Add(bSideless);
+
+            Forms.ToolStripMenuItem bLaceSub = new Forms.ToolStripMenuItem(L.T("border_lace_menu"));
+            bool isLaceTray = ThemeEngine.IsLaceBorder(Config.GlobalTheme);
+            string curLaceTray = ThemeEngine.NormalizeLaceStyle(Config.GlobalTheme.BorderLaceStyle);
+            for (int li = 0; li < ThemeEngine.AllLaceStyleKeys.Length; li++)
+            {
+                string lk = ThemeEngine.AllLaceStyleKeys[li];
+                Forms.ToolStripMenuItem lItem = new Forms.ToolStripMenuItem(L.T("lace_" + lk));
+                lItem.Checked = isLaceTray && string.Equals(curLaceTray, lk, StringComparison.OrdinalIgnoreCase);
+                lItem.Click += delegate
+                {
+                    InvokeUI(delegate
+                    {
+                        ThemeSettings next = Config.GlobalTheme.Clone();
+                        next.BorderMode = "lace";
+                        next.BorderLaceStyle = lk;
+                        UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                        NotifySettingsChanged();
+                    });
+                };
+                bLaceSub.DropDownItems.Add(lItem);
+            }
+            bLaceSub.DropDownItems.Add(new Forms.ToolStripSeparator());
+            Forms.ToolStripMenuItem lCol = new Forms.ToolStripMenuItem(L.T("border_lace_color"));
+            lCol.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    if (!ThemeEngine.IsLaceBorder(Config.GlobalTheme))
+                    {
+                        ThemeSettings next = Config.GlobalTheme.Clone();
+                        next.BorderMode = "lace";
+                        UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    }
+                    OpenLiveCustomBorderPicker(true);
+                });
+            };
+            bLaceSub.DropDownItems.Add(lCol);
+            Forms.ToolStripMenuItem lAuto = new Forms.ToolStripMenuItem(L.T("border_lace_auto_color"));
+            lAuto.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.BorderMode = "lace";
+                    next.BorderCustomHex = "#FFFFFF";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
+                });
+            };
+            bLaceSub.DropDownItems.Add(lAuto);
+            borderSub.DropDownItems.Add(bLaceSub);
 
             borderSub.DropDownItems.Add(new Forms.ToolStripSeparator());
             AddTrayFeatherItem(borderSub, L.T("blend_30"), 30);
@@ -2094,7 +2264,7 @@ namespace GlassDesk
             Forms.ToolStripMenuItem cornerSub = new Forms.ToolStripMenuItem(L.T("menu_tray_corner"));
             double pillR = (DockWin != null)
                 ? Math.Floor(DockWin.CurrentDockHeightPublic * 0.5)
-                : (Config.Dock.HideAppNames ? (Config.Dock.WaterReflection ? 44.0 : 37.0) : (Config.Dock.WaterReflection ? 52.0 : 46.0));
+                : (Config.Dock.HideAppNames ? (Config.Dock.WaterReflection ? 47.0 : 37.0) : (Config.Dock.WaterReflection ? 55.0 : 46.0));
             AddTrayCornerItem(cornerSub, L.T("corner_0"), 0);
             AddTrayCornerItem(cornerSub, L.T("corner_4"), 4);
             AddTrayCornerItem(cornerSub, L.T("corner_10"), 10);

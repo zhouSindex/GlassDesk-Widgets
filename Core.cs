@@ -27,11 +27,11 @@ namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "1.5.0";
-        public const string ShortVersion = "v1.5.0";
+        public const string Version = "1.6.0";
+        public const string ShortVersion = "v1.6.0";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/1.5.0";
+        public const string UserAgent = "GlassDesk-Widgets/1.6.0";
     }
 
     public static class RenderPerformance
@@ -204,27 +204,33 @@ namespace GlassDesk
         [DataMember]
         public string GlassMaterial { get; set; } // "frosted" (default) or "liquid"
 
+        [DataMember]
+        public string BorderLaceStyle { get; set; } // "scallop" | "vine" | "cloud" | "starlight" | "petal" | "cyber"
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
             CustomOpacity = 43;
             FeatherBlend = 9;
             GlassMaterial = "frosted";
+            BorderLaceStyle = "vine";
         }
 
         public static ThemeSettings CreateDefault()
         {
+            // Minimalist default style: lavender Liquid Glass · 27% opacity · clean thin rim (no everyday lace)
             ThemeSettings t = new ThemeSettings();
             t.ColorPreset = "lavender";
             t.CustomHex = "#F4A261";
             t.FrostLevel = "custom";
-            t.CustomOpacity = 43;
+            t.CustomOpacity = 27;
             t.SyncAll = true;
             t.SyncTaskbar = true;
-            t.BorderMode = "feather";
+            t.BorderMode = "normal";
             t.BorderCustomHex = "#FFFFFF";
             t.FeatherBlend = 9;
-            t.GlassMaterial = "frosted";
+            t.GlassMaterial = "liquid";
+            t.BorderLaceStyle = "vine";
             return t;
         }
 
@@ -241,6 +247,7 @@ namespace GlassDesk
             c.BorderCustomHex = this.BorderCustomHex;
             c.FeatherBlend = this.FeatherBlend;
             c.GlassMaterial = string.IsNullOrEmpty(this.GlassMaterial) ? "frosted" : this.GlassMaterial;
+            c.BorderLaceStyle = string.IsNullOrEmpty(this.BorderLaceStyle) ? "vine" : this.BorderLaceStyle;
             return c;
         }
     }
@@ -345,7 +352,7 @@ namespace GlassDesk
             d.Id = "dock-default";
             d.Name = "默认传送带";
             d.ShowNameBadge = false;
-            d.HideAppNames = false;
+            d.HideAppNames = true;
             d.UseCustomStyle = false;
             d.Visible = true;
             d.Items = new List<DockItemConfig>();
@@ -357,9 +364,9 @@ namespace GlassDesk
             d.PinToDesktop = true;
             d.Locked = true;
             d.Paused = false;
-            d.WaterReflection = true;
+            d.WaterReflection = false;
             d.ReflectionQuality = "high";
-            d.CornerRadius = 20.0;
+            d.CornerRadius = 23.0;
             d.AutoCollectAndRestoreDesktop = true;
             d.WatchdogRestoreOnKill = true;
             d.LoopScrolling = false;
@@ -452,8 +459,9 @@ namespace GlassDesk
 
         public static FestivalSettings CreateDefault()
         {
+            // Keep everyday desktop clean & minimal; festival decorations turn on when enabled by user
             FestivalSettings f = new FestivalSettings();
-            f.Enabled = true;
+            f.Enabled = false;
             f.Mode = "auto";
             f.RegionOverride = "auto";
             return f;
@@ -887,9 +895,21 @@ namespace GlassDesk
             }
         }
 
+        private static string ComputeShortPathHash(string text)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes((text ?? "").ToLowerInvariant());
+                byte[] hash = sha.ComputeHash(bytes);
+                StringBuilder sb = new StringBuilder(8);
+                for (int i = 0; i < 4; i++) sb.Append(hash[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
         public static string ImportIfShortcut(string sourcePath)
         {
-            if (string.IsNullOrEmpty(sourcePath)) return sourcePath;
+            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath)) return sourcePath;
             try
             {
                 string ext = Path.GetExtension(sourcePath);
@@ -898,14 +918,51 @@ namespace GlassDesk
                 {
                     string targetDir = ManagedShortcutsDir;
                     string fullSrc = Path.GetFullPath(sourcePath);
-                    string fullDir = Path.GetFullPath(targetDir);
+                    string fullDir = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
                     if (fullSrc.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
                     {
                         return sourcePath;
                     }
+
                     string fileName = Path.GetFileName(sourcePath);
                     string destPath = Path.Combine(targetDir, fileName);
-                    File.Copy(sourcePath, destPath, true);
+
+                    // Collision-safe managed backup:
+                    //   - Reuse existing copy ONLY when byte-identical
+                    //   - Otherwise isolate with deterministic 8-hex source-path hash (and counter if needed)
+                    //     so same-named shortcuts from different folders NEVER overwrite each other!
+                    if (File.Exists(destPath))
+                    {
+                        if (DesktopLayoutManager.FilesAreByteIdentical(fullSrc, destPath))
+                        {
+                            return destPath;
+                        }
+                        string stem = Path.GetFileNameWithoutExtension(fileName);
+                        string tag = ComputeShortPathHash(fullSrc);
+                        destPath = Path.Combine(targetDir, stem + "_" + tag + ext);
+                        if (File.Exists(destPath))
+                        {
+                            if (DesktopLayoutManager.FilesAreByteIdentical(fullSrc, destPath))
+                            {
+                                return destPath;
+                            }
+                            for (int n = 2; n <= 999; n++)
+                            {
+                                string cand = Path.Combine(targetDir, string.Format("{0}_{1}_{2}{3}", stem, tag, n, ext));
+                                if (!File.Exists(cand))
+                                {
+                                    destPath = cand;
+                                    break;
+                                }
+                                if (DesktopLayoutManager.FilesAreByteIdentical(fullSrc, cand))
+                                {
+                                    return cand;
+                                }
+                            }
+                        }
+                    }
+
+                    File.Copy(fullSrc, destPath, false);
                     return destPath;
                 }
             }
@@ -981,7 +1038,7 @@ namespace GlassDesk
                 if (string.Equals(ext, ".url", StringComparison.OrdinalIgnoreCase))
                 {
                     string text = File.ReadAllText(managedPath, Encoding.UTF8);
-                    return text.IndexOf("URL=", StringComparison.OrdinalIgnoreCase) >= 0;
+                    return IsValidInternetShortcutContent(text);
                 }
 
                 if (string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase))
@@ -1031,6 +1088,45 @@ namespace GlassDesk
             {
                 return false;
             }
+        }
+
+        public static bool IsValidInternetShortcutContent(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim().TrimStart('\uFEFF');
+                if (line.Length < 5 || line[0] == ';' || line[0] == '#' || line[0] == '[') continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = line.Substring(0, eq).Trim();
+                if (!string.Equals(key, "URL", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string val = line.Substring(eq + 1).Trim();
+                if (string.IsNullOrWhiteSpace(val)) return false;
+
+                Uri uri;
+                if (!Uri.TryCreate(val, UriKind.Absolute, out uri) || uri == null || string.IsNullOrEmpty(uri.Scheme))
+                {
+                    return false;
+                }
+                string scheme = uri.Scheme.ToLowerInvariant();
+                if (scheme == "http" || scheme == "https" || scheme == "ftp" || scheme == "ws" || scheme == "wss")
+                {
+                    return !string.IsNullOrWhiteSpace(uri.Host);
+                }
+                if (scheme == "file")
+                {
+                    return !string.IsNullOrWhiteSpace(uri.LocalPath);
+                }
+                // Custom launcher protocols (e.g. steam://rungameid/730, mailto:a@b.com): require payload after scheme:
+                int colon = val.IndexOf(':');
+                if (colon < 0 || colon >= val.Length - 1) return false;
+                string rest = val.Substring(colon + 1).TrimStart('/').Trim();
+                return rest.Length > 0;
+            }
+            return false;
         }
 
         public static int RemoveDesktopShortcutsSafely(List<string> desktopPaths)
@@ -1373,6 +1469,673 @@ namespace GlassDesk
             return string.Equals(borderMode, "sideless", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static readonly string[] AllLaceStyleKeys = new string[]
+        {
+            "scallop",
+            "vine",
+            "cloud",
+            "starlight",
+            "petal",
+            "cyber"
+        };
+
+        private static readonly Dictionary<string, DrawingImage> _laceDrawingCache =
+            new Dictionary<string, DrawingImage>(StringComparer.Ordinal);
+
+        public static bool IsLaceBorder(ThemeSettings state)
+        {
+            return state != null && IsLaceBorder(state.BorderMode);
+        }
+
+        public static bool IsLaceBorder(string borderMode)
+        {
+            return string.Equals(borderMode, "lace", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static string NormalizeLaceStyle(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return "vine";
+            for (int i = 0; i < AllLaceStyleKeys.Length; i++)
+            {
+                if (string.Equals(AllLaceStyleKeys[i], key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return AllLaceStyleKeys[i];
+                }
+            }
+            return "vine";
+        }
+
+        public static MediaColor ResolveLaceColor(ThemeSettings state, ResolvedGlassStyle style, bool allowFestival)
+        {
+            if (state != null && !string.IsNullOrEmpty(state.BorderCustomHex))
+            {
+                string trimmed = state.BorderCustomHex.Trim();
+                if (!string.Equals(trimmed, "#FFFFFF", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(trimmed, "FFFFFF", StringComparison.OrdinalIgnoreCase))
+                {
+                    byte cr, cg, cb;
+                    if (TryParseHexRgb(trimmed, out cr, out cg, out cb))
+                    {
+                        return MediaColor.FromRgb(cr, cg, cb);
+                    }
+                }
+            }
+            if (allowFestival)
+            {
+                FestivalPalette fp = FestivalEngine.GetCurrentActivePalette();
+                if (fp != null)
+                {
+                    return MediaColor.FromRgb(
+                        (byte)Math.Min(255, fp.BorderR + 28),
+                        (byte)Math.Min(255, fp.BorderG + 24),
+                        (byte)Math.Min(255, fp.BorderB + 22));
+                }
+            }
+            string lk = NormalizeLaceStyle(state != null ? state.BorderLaceStyle : "vine");
+            if (string.Equals(lk, "cloud", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaColor.FromRgb(255, 232, 168); // warm champagne antique gold
+            }
+            if (string.Equals(lk, "petal", StringComparison.OrdinalIgnoreCase))
+            {
+                return MediaColor.FromRgb(255, 214, 232); // soft pearl sakura blush
+            }
+            if (string.Equals(lk, "cyber", StringComparison.OrdinalIgnoreCase))
+            {
+                return (style != null && style.IsDarkBackground)
+                    ? MediaColor.FromRgb(126, 238, 255)
+                    : MediaColor.FromRgb(220, 248, 255);
+            }
+            return MediaColor.FromRgb(255, 253, 255); // luminous pearl frost white
+        }
+
+        private static System.Windows.Media.Pen CreateFrozenPen(MediaColor col, double thickness, bool dashed)
+        {
+            SolidColorBrush br = new SolidColorBrush(col);
+            br.Freeze();
+            System.Windows.Media.Pen pen = new System.Windows.Media.Pen(br, thickness)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                LineJoin = PenLineJoin.Round
+            };
+            if (dashed)
+            {
+                pen.DashStyle = new DashStyle(new double[] { 1.4, 3.2 }, 0.0);
+            }
+            pen.Freeze();
+            return pen;
+        }
+
+        private static double GetRoundedRectPerimeter(double w, double h, double r)
+        {
+            double sw = Math.Max(0.0, w - 2.0 * r);
+            double sh = Math.Max(0.0, h - 2.0 * r);
+            return 2.0 * (sw + sh) + 2.0 * Math.PI * r;
+        }
+
+        // Exact clockwise arc-length evaluation along a rounded rectangle starting at top-left straight start.
+        // Outputs point (px,py), unit INWARD normal (nx,ny), and unit clockwise tangent (tx,ty).
+        private static void EvalRoundedRectAt(
+            double x0, double y0, double w, double h, double r, double s,
+            out double px, out double py, out double nx, out double ny, out double tx, out double ty)
+        {
+            double sw = Math.Max(0.0, w - 2.0 * r);
+            double sh = Math.Max(0.0, h - 2.0 * r);
+            double arc = 0.5 * Math.PI * r;
+            double total = 2.0 * (sw + sh) + 4.0 * arc;
+            if (total <= 0.001)
+            {
+                px = x0; py = y0; nx = 0; ny = 1; tx = 1; ty = 0;
+                return;
+            }
+            s = s % total;
+            if (s < 0.0) s += total;
+
+            // 1. Top edge (left -> right)
+            if (s <= sw)
+            {
+                px = x0 + r + s; py = y0;
+                tx = 1; ty = 0; nx = 0; ny = 1;
+                return;
+            }
+            s -= sw;
+            // 2. Top-right arc (-pi/2 -> 0)
+            if (s <= arc && r > 0.001)
+            {
+                double a = -0.5 * Math.PI + (s / r);
+                double ca = Math.Cos(a), sa = Math.Sin(a);
+                px = x0 + w - r + ca * r; py = y0 + r + sa * r;
+                nx = -ca; ny = -sa; tx = -sa; ty = ca;
+                return;
+            }
+            s -= arc;
+            // 3. Right edge (top -> bottom)
+            if (s <= sh)
+            {
+                px = x0 + w; py = y0 + r + s;
+                tx = 0; ty = 1; nx = -1; ny = 0;
+                return;
+            }
+            s -= sh;
+            // 4. Bottom-right arc (0 -> pi/2)
+            if (s <= arc && r > 0.001)
+            {
+                double a = s / r;
+                double ca = Math.Cos(a), sa = Math.Sin(a);
+                px = x0 + w - r + ca * r; py = y0 + h - r + sa * r;
+                nx = -ca; ny = -sa; tx = -sa; ty = ca;
+                return;
+            }
+            s -= arc;
+            // 5. Bottom edge (right -> left)
+            if (s <= sw)
+            {
+                px = x0 + w - r - s; py = y0 + h;
+                tx = -1; ty = 0; nx = 0; ny = -1;
+                return;
+            }
+            s -= sw;
+            // 6. Bottom-left arc (pi/2 -> pi)
+            if (s <= arc && r > 0.001)
+            {
+                double a = 0.5 * Math.PI + (s / r);
+                double ca = Math.Cos(a), sa = Math.Sin(a);
+                px = x0 + r + ca * r; py = y0 + h - r + sa * r;
+                nx = -ca; ny = -sa; tx = -sa; ty = ca;
+                return;
+            }
+            s -= arc;
+            // 7. Left edge (bottom -> top)
+            if (s <= sh)
+            {
+                px = x0; py = y0 + h - r - s;
+                tx = 0; ty = -1; nx = 1; ny = 0;
+                return;
+            }
+            s -= sh;
+            // 8. Top-left arc (pi -> 3pi/2)
+            if (r > 0.001)
+            {
+                double a = Math.PI + Math.Min(arc, s) / r;
+                double ca = Math.Cos(a), sa = Math.Sin(a);
+                px = x0 + r + ca * r; py = y0 + r + sa * r;
+                nx = -ca; ny = -sa; tx = -sa; ty = ca;
+                return;
+            }
+            px = x0; py = y0; tx = 1; ty = 0; nx = 0; ny = 1;
+        }
+
+        private static void DrawFourPointStar(DrawingContext dc, MediaBrush fill, System.Windows.Media.Pen haloPen, double cx, double cy, double outerR, double innerR)
+        {
+            StreamGeometry sg = new StreamGeometry();
+            using (StreamGeometryContext g = sg.Open())
+            {
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * (Math.PI * 0.25) - Math.PI * 0.5;
+                    double rad = (i % 2 == 0) ? outerR : innerR;
+                    MediaPoint pt = new MediaPoint(cx + Math.Cos(a) * rad, cy + Math.Sin(a) * rad);
+                    if (i == 0) g.BeginFigure(pt, true, true);
+                    else g.LineTo(pt, true, true);
+                }
+            }
+            sg.Freeze();
+            dc.DrawGeometry(fill, haloPen, sg);
+        }
+
+        private static void DrawMiniBlossom(DrawingContext dc, MediaBrush petalFill, MediaBrush coreFill, System.Windows.Media.Pen haloPen, double cx, double cy, double r, double rotRad)
+        {
+            for (int p = 0; p < 5; p++)
+            {
+                double a = rotRad + p * (2.0 * Math.PI / 5.0);
+                double px = cx + Math.Cos(a) * (r * 0.54);
+                double py = cy + Math.Sin(a) * (r * 0.54);
+                dc.DrawEllipse(petalFill, haloPen, new MediaPoint(px, py), r * 0.44, r * 0.44);
+            }
+            dc.DrawEllipse(coreFill, null, new MediaPoint(cx, cy), r * 0.28, r * 0.28);
+        }
+
+        private static void DrawMiniCrescent(DrawingContext dc, MediaBrush fill, double cx, double cy, double r, double angleRad)
+        {
+            EllipseGeometry outer = new EllipseGeometry(new MediaPoint(cx, cy), r, r);
+            EllipseGeometry cut = new EllipseGeometry(
+                new MediaPoint(cx + Math.Cos(angleRad) * r * 0.48, cy + Math.Sin(angleRad) * r * 0.48),
+                r * 0.84, r * 0.84);
+            CombinedGeometry moon = new CombinedGeometry(GeometryCombineMode.Exclude, outer, cut);
+            moon.Freeze();
+            dc.DrawGeometry(fill, null, moon);
+        }
+
+        /// <summary>
+        /// Builds a razor-sharp DPI-independent frozen vector DrawingImage ornamental lace border
+        /// hugging ANY rounded-rectangle / capsule geometry seamlessly across frosted &amp; liquid glass.
+        /// </summary>
+        public static DrawingImage BuildLaceBorderDrawing(
+            double widthDip,
+            double heightDip,
+            double cornerRadiusDip,
+            string laceStyleKey,
+            MediaColor baseCol,
+            bool isDark,
+            int opacityPercent)
+        {
+            double w = Math.Max(40.0, Math.Round(widthDip));
+            double h = Math.Max(24.0, Math.Round(heightDip));
+            double r = Math.Max(0.0, Math.Min(Math.Min(w, h) * 0.5, cornerRadiusDip));
+            string style = NormalizeLaceStyle(laceStyleKey);
+            int opBucket = Math.Max(0, Math.Min(100, (opacityPercent / 5) * 5));
+
+            string key = string.Concat(
+                "LACE|", style, "|", ((int)w).ToString(), "x", ((int)h).ToString(), "|",
+                ((int)Math.Round(r * 2.0)).ToString(), "|",
+                baseCol.R.ToString(), ",", baseCol.G.ToString(), ",", baseCol.B.ToString(), "|",
+                isDark ? "D" : "L", "|", opBucket.ToString());
+
+            DrawingImage cached;
+            if (_laceDrawingCache.TryGetValue(key, out cached)) return cached;
+
+            byte mainA = (byte)Math.Min(248, (isDark ? 214 : 228) + (int)Math.Round(opBucket * 0.18));
+            byte softA = (byte)Math.Min(215, (int)Math.Round(mainA * 0.62));
+            byte hiA = 250;
+            byte shadowA = isDark ? (byte)64 : (byte)52;
+
+            MediaColor mainCol = MediaColor.FromArgb(mainA, baseCol.R, baseCol.G, baseCol.B);
+            MediaColor softCol = MediaColor.FromArgb(softA, baseCol.R, baseCol.G, baseCol.B);
+            MediaColor hiCol = MediaColor.FromArgb(hiA,
+                (byte)Math.Min(255, baseCol.R + 42),
+                (byte)Math.Min(255, baseCol.G + 42),
+                (byte)Math.Min(255, baseCol.B + 42));
+            MediaColor shadowCol = MediaColor.FromArgb(shadowA,
+                isDark ? (byte)8 : (byte)42,
+                isDark ? (byte)10 : (byte)32,
+                isDark ? (byte)22 : (byte)66);
+
+            System.Windows.Media.Pen mainPen = CreateFrozenPen(mainCol, 1.28, false);
+            System.Windows.Media.Pen finePen = CreateFrozenPen(softCol, 0.82, false);
+            System.Windows.Media.Pen boldPen = CreateFrozenPen(hiCol, 1.75, false);
+            System.Windows.Media.Pen dashPen = CreateFrozenPen(softCol, 0.90, true);
+            System.Windows.Media.Pen shadowPen = CreateFrozenPen(shadowCol, 2.35, false);
+            System.Windows.Media.Pen microShadowPen = CreateFrozenPen(MediaColor.FromArgb((byte)(shadowA / 2), shadowCol.R, shadowCol.G, shadowCol.B), 0.75, false);
+
+            SolidColorBrush mainFill = CreateFrozenBrush(mainA, baseCol.R, baseCol.G, baseCol.B);
+            SolidColorBrush softFill = CreateFrozenBrush(softA, baseCol.R, baseCol.G, baseCol.B);
+            SolidColorBrush hiFill = CreateFrozenBrush(hiA, hiCol.R, hiCol.G, hiCol.B);
+            SolidColorBrush shadowFill = CreateFrozenBrush(shadowA, shadowCol.R, shadowCol.G, shadowCol.B);
+
+            DrawingGroup group = new DrawingGroup();
+            using (DrawingContext dc = group.Open())
+            {
+                // Lock exact 1:1 DIP coordinate bounds so zero offset drift occurs when drawn with Stretch.None
+                dc.DrawRectangle(MediaBrushes.Transparent, null, new Rect(0, 0, w, h));
+
+                double inset = 2.2;
+                double rw = Math.Max(8.0, w - inset * 2.0);
+                double rh = Math.Max(8.0, h - inset * 2.0);
+                double rr = Math.Max(0.0, Math.Min(Math.Min(rw, rh) * 0.5, r - inset * 0.55));
+                double perim = GetRoundedRectPerimeter(rw, rh, rr);
+
+                if (string.Equals(style, "scallop", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 1. French Lace Scallop — repeating pearl arches hugging full perimeter + eyelet pearls + dashed inner thread
+                    double archInset = 2.4;
+                    double aw = Math.Max(8.0, w - archInset * 2.0);
+                    double ah = Math.Max(8.0, h - archInset * 2.0);
+                    double ar = Math.Max(0.0, Math.Min(Math.Min(aw, ah) * 0.5, r - archInset * 0.5));
+                    double ap = GetRoundedRectPerimeter(aw, ah, ar);
+                    int count = Math.Max(12, (int)Math.Round(ap / 12.8));
+                    double step = ap / count;
+
+                    StreamGeometry laceSg = new StreamGeometry();
+                    using (StreamGeometryContext g = laceSg.Open())
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            double s0 = i * step;
+                            double sm = (i + 0.5) * step;
+                            double s1 = (i + 1) * step;
+                            double x0p, y0p, n0x, n0y, t0x, t0y;
+                            double xmp, ymp, nmx, nmy, tmx, tmy;
+                            double x1p, y1p, n1x, n1y, t1x, t1y;
+                            EvalRoundedRectAt(archInset, archInset, aw, ah, ar, s0, out x0p, out y0p, out n0x, out n0y, out t0x, out t0y);
+                            EvalRoundedRectAt(archInset, archInset, aw, ah, ar, sm, out xmp, out ymp, out nmx, out nmy, out tmx, out tmy);
+                            EvalRoundedRectAt(archInset, archInset, aw, ah, ar, s1, out x1p, out y1p, out n1x, out n1y, out t1x, out t1y);
+
+                            double depth = 4.6;
+                            MediaPoint pStart = new MediaPoint(x0p + n0x * depth, y0p + n0y * depth);
+                            MediaPoint pCtrl = new MediaPoint(xmp - nmx * 1.85, ymp - nmy * 1.85);
+                            MediaPoint pEnd = new MediaPoint(x1p + n1x * depth, y1p + n1y * depth);
+                            if (i == 0) g.BeginFigure(pStart, false, true);
+                            g.QuadraticBezierTo(pCtrl, pEnd, true, true);
+                        }
+                    }
+                    laceSg.Freeze();
+                    dc.DrawGeometry(null, shadowPen, laceSg);
+                    dc.DrawGeometry(null, mainPen, laceSg);
+
+                    // Subtle beaded inner thread line
+                    double inOff = 7.4;
+                    if (w > inOff * 2 + 12 && h > inOff * 2 + 12)
+                    {
+                        double ir = Math.Max(0.0, rr - 4.8);
+                        dc.DrawRoundedRectangle(null, dashPen, new Rect(inOff, inOff, w - inOff * 2, h - inOff * 2), ir, ir);
+                    }
+
+                    // Pearl eyelet dot centered inside each scallop arch
+                    for (int i = 0; i < count; i++)
+                    {
+                        double sm = (i + 0.5) * step;
+                        double xmp, ymp, nmx, nmy, tmx, tmy;
+                        EvalRoundedRectAt(archInset, archInset, aw, ah, ar, sm, out xmp, out ymp, out nmx, out nmy, out tmx, out tmy);
+                        double dx = xmp + nmx * 3.1;
+                        double dy = ymp + nmy * 3.1;
+                        dc.DrawEllipse(shadowFill, null, new MediaPoint(dx, dy + 0.4), 1.45, 1.45);
+                        dc.DrawEllipse((i % 2 == 0) ? hiFill : mainFill, null, new MediaPoint(dx, dy), (i % 2 == 0) ? 1.25 : 0.95, (i % 2 == 0) ? 1.25 : 0.95);
+                    }
+                }
+                else if (string.Equals(style, "vine", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 2. Botanical Filigree Vine — double fine hairline + alternating graceful scrolling leaf tendrils + corner diamonds
+                    Rect outerR = new Rect(inset, inset, rw, rh);
+                    dc.DrawRoundedRectangle(null, shadowPen, outerR, rr, rr);
+                    dc.DrawRoundedRectangle(null, mainPen, outerR, rr, rr);
+
+                    double inOff = 6.0;
+                    if (w > inOff * 2 + 14 && h > inOff * 2 + 14)
+                    {
+                        double ir = Math.Max(0.0, rr - 3.4);
+                        dc.DrawRoundedRectangle(null, finePen, new Rect(inOff, inOff, w - inOff * 2, h - inOff * 2), ir, ir);
+                    }
+
+                    // Continuous wavy vine filament + alternating botanical leaf curls between outer & inner rails
+                    int segs = Math.Max(16, (int)Math.Round(perim / 17.0));
+                    double step = perim / segs;
+                    StreamGeometry waveSg = new StreamGeometry();
+                    using (StreamGeometryContext g = waveSg.Open())
+                    {
+                        for (int i = 0; i < segs; i++)
+                        {
+                            double s0 = i * step;
+                            double sm = (i + 0.5) * step;
+                            double s1 = (i + 1) * step;
+                            double x0p, y0p, n0x, n0y, t0x, t0y;
+                            double xmp, ymp, nmx, nmy, tmx, tmy;
+                            double x1p, y1p, n1x, n1y, t1x, t1y;
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, s0, out x0p, out y0p, out n0x, out n0y, out t0x, out t0y);
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, sm, out xmp, out ymp, out nmx, out nmy, out tmx, out tmy);
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, s1, out x1p, out y1p, out n1x, out n1y, out t1x, out t1y);
+
+                            double dMid = (i % 2 == 0) ? 0.55 : 4.25;
+                            MediaPoint p0 = new MediaPoint(x0p + n0x * 2.1, y0p + n0y * 2.1);
+                            MediaPoint pc = new MediaPoint(xmp + nmx * dMid, ymp + nmy * dMid);
+                            MediaPoint p1 = new MediaPoint(x1p + n1x * 2.1, y1p + n1y * 2.1);
+                            if (i == 0) g.BeginFigure(p0, false, true);
+                            g.QuadraticBezierTo(pc, p1, true, true);
+                        }
+                    }
+                    waveSg.Freeze();
+                    dc.DrawGeometry(null, finePen, waveSg);
+
+                    for (int i = 0; i < segs; i++)
+                    {
+                        double sm = (i + 0.5) * step;
+                        double px, py, nx, ny, tx, ty;
+                        EvalRoundedRectAt(inset, inset, rw, rh, rr, sm, out px, out py, out nx, out ny, out tx, out ty);
+                        double side = (i % 2 == 0) ? 1.0 : -1.0;
+                        double bx = px + nx * 2.2;
+                        double by = py + ny * 2.2;
+                        double lx = bx + tx * (4.1 * side) + nx * (1.85 * (i % 2 == 0 ? 1.0 : -0.35));
+                        double ly = by + ty * (4.1 * side) + ny * (1.85 * (i % 2 == 0 ? 1.0 : -0.35));
+                        StreamGeometry leaf = new StreamGeometry();
+                        using (StreamGeometryContext g = leaf.Open())
+                        {
+                            MediaPoint pA = new MediaPoint(bx, by);
+                            MediaPoint pB = new MediaPoint(lx, ly);
+                            MediaPoint c1 = new MediaPoint((bx + lx) * 0.5 + nx * 1.9, (by + ly) * 0.5 + ny * 1.9);
+                            MediaPoint c2 = new MediaPoint((bx + lx) * 0.5 - nx * 1.1, (by + ly) * 0.5 - ny * 1.1);
+                            g.BeginFigure(pA, true, true);
+                            g.QuadraticBezierTo(c1, pB, true, true);
+                            g.QuadraticBezierTo(c2, pA, true, true);
+                        }
+                        leaf.Freeze();
+                        dc.DrawGeometry(softFill, null, leaf);
+
+                        if (i % 4 == 0)
+                        {
+                            DrawFourPointStar(dc, hiFill, microShadowPen, px + nx * 1.9, py + ny * 1.9, 3.3, 1.15);
+                        }
+                    }
+
+                    // Corner baroque scroll accent jewels
+                    double swL = Math.Max(0.0, rw - 2.0 * rr);
+                    double shL = Math.Max(0.0, rh - 2.0 * rr);
+                    double arcL = 0.5 * Math.PI * rr;
+                    double[] cornerS = new double[]
+                    {
+                        swL + arcL * 0.5,
+                        swL + arcL + shL + arcL * 0.5,
+                        2.0 * swL + 2.0 * arcL + shL + arcL * 0.5,
+                        2.0 * (swL + shL) + 3.5 * arcL
+                    };
+                    for (int ci = 0; ci < cornerS.Length; ci++)
+                    {
+                        double cx, cy, nx, ny, tx, ty;
+                        EvalRoundedRectAt(inset, inset, rw, rh, rr, cornerS[ci], out cx, out cy, out nx, out ny, out tx, out ty);
+                        DrawFourPointStar(dc, hiFill, microShadowPen, cx + nx * 2.2, cy + ny * 2.2, 4.6, 1.65);
+                    }
+                }
+                else if (string.Equals(style, "cloud", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 3. Oriental Cloud & Fret (古风回纹祥云) — regal antique double rim + stepped huiwen corners + cloud curls
+                    Rect outerR = new Rect(inset, inset, rw, rh);
+                    dc.DrawRoundedRectangle(null, shadowPen, outerR, rr, rr);
+                    dc.DrawRoundedRectangle(null, boldPen, outerR, rr, rr);
+
+                    double inOff = 6.2;
+                    if (w > inOff * 2 + 16 && h > inOff * 2 + 16)
+                    {
+                        double ir = Math.Max(0.0, rr - 3.6);
+                        dc.DrawRoundedRectangle(null, finePen, new Rect(inOff, inOff, w - inOff * 2, h - inOff * 2), ir, ir);
+                    }
+
+                    // Repeating key-fret (回纹) & auspicious gold beads between double rails
+                    int count = Math.Max(14, (int)Math.Round(perim / 16.0));
+                    double step = perim / count;
+                    StreamGeometry fretSg = new StreamGeometry();
+                    using (StreamGeometryContext g = fretSg.Open())
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            double sA = i * step + step * 0.14;
+                            double sB = i * step + step * 0.86;
+                            double sM = i * step + step * 0.50;
+                            double xa, ya, nax, nay, tax, tay;
+                            double xb, yb, nbx, nby, tbx, tby;
+                            double xm, ym, nmx, nmy, tmx, tmy;
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, sA, out xa, out ya, out nax, out nay, out tax, out tay);
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, sB, out xb, out yb, out nbx, out nby, out tbx, out tby);
+                            EvalRoundedRectAt(inset, inset, rw, rh, rr, sM, out xm, out ym, out nmx, out nmy, out tmx, out tmy);
+
+                            if (i % 2 == 0)
+                            {
+                                // Crisp geometric stepped huiwen arch
+                                g.BeginFigure(new MediaPoint(xa + nax * 3.8, ya + nay * 3.8), false, false);
+                                g.LineTo(new MediaPoint(xa + nax * 1.1, ya + nay * 1.1), true, false);
+                                g.LineTo(new MediaPoint(xb + nbx * 1.1, yb + nby * 1.1), true, false);
+                                g.LineTo(new MediaPoint(xb + nbx * 3.8, yb + nby * 3.8), true, false);
+                                g.LineTo(new MediaPoint(xm + nmx * 3.8 - tmx * 1.8, ym + nmy * 3.8 - tmy * 1.8), true, false);
+                                g.LineTo(new MediaPoint(xm + nmx * 2.2 - tmx * 1.8, ym + nmy * 2.2 - tmy * 1.8), true, false);
+                                g.LineTo(new MediaPoint(xm + nmx * 2.2 + tmx * 1.8, ym + nmy * 2.2 + tmy * 1.8), true, false);
+                            }
+                            else
+                            {
+                                // Smooth swirling xiangyun cloud S-curve
+                                g.BeginFigure(new MediaPoint(xa + nax * 2.6, ya + nay * 2.6), false, false);
+                                g.BezierTo(
+                                    new MediaPoint(xm + nmx * 0.2 - tmx * 2.4, ym + nmy * 0.2 - tmy * 2.4),
+                                    new MediaPoint(xm + nmx * 4.4 + tmx * 2.4, ym + nmy * 4.4 + tmy * 2.4),
+                                    new MediaPoint(xb + nbx * 2.6, yb + nby * 2.6),
+                                    true, true);
+                            }
+                        }
+                    }
+                    fretSg.Freeze();
+                    dc.DrawGeometry(null, finePen, fretSg);
+
+                    // Top/bottom & left/right midpoint auspicious cloud medallions
+                    double[] midPts = new double[] { Math.Max(0.0, rw - 2.0 * rr) * 0.5, perim * 0.5 + Math.Max(0.0, rw - 2.0 * rr) * 0.5 };
+                    for (int m = 0; m < midPts.Length; m++)
+                    {
+                        double mx, my, nx, ny, tx, ty;
+                        EvalRoundedRectAt(inset, inset, rw, rh, rr, midPts[m], out mx, out my, out nx, out ny, out tx, out ty);
+                        dc.DrawEllipse(shadowFill, null, new MediaPoint(mx + nx * 2.0, my + ny * 2.0), 3.1, 3.1);
+                        dc.DrawEllipse(hiFill, null, new MediaPoint(mx + nx * 2.0, my + ny * 2.0), 2.1, 2.1);
+                        dc.DrawEllipse(mainFill, null, new MediaPoint(mx + nx * 2.0 - tx * 5.2, my + ny * 2.0 - ty * 5.2), 1.35, 1.35);
+                        dc.DrawEllipse(mainFill, null, new MediaPoint(mx + nx * 2.0 + tx * 5.2, my + ny * 2.0 + ty * 5.2), 1.35, 1.35);
+                    }
+                }
+                else if (string.Equals(style, "starlight", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 4. Celestial Starlight (星月星尘) — delicate constellation rail + sharp 4-point stars + crescent moons + stardust
+                    double starOff = inset + 2.8;
+                    Rect outerR = new Rect(starOff, starOff, Math.Max(6.0, w - starOff * 2.0), Math.Max(6.0, h - starOff * 2.0));
+                    double sr = Math.Max(0.0, Math.Min(Math.Min(outerR.Width, outerR.Height) * 0.5, r - starOff * 0.65));
+                    dc.DrawRoundedRectangle(null, shadowPen, outerR, sr, sr);
+                    dc.DrawRoundedRectangle(null, finePen, outerR, sr, sr);
+
+                    double sp = GetRoundedRectPerimeter(outerR.Width, outerR.Height, sr);
+                    int dustCount = Math.Max(20, (int)Math.Round(sp / 13.5));
+                    double step = sp / dustCount;
+                    for (int i = 0; i < dustCount; i++)
+                    {
+                        double s = i * step;
+                        double px, py, nx, ny, tx, ty;
+                        EvalRoundedRectAt(outerR.X, outerR.Y, outerR.Width, outerR.Height, sr, s, out px, out py, out nx, out ny, out tx, out ty);
+                        if (i % 9 == 0)
+                        {
+                            DrawMiniCrescent(dc, shadowFill, px + nx * 0.4, py + ny * 0.4 + 0.4, 4.3, -0.55);
+                            DrawMiniCrescent(dc, hiFill, px + nx * 0.4, py + ny * 0.4, 4.0, -0.55);
+                        }
+                        else if (i % 3 == 0)
+                        {
+                            bool big = (i % 6 == 3);
+                            DrawFourPointStar(dc, hiFill, microShadowPen, px, py, big ? 4.8 : 3.1, big ? 1.25 : 0.9);
+                        }
+                        else
+                        {
+                            double drift = ((i % 2 == 0) ? 2.2 : -0.6);
+                            dc.DrawEllipse(softFill, null, new MediaPoint(px + nx * drift, py + ny * drift), (i % 2 == 0) ? 1.15 : 0.85, (i % 2 == 0) ? 1.15 : 0.85);
+                        }
+                    }
+                }
+                else if (string.Equals(style, "petal", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 5. Sakura Blossom Trim (樱花花瓣花边) — silky twin strand dotted with sculpted 5-petal mini blossoms & petals
+                    double petOff = inset + 2.8;
+                    Rect outerR = new Rect(petOff, petOff, Math.Max(6.0, w - petOff * 2.0), Math.Max(6.0, h - petOff * 2.0));
+                    double sr = Math.Max(0.0, Math.Min(Math.Min(outerR.Width, outerR.Height) * 0.5, r - petOff * 0.65));
+                    dc.DrawRoundedRectangle(null, shadowPen, outerR, sr, sr);
+                    dc.DrawRoundedRectangle(null, mainPen, outerR, sr, sr);
+
+                    double inOff = petOff + 4.4;
+                    if (w > inOff * 2 + 12 && h > inOff * 2 + 12)
+                    {
+                        double ir = Math.Max(0.0, sr - 4.0);
+                        dc.DrawRoundedRectangle(null, dashPen, new Rect(inOff, inOff, w - inOff * 2, h - inOff * 2), ir, ir);
+                    }
+
+                    SolidColorBrush coreGold = CreateFrozenBrush(242, 255, 224, 138);
+                    double sp = GetRoundedRectPerimeter(outerR.Width, outerR.Height, sr);
+                    int count = Math.Max(10, (int)Math.Round(sp / 32.0));
+                    double step = sp / count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        double s = (i + 0.5) * step;
+                        double px, py, nx, ny, tx, ty;
+                        EvalRoundedRectAt(outerR.X, outerR.Y, outerR.Width, outerR.Height, sr, s, out px, out py, out nx, out ny, out tx, out ty);
+                        double br = (i % 2 == 0) ? 4.3 : 3.3;
+                        DrawMiniBlossom(dc, hiFill, coreGold, microShadowPen, px + nx * 1.1, py + ny * 1.1, br, i * 0.55);
+
+                        // Drifting single petal halfway to next blossom
+                        double sm = (i + 1.0) * step;
+                        double mx, my, mnx, mny, mtx, mty;
+                        EvalRoundedRectAt(outerR.X, outerR.Y, outerR.Width, outerR.Height, sr, sm, out mx, out my, out mnx, out mny, out mtx, out mty);
+                        dc.DrawEllipse(softFill, null, new MediaPoint(mx + mnx * 2.1, my + mny * 2.1), 2.1, 1.2);
+                    }
+                }
+                else
+                {
+                    // 6. Cyber Tech Brackets (赛博切角光纹) — twin precision guide rails + luminous corner brackets + micro ticks
+                    Rect outerR = new Rect(inset, inset, rw, rh);
+                    dc.DrawRoundedRectangle(null, shadowPen, outerR, rr, rr);
+                    dc.DrawRoundedRectangle(null, finePen, outerR, rr, rr);
+
+                    double inOff = 5.4;
+                    if (w > inOff * 2 + 16 && h > inOff * 2 + 16)
+                    {
+                        double ir = Math.Max(0.0, rr - 3.0);
+                        dc.DrawRoundedRectangle(null, dashPen, new Rect(inOff, inOff, w - inOff * 2, h - inOff * 2), ir, ir);
+                    }
+
+                    // Luminous bold corner arc brackets around all 4 corners
+                    double swL = Math.Max(0.0, rw - 2.0 * rr);
+                    double shL = Math.Max(0.0, rh - 2.0 * rr);
+                    double arcL = 0.5 * Math.PI * rr;
+                    double bracketHalf = Math.Min(26.0, Math.Max(14.0, arcL * 0.65 + 11.0));
+                    double[] cornerMid = new double[]
+                    {
+                        swL + arcL * 0.5,
+                        swL + arcL + shL + arcL * 0.5,
+                        2.0 * swL + 2.0 * arcL + shL + arcL * 0.5,
+                        2.0 * (swL + shL) + 3.5 * arcL
+                    };
+                    System.Windows.Media.Pen glowPen = CreateFrozenPen(MediaColor.FromArgb(95, hiCol.R, hiCol.G, hiCol.B), 4.0, false);
+                    System.Windows.Media.Pen cyberBold = CreateFrozenPen(hiCol, 2.2, false);
+                    for (int ci = 0; ci < cornerMid.Length; ci++)
+                    {
+                        StreamGeometry bSg = new StreamGeometry();
+                        using (StreamGeometryContext g = bSg.Open())
+                        {
+                            int steps = 16;
+                            for (int k = 0; k <= steps; k++)
+                            {
+                                double sk = cornerMid[ci] - bracketHalf + (2.0 * bracketHalf) * k / steps;
+                                double px, py, nx, ny, tx, ty;
+                                EvalRoundedRectAt(inset, inset, rw, rh, rr, sk, out px, out py, out nx, out ny, out tx, out ty);
+                                MediaPoint pt = new MediaPoint(px + nx * 0.3, py + ny * 0.3);
+                                if (k == 0) g.BeginFigure(pt, false, false);
+                                else g.LineTo(pt, true, true);
+                            }
+                        }
+                        bSg.Freeze();
+                        dc.DrawGeometry(null, glowPen, bSg);
+                        dc.DrawGeometry(null, cyberBold, bSg);
+                    }
+
+                    // Laser calibration ticks along straight top & bottom segments
+                    int tickCount = Math.Max(8, (int)Math.Round(perim / 22.0));
+                    double tStep = perim / tickCount;
+                    for (int i = 0; i < tickCount; i++)
+                    {
+                        double s = i * tStep;
+                        double px, py, nx, ny, tx, ty;
+                        EvalRoundedRectAt(inset, inset, rw, rh, rr, s, out px, out py, out nx, out ny, out tx, out ty);
+                        double tLen = (i % 3 == 0) ? 4.4 : 2.5;
+                        dc.DrawLine((i % 3 == 0) ? mainPen : finePen,
+                            new MediaPoint(px, py),
+                            new MediaPoint(px + nx * tLen, py + ny * tLen));
+                    }
+                }
+            }
+
+            group.Freeze();
+            DrawingImage di = new DrawingImage(group);
+            di.Freeze();
+            if (_laceDrawingCache.Count >= 32) _laceDrawingCache.Clear();
+            _laceDrawingCache[key] = di;
+            return di;
+        }
+
         public static double GetSidelessFadeFraction(int featherBlend)
         {
             int clamped = Math.Max(0, Math.Min(100, featherBlend));
@@ -1423,6 +2186,7 @@ namespace GlassDesk
         public static void ClearStyleCache()
         {
             _styleCache.Clear();
+            _laceDrawingCache.Clear();
         }
 
         public static ResolvedGlassStyle Resolve(ThemeSettings state)
@@ -1473,6 +2237,7 @@ namespace GlassDesk
 
             bool isFeather = string.Equals(borderMode, "feather", StringComparison.OrdinalIgnoreCase);
             bool isSideless = IsSidelessBorder(borderMode);
+            bool isLace = IsLaceBorder(borderMode);
             bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
 
             // Disable hard rectangular DWM backdrop for 0% opacity, feather, sideless open-ribbon,
@@ -1523,6 +2288,25 @@ namespace GlassDesk
                 byte hiR = (byte)Math.Min(255, r + 28);
                 byte hiG = (byte)Math.Min(255, g + 28);
                 byte hiB = (byte)Math.Min(255, b + 28);
+                byte topA = (byte)Math.Min(225, wpfAlpha + 14);
+                byte botA = (byte)Math.Max(10, wpfAlpha - 6);
+                LinearGradientBrush lg = new LinearGradientBrush(
+                    MediaColor.FromArgb(topA, hiR, hiG, hiB),
+                    MediaColor.FromArgb(botA, r, g, b),
+                    90);
+                lg.Freeze();
+                res.OuterBackground = lg;
+            }
+            else if (isLace)
+            {
+                // Vector ornamental lace overlay supplies the crisp decorative border; keep outer frame clean & double-line free
+                res.DwmBorderBgr = 0xFFFFFFFE;
+                res.OuterBorderThickness = new Thickness(0);
+                res.OuterBorderBrush = MediaBrushes.Transparent;
+
+                byte hiR = (festPal != null) ? festPal.TopR : (byte)Math.Min(255, r + 28);
+                byte hiG = (festPal != null) ? festPal.TopG : (byte)Math.Min(255, g + 28);
+                byte hiB = (festPal != null) ? festPal.TopB : (byte)Math.Min(255, b + 28);
                 byte topA = (byte)Math.Min(225, wpfAlpha + 14);
                 byte botA = (byte)Math.Max(10, wpfAlpha - 6);
                 LinearGradientBrush lg = new LinearGradientBrush(
@@ -1627,12 +2411,202 @@ namespace GlassDesk
             return res;
         }
 
+        public sealed class TaskbarStyleSpec
+        {
+            public byte R;
+            public byte G;
+            public byte B;
+            public int OpacityPercent;
+            public byte Alpha;
+            public bool IsLiquid;
+            public string BorderMode;
+            public string RgbaHex;
+            public string TtbAccent;
+            public string TtbColor;
+            public double TtbBlurRadius;
+            public bool TtbShowLine;
+        }
+
+        [DataContract]
+        private sealed class WinTaskbarBackup
+        {
+            [DataMember] public bool HasSystemUsesLightTheme { get; set; }
+            [DataMember] public int SystemUsesLightTheme { get; set; }
+            [DataMember] public bool HasColorPrevalence { get; set; }
+            [DataMember] public int ColorPrevalence { get; set; }
+            [DataMember] public bool HasEnableTransparency { get; set; }
+            [DataMember] public int EnableTransparency { get; set; }
+            [DataMember] public bool HasAccentColorMenu { get; set; }
+            [DataMember] public int AccentColorMenu { get; set; }
+            [DataMember] public bool HasStartColorMenu { get; set; }
+            [DataMember] public int StartColorMenu { get; set; }
+            [DataMember] public string AccentPaletteBase64 { get; set; }
+            [DataMember] public bool HasDwmAccentColor { get; set; }
+            [DataMember] public int DwmAccentColor { get; set; }
+            [DataMember] public bool HasDwmColorizationColor { get; set; }
+            [DataMember] public int DwmColorizationColor { get; set; }
+            [DataMember] public bool HasDwmColorizationAfterglow { get; set; }
+            [DataMember] public int DwmColorizationAfterglow { get; set; }
+        }
+
+        private static readonly object _tbSyncLock = new object();
+        private static long _tbSyncSeq = 0;
+        private static int _cachedWinBuild = -1;
+        private static long _lastTtbProcCheckTicks = 0;
+        private static bool _cachedTtbRunning = false;
+        private static ThemeSettings _lastSyncedTheme = null;
+        private static TaskbarStyleSpec _activeSwcaSpec = null;
+        private static System.Threading.Timer _swcaKeepAliveTimer = null;
+        private static bool _swcaApplied = false;
+        private static string _lastWin11AccentKey = null;
+
+        private static string TtbBackupPath
+        {
+            get { return Path.Combine(AppDataStore.DataDir, "taskbar_ttb_backup.json"); }
+        }
+
+        private static string WinTaskbarBackupPath
+        {
+            get { return Path.Combine(AppDataStore.DataDir, "taskbar_win_backup.json"); }
+        }
+
+        public static int GetWindowsBuildNumber()
+        {
+            if (_cachedWinBuild > 0) return _cachedWinBuild;
+            try
+            {
+                using (RegistryKey rk = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false))
+                {
+                    if (rk != null)
+                    {
+                        object v = rk.GetValue("CurrentBuildNumber") ?? rk.GetValue("CurrentBuild");
+                        int parsed;
+                        if (v != null && int.TryParse(v.ToString(), out parsed) && parsed > 0)
+                        {
+                            _cachedWinBuild = parsed;
+                            return _cachedWinBuild;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            _cachedWinBuild = Environment.OSVersion.Version.Build;
+            return _cachedWinBuild;
+        }
+
+        public static bool IsTranslucentTBRunning()
+        {
+            long now = Environment.TickCount & 0x7FFFFFFF;
+            if (_lastTtbProcCheckTicks != 0 && Math.Abs(now - _lastTtbProcCheckTicks) < 1800)
+            {
+                return _cachedTtbRunning;
+            }
+            bool running = false;
+            try
+            {
+                Process[] procs = Process.GetProcessesByName("TranslucentTB");
+                if (procs != null)
+                {
+                    running = procs.Length > 0;
+                    for (int i = 0; i < procs.Length; i++)
+                    {
+                        try { procs[i].Dispose(); } catch { }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            _cachedTtbRunning = running;
+            _lastTtbProcCheckTicks = now;
+            return running;
+        }
+
+        public static List<string> FindAllTranslucentTBSettingsPaths()
+        {
+            List<string> results = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string> addIfExists = delegate(string p)
+            {
+                if (string.IsNullOrEmpty(p)) return;
+                try
+                {
+                    if (File.Exists(p) && seen.Add(p)) results.Add(p);
+                }
+                catch { }
+            };
+
+            try
+            {
+                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+                // 1. Canonical Microsoft Store MSIX package path
+                addIfExists(Path.Combine(localApp, @"Packages\28017CharlesMilette.TranslucentTB_v826wp6bftszj\RoamingState\settings.json"));
+
+                // 2. Any other Store/MSIX publisher variant
+                string pkgRoot = Path.Combine(localApp, "Packages");
+                if (Directory.Exists(pkgRoot))
+                {
+                    try
+                    {
+                        string[] dirs = Directory.GetDirectories(pkgRoot, "*TranslucentTB*");
+                        for (int i = 0; i < dirs.Length; i++)
+                        {
+                            addIfExists(Path.Combine(dirs[i], @"RoamingState\settings.json"));
+                        }
+                    }
+                    catch { }
+                }
+
+                // 3. Portable / GitHub ZIP next to running TranslucentTB.exe
+                try
+                {
+                    Process[] procs = Process.GetProcessesByName("TranslucentTB");
+                    if (procs != null)
+                    {
+                        for (int i = 0; i < procs.Length; i++)
+                        {
+                            try
+                            {
+                                string exePath = procs[i].MainModule.FileName;
+                                if (!string.IsNullOrEmpty(exePath))
+                                {
+                                    string dir = Path.GetDirectoryName(exePath);
+                                    if (!string.IsNullOrEmpty(dir) &&
+                                        dir.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) < 0)
+                                    {
+                                        addIfExists(Path.Combine(dir, "settings.json"));
+                                    }
+                                }
+                            }
+                            catch { }
+                            finally
+                            {
+                                try { procs[i].Dispose(); } catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                // 4. Conventional Roaming/Local config directories
+                addIfExists(Path.Combine(appData, @"TranslucentTB\settings.json"));
+                addIfExists(Path.Combine(localApp, @"TranslucentTB\settings.json"));
+            }
+            catch
+            {
+            }
+            return results;
+        }
+
         public static bool IsTranslucentTBInstalled()
         {
             try
             {
-                string ttbPath = GetTranslucentTBSettingsPath();
-                return !string.IsNullOrEmpty(ttbPath) && File.Exists(ttbPath);
+                return FindAllTranslucentTBSettingsPaths().Count > 0;
             }
             catch
             {
@@ -1640,35 +2614,788 @@ namespace GlassDesk
             }
         }
 
-        private static string GetTranslucentTBSettingsPath()
+        public static string GetTaskbarEngineMode()
         {
-            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(
-                localApp,
-                @"Packages\28017CharlesMilette.TranslucentTB_v826wp6bftszj\RoamingState\settings.json");
+            if (IsTranslucentTBRunning()) return "ttb";
+            if (GetWindowsBuildNumber() < 22621) return "win10_swca";
+            return IsTranslucentTBInstalled() ? "win11_ttb_stopped" : "win11_accent";
         }
 
-        public static void SyncTranslucentTB(string rgbaHex)
+        public static TaskbarStyleSpec BuildTaskbarSpec(ThemeSettings state)
+        {
+            ThemeSettings effective = (state != null) ? state : ThemeSettings.CreateDefault();
+            ResolvedGlassStyle resolved = Resolve(effective, true);
+            int pct = GetEffectiveOpacityPercent(effective);
+            bool isLiquid = IsLiquidMaterial(effective);
+            string borderMode = effective.BorderMode ?? "normal";
+            byte alpha = (byte)Math.Max(0, Math.Min(255, Math.Round(pct * 2.55)));
+            return CreateTaskbarSpecCore(resolved.R, resolved.G, resolved.B, pct, alpha, isLiquid, borderMode);
+        }
+
+        private static TaskbarStyleSpec CreateTaskbarSpecCore(
+            byte r, byte g, byte b, int pct, byte alpha, bool isLiquid, string borderMode)
+        {
+            TaskbarStyleSpec spec = new TaskbarStyleSpec();
+            spec.R = r;
+            spec.G = g;
+            spec.B = b;
+            spec.OpacityPercent = Math.Max(0, Math.Min(100, pct));
+            spec.Alpha = alpha;
+            spec.IsLiquid = isLiquid;
+            spec.BorderMode = borderMode ?? "normal";
+            spec.RgbaHex = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", r, g, b, alpha);
+
+            if (spec.OpacityPercent <= 2)
+            {
+                spec.TtbAccent = "clear";
+                spec.TtbColor = "#00000000";
+                spec.TtbBlurRadius = 0.0;
+            }
+            else if (spec.OpacityPercent >= 98)
+            {
+                spec.TtbAccent = "opaque";
+                spec.TtbColor = string.Format("#{0:X2}{1:X2}{2:X2}FF", r, g, b);
+                spec.TtbBlurRadius = 9.0;
+            }
+            else if (isLiquid)
+            {
+                // Smooth Gaussian blur without acrylic noise matches Liquid Glass aesthetic
+                spec.TtbAccent = "blur";
+                spec.TtbColor = spec.RgbaHex;
+                spec.TtbBlurRadius = (spec.OpacityPercent <= 35) ? 9.0 : 12.0;
+            }
+            else
+            {
+                // Fluent Acrylic grain + tint matches Frosted Glass aesthetic
+                spec.TtbAccent = "acrylic";
+                spec.TtbColor = spec.RgbaHex;
+                spec.TtbBlurRadius = 18.0;
+            }
+
+            bool hideTopLine = (spec.OpacityPercent <= 2)
+                || string.Equals(spec.BorderMode, "feather", StringComparison.OrdinalIgnoreCase)
+                || IsSidelessBorder(spec.BorderMode);
+            spec.TtbShowLine = !hideTopLine;
+            return spec;
+        }
+
+        private static bool TryParseRgbaHex(string rgbaHex, out byte r, out byte g, out byte b, out byte a)
+        {
+            r = 184; g = 146; b = 240; a = 69;
+            if (string.IsNullOrEmpty(rgbaHex)) return false;
+            string s = rgbaHex.Trim();
+            if (s.StartsWith("#")) s = s.Substring(1);
+            if (s.Length == 6) s = s + "FF";
+            if (s.Length != 8) return false;
+            uint v;
+            if (!uint.TryParse(s, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out v))
+            {
+                return false;
+            }
+            r = (byte)((v >> 24) & 0xFF);
+            g = (byte)((v >> 16) & 0xFF);
+            b = (byte)((v >> 8) & 0xFF);
+            a = (byte)(v & 0xFF);
+            return true;
+        }
+
+        private static int FindMatchingBrace(string s, int openBraceIdx)
+        {
+            int depth = 0;
+            bool inStr = false;
+            bool inLineComment = false;
+            bool inBlockComment = false;
+            for (int i = openBraceIdx; i < s.Length; i++)
+            {
+                char ch = s[i];
+                char next = (i + 1 < s.Length) ? s[i + 1] : '\0';
+                if (inLineComment)
+                {
+                    if (ch == '\n' || ch == '\r') inLineComment = false;
+                    continue;
+                }
+                if (inBlockComment)
+                {
+                    if (ch == '*' && next == '/') { inBlockComment = false; i++; }
+                    continue;
+                }
+                if (inStr)
+                {
+                    if (ch == '\\') { i++; continue; }
+                    if (ch == '"') inStr = false;
+                    continue;
+                }
+                if (ch == '/' && next == '/') { inLineComment = true; i++; continue; }
+                if (ch == '/' && next == '*') { inBlockComment = true; i++; continue; }
+                if (ch == '"') { inStr = true; continue; }
+                if (ch == '{') depth++;
+                else if (ch == '}')
+                {
+                    depth--;
+                    if (depth == 0) return i;
+                }
+            }
+            return -1;
+        }
+
+        private static string ReplaceTopLevelJsonProp(string blockBody, string propName, string valuePattern, string replacementValue)
+        {
+            // Only replace property at direct brace depth == 0 inside blockBody (never touches nested "rules": { ... })
+            int depth = 0;
+            bool inStr = false;
+            bool inLineComment = false;
+            bool inBlockComment = false;
+            string token = "\"" + propName + "\"";
+
+            for (int i = 0; i < blockBody.Length; i++)
+            {
+                char ch = blockBody[i];
+                char next = (i + 1 < blockBody.Length) ? blockBody[i + 1] : '\0';
+                if (inLineComment)
+                {
+                    if (ch == '\n' || ch == '\r') inLineComment = false;
+                    continue;
+                }
+                if (inBlockComment)
+                {
+                    if (ch == '*' && next == '/') { inBlockComment = false; i++; }
+                    continue;
+                }
+                if (inStr)
+                {
+                    if (ch == '\\') { i++; continue; }
+                    if (ch == '"') inStr = false;
+                    continue;
+                }
+                if (ch == '/' && next == '/') { inLineComment = true; i++; continue; }
+                if (ch == '/' && next == '*') { inBlockComment = true; i++; continue; }
+                if (ch == '{' || ch == '[') { depth++; continue; }
+                if (ch == '}' || ch == ']') { depth--; continue; }
+
+                if (ch == '"' && depth == 0 &&
+                    i + token.Length <= blockBody.Length &&
+                    string.Compare(blockBody, i, token, 0, token.Length, StringComparison.Ordinal) == 0)
+                {
+                    int colon = i + token.Length;
+                    while (colon < blockBody.Length && char.IsWhiteSpace(blockBody[colon])) colon++;
+                    if (colon < blockBody.Length && blockBody[colon] == ':')
+                    {
+                        int valStart = colon + 1;
+                        while (valStart < blockBody.Length && char.IsWhiteSpace(blockBody[valStart])) valStart++;
+                        Match vm = Regex.Match(blockBody.Substring(valStart), "^(?:" + valuePattern + ")");
+                        if (vm.Success)
+                        {
+                            return blockBody.Substring(0, valStart) + replacementValue + blockBody.Substring(valStart + vm.Length);
+                        }
+                    }
+                }
+                if (ch == '"') inStr = true;
+            }
+            return blockBody;
+        }
+
+        private static bool IsBlockTopLevelEnabledTrue(string blockBody)
+        {
+            string probe = ReplaceTopLevelJsonProp(blockBody, "enabled", @"true", "__ENABLED_TRUE__");
+            return !string.Equals(probe, blockBody, StringComparison.Ordinal);
+        }
+
+        private static string PatchTtbAppearanceBlock(string content, string blockName, TaskbarStyleSpec spec, bool onlyIfEnabled)
+        {
+            Match m = Regex.Match(content, "\"" + Regex.Escape(blockName) + "\"\\s*:\\s*\\{");
+            if (!m.Success) return content;
+
+            int openIdx = m.Index + m.Length - 1;
+            int closeIdx = FindMatchingBrace(content, openIdx);
+            if (closeIdx <= openIdx) return content;
+
+            string inner = content.Substring(openIdx + 1, closeIdx - openIdx - 1);
+            if (onlyIfEnabled && !IsBlockTopLevelEnabledTrue(inner))
+            {
+                return content;
+            }
+
+            string updated = inner;
+            updated = ReplaceTopLevelJsonProp(updated, "accent", @"""[a-zA-Z_]+""", "\"" + spec.TtbAccent + "\"");
+            updated = ReplaceTopLevelJsonProp(updated, "color", @"""#[0-9A-Fa-f]{3,8}""", "\"" + spec.TtbColor + "\"");
+            updated = ReplaceTopLevelJsonProp(updated, "show_line", @"true|false", spec.TtbShowLine ? "true" : "false");
+            updated = ReplaceTopLevelJsonProp(
+                updated,
+                "blur_radius",
+                @"[0-9]+(?:\.[0-9]+)?",
+                spec.TtbBlurRadius.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+
+            if (string.Equals(updated, inner, StringComparison.Ordinal)) return content;
+            return content.Substring(0, openIdx + 1) + updated + content.Substring(closeIdx);
+        }
+
+        public static string PatchTranslucentTBJson(string content, TaskbarStyleSpec spec)
+        {
+            if (string.IsNullOrEmpty(content) || spec == null) return content;
+            string updated = content;
+            updated = PatchTtbAppearanceBlock(updated, "desktop_appearance", spec, false);
+            updated = PatchTtbAppearanceBlock(updated, "visible_window_appearance", spec, true);
+            updated = PatchTtbAppearanceBlock(updated, "maximized_window_appearance", spec, true);
+            updated = PatchTtbAppearanceBlock(updated, "start_opened_appearance", spec, true);
+            updated = PatchTtbAppearanceBlock(updated, "search_opened_appearance", spec, true);
+            return updated;
+        }
+
+        private static void WriteTranslucentTBFiles(TaskbarStyleSpec spec)
+        {
+            List<string> paths = FindAllTranslucentTBSettingsPaths();
+            if (paths.Count == 0) return;
+
+            for (int i = 0; i < paths.Count; i++)
+            {
+                string ttbPath = paths[i];
+                try
+                {
+                    string content = File.ReadAllText(ttbPath, Encoding.UTF8);
+                    // One-time clean backup of the primary settings.json before GlassDesk modifies it
+                    if (i == 0 && !File.Exists(TtbBackupPath))
+                    {
+                        try
+                        {
+                            AppDataStore.EnsureDirectory(AppDataStore.DataDir);
+                            File.WriteAllText(TtbBackupPath, content, new UTF8Encoding(false));
+                        }
+                        catch { }
+                    }
+
+                    string updated = PatchTranslucentTBJson(content, spec);
+                    if (!string.Equals(updated, content, StringComparison.Ordinal))
+                    {
+                        for (int attempt = 0; attempt < 3; attempt++)
+                        {
+                            try
+                            {
+                                File.WriteAllText(ttbPath, updated, new UTF8Encoding(false));
+                                break;
+                            }
+                            catch (IOException)
+                            {
+                                if (attempt < 2) Thread.Sleep(35);
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static byte ClampByte(double v)
+        {
+            if (v < 0.0) return 0;
+            if (v > 255.0) return 255;
+            return (byte)Math.Round(v);
+        }
+
+        private static void ScaleRgbForContrast(byte r, byte g, byte b, double factor, double maxLuma, out byte or_, out byte og, out byte ob)
+        {
+            double sr = r * factor;
+            double sg = g * factor;
+            double sb = b * factor;
+            double luma = 0.299 * sr + 0.587 * sg + 0.114 * sb;
+            if (maxLuma > 0.0 && luma > maxLuma && luma > 0.01)
+            {
+                double k = maxLuma / luma;
+                sr *= k;
+                sg *= k;
+                sb *= k;
+            }
+            or_ = ClampByte(sr);
+            og = ClampByte(sg);
+            ob = ClampByte(sb);
+        }
+
+        private static void LightenRgb(byte r, byte g, byte b, double amt, out byte or_, out byte og, out byte ob)
+        {
+            or_ = ClampByte(r + (255.0 - r) * amt);
+            og = ClampByte(g + (255.0 - g) * amt);
+            ob = ClampByte(b + (255.0 - b) * amt);
+        }
+
+        public static byte[] BuildWin11AccentPalette(
+            byte r, byte g, byte b, int opacityPct, byte[] origPalette,
+            out uint accentMenuAbgr, out uint startMenuAbgr, out uint dwmColorArgb)
+        {
+            byte[] pal = new byte[32];
+            if (origPalette != null && origPalette.Length >= 32)
+            {
+                Buffer.BlockCopy(origPalette, 0, pal, 0, 32);
+            }
+            else
+            {
+                pal[28] = 0xF7; pal[29] = 0x63; pal[30] = 0x0C; pal[31] = 0x00;
+            }
+
+            // Slight lightness nuance by opacity so low opacity feels airier and high opacity feels deeper
+            double t = Math.Max(0.0, Math.Min(1.0, opacityPct / 100.0));
+            double d1Factor = 0.88 - t * 0.06;
+            double d2Factor = 0.80 - t * 0.10;
+            double d3Factor = 0.58 - t * 0.08;
+
+            byte l3r, l3g, l3b, l2r, l2g, l2b, l1r, l1g, l1b;
+            byte d1r, d1g, d1b, d2r, d2g, d2b, d3r, d3g, d3b;
+            LightenRgb(r, g, b, 0.55, out l3r, out l3g, out l3b);
+            LightenRgb(r, g, b, 0.36, out l2r, out l2g, out l2b);
+            LightenRgb(r, g, b, 0.18, out l1r, out l1g, out l1b);
+            // Keep white taskbar icons & clock crisp even on very pale presets (cream_white / mist_gray)
+            ScaleRgbForContrast(r, g, b, d1Factor, 182.0, out d1r, out d1g, out d1b);
+            ScaleRgbForContrast(r, g, b, d2Factor, 168.0, out d2r, out d2g, out d2b);
+            ScaleRgbForContrast(r, g, b, d3Factor, 130.0, out d3r, out d3g, out d3b);
+
+            pal[0] = l3r; pal[1] = l3g; pal[2] = l3b; pal[3] = 0;
+            pal[4] = l2r; pal[5] = l2g; pal[6] = l2b; pal[7] = 0;
+            pal[8] = l1r; pal[9] = l1g; pal[10] = l1b; pal[11] = 0;
+            pal[12] = r;  pal[13] = g;  pal[14] = b;  pal[15] = 0;
+            pal[16] = d1r; pal[17] = d1g; pal[18] = d1b; pal[19] = 0;
+            pal[20] = d2r; pal[21] = d2g; pal[22] = d2b; pal[23] = 0;
+            pal[24] = d3r; pal[25] = d3g; pal[26] = d3b; pal[27] = 0;
+
+            accentMenuAbgr = 0xFF000000u | ((uint)b << 16) | ((uint)g << 8) | r;
+            startMenuAbgr = 0xFF000000u | ((uint)d1b << 16) | ((uint)d1g << 8) | d1r;
+            dwmColorArgb = 0xC4000000u | ((uint)r << 16) | ((uint)g << 8) | b;
+            return pal;
+        }
+
+        private static List<IntPtr> EnumerateTaskbarWindows()
+        {
+            List<IntPtr> list = new List<IntPtr>();
+            IntPtr main = NativeMethods.FindWindow("Shell_TrayWnd", null);
+            if (main != IntPtr.Zero) list.Add(main);
+
+            IntPtr sec = IntPtr.Zero;
+            for (int guard = 0; guard < 16; guard++)
+            {
+                sec = NativeMethods.FindWindowEx(IntPtr.Zero, sec, "Shell_SecondaryTrayWnd", null);
+                if (sec == IntPtr.Zero) break;
+                list.Add(sec);
+            }
+            return list;
+        }
+
+        private static void ApplySwcaToTaskbars(TaskbarStyleSpec spec)
+        {
+            // Native SetWindowCompositionAttribute targeting ONLY Explorer's Shell_TrayWnd (Win10 / Win11 21H2 < 22621)
+            List<IntPtr> hwnds = EnumerateTaskbarWindows();
+            if (hwnds.Count == 0) return;
+
+            NativeMethods.AccentPolicy pol = new NativeMethods.AccentPolicy();
+            if (spec == null)
+            {
+                pol.AccentState = NativeMethods.AccentState.ACCENT_DISABLED;
+                pol.AccentFlags = 0;
+                pol.GradientColor = 0;
+            }
+            else if (spec.OpacityPercent <= 2)
+            {
+                pol.AccentState = (NativeMethods.AccentState)2; // transparent taskbar on Win10 / Win11 21H2
+                pol.AccentFlags = 2;
+                pol.GradientColor = 0x00000000u;
+            }
+            else if (spec.OpacityPercent >= 98)
+            {
+                pol.AccentState = NativeMethods.AccentState.ACCENT_ENABLE_GRADIENT;
+                pol.AccentFlags = 2;
+                pol.GradientColor = 0xFF000000u | ((uint)spec.B << 16) | ((uint)spec.G << 8) | spec.R;
+            }
+            else
+            {
+                // Clamp alpha >= 16 so Windows 10 acrylic never falls back to opaque black
+                byte a = spec.IsLiquid
+                    ? (byte)Math.Max(16, Math.Min(230, (int)spec.Alpha))
+                    : (byte)Math.Max(22, Math.Min(246, (int)spec.Alpha));
+                pol.AccentState = NativeMethods.AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND;
+                pol.AccentFlags = 2;
+                pol.GradientColor = ((uint)a << 24) | ((uint)spec.B << 16) | ((uint)spec.G << 8) | spec.R;
+            }
+
+            int size = Marshal.SizeOf(typeof(NativeMethods.AccentPolicy));
+            IntPtr ptr = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(pol, ptr, false);
+                NativeMethods.WindowCompositionAttributeData data = new NativeMethods.WindowCompositionAttributeData();
+                data.Attribute = 19;
+                data.Data = ptr;
+                data.SizeOfData = size;
+                for (int i = 0; i < hwnds.Count; i++)
+                {
+                    try { NativeMethods.SetWindowCompositionAttribute(hwnds[i], ref data); } catch { }
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(ptr);
+            }
+        }
+
+        private static void StartSwcaKeepAlive()
+        {
+            if (_swcaKeepAliveTimer != null) return;
+            _swcaKeepAliveTimer = new System.Threading.Timer(delegate
+            {
+                TaskbarStyleSpec snap = _activeSwcaSpec;
+                if (snap == null) return;
+                if (IsTranslucentTBRunning()) return;
+                try { ApplySwcaToTaskbars(snap); } catch { }
+            }, null, 450, 450);
+        }
+
+        private static void StopSwcaKeepAlive(bool resetTaskbar)
+        {
+            _activeSwcaSpec = null;
+            if (_swcaKeepAliveTimer != null)
+            {
+                try { _swcaKeepAliveTimer.Dispose(); } catch { }
+                _swcaKeepAliveTimer = null;
+            }
+            if (resetTaskbar && _swcaApplied)
+            {
+                _swcaApplied = false;
+                try { ApplySwcaToTaskbars(null); } catch { }
+            }
+        }
+
+        private static void BroadcastImmersiveColorChange()
         {
             try
             {
-                string ttbPath = GetTranslucentTBSettingsPath();
-                if (!File.Exists(ttbPath)) return;
+                IntPtr res;
+                NativeMethods.SendMessageTimeout(
+                    new IntPtr(0xFFFF),
+                    0x001A, // WM_SETTINGCHANGE
+                    IntPtr.Zero,
+                    "ImmersiveColorSet",
+                    0x0002, // SMTO_ABORTIFHUNG
+                    800,
+                    out res);
+            }
+            catch
+            {
+            }
+        }
 
-                string content = File.ReadAllText(ttbPath, Encoding.UTF8);
-                string updated = Regex.Replace(
-                    content,
-                    @"(""desktop_appearance""\s*:\s*\{[^{}]*?""color""\s*:\s*"")#[0-9A-Fa-f]{6,8}("")",
-                    "$1" + rgbaHex + "$2",
-                    RegexOptions.Singleline);
-
-                if (!string.Equals(updated, content, StringComparison.Ordinal))
+        private static void EnsureWin11RegistryBackup()
+        {
+            if (File.Exists(WinTaskbarBackupPath)) return;
+            try
+            {
+                WinTaskbarBackup bk = new WinTaskbarBackup();
+                using (RegistryKey p = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
                 {
-                    File.WriteAllText(ttbPath, updated, new UTF8Encoding(false));
+                    if (p != null)
+                    {
+                        object v1 = p.GetValue("SystemUsesLightTheme");
+                        if (v1 is int) { bk.HasSystemUsesLightTheme = true; bk.SystemUsesLightTheme = (int)v1; }
+                        object v2 = p.GetValue("ColorPrevalence");
+                        if (v2 is int) { bk.HasColorPrevalence = true; bk.ColorPrevalence = (int)v2; }
+                        object v3 = p.GetValue("EnableTransparency");
+                        if (v3 is int) { bk.HasEnableTransparency = true; bk.EnableTransparency = (int)v3; }
+                    }
+                }
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", false))
+                {
+                    if (a != null)
+                    {
+                        object v1 = a.GetValue("AccentColorMenu");
+                        if (v1 is int) { bk.HasAccentColorMenu = true; bk.AccentColorMenu = (int)v1; }
+                        object v2 = a.GetValue("StartColorMenu");
+                        if (v2 is int) { bk.HasStartColorMenu = true; bk.StartColorMenu = (int)v2; }
+                        byte[] pal = a.GetValue("AccentPalette") as byte[];
+                        if (pal != null && pal.Length > 0) bk.AccentPaletteBase64 = Convert.ToBase64String(pal);
+                    }
+                }
+                using (RegistryKey d = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM", false))
+                {
+                    if (d != null)
+                    {
+                        object v1 = d.GetValue("AccentColor");
+                        if (v1 is int) { bk.HasDwmAccentColor = true; bk.DwmAccentColor = (int)v1; }
+                        object v2 = d.GetValue("ColorizationColor");
+                        if (v2 is int) { bk.HasDwmColorizationColor = true; bk.DwmColorizationColor = (int)v2; }
+                        object v3 = d.GetValue("ColorizationAfterglow");
+                        if (v3 is int) { bk.HasDwmColorizationAfterglow = true; bk.DwmColorizationAfterglow = (int)v3; }
+                    }
+                }
+
+                AppDataStore.EnsureDirectory(AppDataStore.DataDir);
+                string tmp = WinTaskbarBackupPath + ".tmp";
+                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(WinTaskbarBackup));
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    ser.WriteObject(fs, bk);
+                }
+                if (!File.Exists(WinTaskbarBackupPath))
+                {
+                    File.Move(tmp, WinTaskbarBackupPath);
+                }
+                else
+                {
+                    try { File.Delete(tmp); } catch { }
                 }
             }
             catch
             {
+            }
+        }
+
+        private static void ApplyWin11NativeTaskbarAccent(TaskbarStyleSpec spec)
+        {
+            if (spec == null) return;
+            string key = string.Format("{0},{1},{2},{3}", spec.R, spec.G, spec.B, spec.OpacityPercent / 5);
+            if (string.Equals(_lastWin11AccentKey, key, StringComparison.Ordinal) && File.Exists(WinTaskbarBackupPath))
+            {
+                return;
+            }
+            try
+            {
+                EnsureWin11RegistryBackup();
+                byte[] origPal = null;
+                using (RegistryKey aRead = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", false))
+                {
+                    if (aRead != null) origPal = aRead.GetValue("AccentPalette") as byte[];
+                }
+
+                uint accentMenuAbgr, startMenuAbgr, dwmColorArgb;
+                byte[] nextPal = BuildWin11AccentPalette(
+                    spec.R, spec.G, spec.B, spec.OpacityPercent, origPal,
+                    out accentMenuAbgr, out startMenuAbgr, out dwmColorArgb);
+
+                // Keep AppsUseLightTheme untouched; only enable translucent tinted accent on taskbar/Start chrome
+                using (RegistryKey p = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (p != null)
+                    {
+                        p.SetValue("EnableTransparency", 1, RegistryValueKind.DWord);
+                        p.SetValue("SystemUsesLightTheme", 0, RegistryValueKind.DWord);
+                        p.SetValue("ColorPrevalence", 1, RegistryValueKind.DWord);
+                    }
+                }
+                using (RegistryKey a = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"))
+                {
+                    if (a != null)
+                    {
+                        a.SetValue("AccentPalette", nextPal, RegistryValueKind.Binary);
+                        a.SetValue("AccentColorMenu", unchecked((int)accentMenuAbgr), RegistryValueKind.DWord);
+                        a.SetValue("StartColorMenu", unchecked((int)startMenuAbgr), RegistryValueKind.DWord);
+                    }
+                }
+                using (RegistryKey d = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\DWM"))
+                {
+                    if (d != null)
+                    {
+                        d.SetValue("AccentColor", unchecked((int)accentMenuAbgr), RegistryValueKind.DWord);
+                        d.SetValue("ColorizationColor", unchecked((int)dwmColorArgb), RegistryValueKind.DWord);
+                        d.SetValue("ColorizationAfterglow", unchecked((int)dwmColorArgb), RegistryValueKind.DWord);
+                    }
+                }
+
+                _lastWin11AccentKey = key;
+                BroadcastImmersiveColorChange();
+            }
+            catch
+            {
+            }
+        }
+
+        private static bool RestoreWin11RegistryBackup(bool broadcast)
+        {
+            if (!File.Exists(WinTaskbarBackupPath)) return false;
+            try
+            {
+                WinTaskbarBackup bk = null;
+                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(WinTaskbarBackup));
+                using (FileStream fs = new FileStream(WinTaskbarBackupPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    bk = ser.ReadObject(fs) as WinTaskbarBackup;
+                }
+                if (bk != null)
+                {
+                    using (RegistryKey p = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", true))
+                    {
+                        if (p != null)
+                        {
+                            if (bk.HasSystemUsesLightTheme) p.SetValue("SystemUsesLightTheme", bk.SystemUsesLightTheme, RegistryValueKind.DWord);
+                            if (bk.HasColorPrevalence) p.SetValue("ColorPrevalence", bk.ColorPrevalence, RegistryValueKind.DWord);
+                            if (bk.HasEnableTransparency) p.SetValue("EnableTransparency", bk.EnableTransparency, RegistryValueKind.DWord);
+                        }
+                    }
+                    using (RegistryKey a = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", true))
+                    {
+                        if (a != null)
+                        {
+                            if (!string.IsNullOrEmpty(bk.AccentPaletteBase64))
+                            {
+                                a.SetValue("AccentPalette", Convert.FromBase64String(bk.AccentPaletteBase64), RegistryValueKind.Binary);
+                            }
+                            if (bk.HasAccentColorMenu) a.SetValue("AccentColorMenu", bk.AccentColorMenu, RegistryValueKind.DWord);
+                            if (bk.HasStartColorMenu) a.SetValue("StartColorMenu", bk.StartColorMenu, RegistryValueKind.DWord);
+                        }
+                    }
+                    using (RegistryKey d = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM", true))
+                    {
+                        if (d != null)
+                        {
+                            if (bk.HasDwmAccentColor) d.SetValue("AccentColor", bk.DwmAccentColor, RegistryValueKind.DWord);
+                            if (bk.HasDwmColorizationColor) d.SetValue("ColorizationColor", bk.DwmColorizationColor, RegistryValueKind.DWord);
+                            if (bk.HasDwmColorizationAfterglow) d.SetValue("ColorizationAfterglow", bk.DwmColorizationAfterglow, RegistryValueKind.DWord);
+                        }
+                    }
+                }
+                try { File.Delete(WinTaskbarBackupPath); } catch { }
+                _lastWin11AccentKey = null;
+                if (broadcast) BroadcastImmersiveColorChange();
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void ApplyTaskbarSpecInternal(TaskbarStyleSpec spec, bool isDraft)
+        {
+            if (spec == null) return;
+            lock (_tbSyncLock)
+            {
+                // Tier 1: Always sync discovered TranslucentTB settings.json (accent + color + blur_radius + show_line + active state blocks)
+                WriteTranslucentTBFiles(spec);
+
+                if (IsTranslucentTBRunning())
+                {
+                    StopSwcaKeepAlive(false);
+                    if (File.Exists(WinTaskbarBackupPath))
+                    {
+                        RestoreWin11RegistryBackup(true);
+                    }
+                    return;
+                }
+
+                // Tier 2: Native Win10 / Win11 21H2 (< 22621) live acrylic / liquid glass taskbar via SWCA
+                if (GetWindowsBuildNumber() < 22621)
+                {
+                    _activeSwcaSpec = spec;
+                    _swcaApplied = true;
+                    ApplySwcaToTaskbars(spec);
+                    StartSwcaKeepAlive();
+                    return;
+                }
+
+                // Tier 3: Native Win11 22H2/23H2/24H2 (>= 22621) translucent acrylic taskbar tint (skip slider draft spam)
+                if (!isDraft)
+                {
+                    ApplyWin11NativeTaskbarAccent(spec);
+                }
+            }
+        }
+
+        public static void SyncTaskbarTheme(ThemeSettings state, bool isDraft)
+        {
+            try
+            {
+                ThemeSettings snap = (state != null) ? state.Clone() : ThemeSettings.CreateDefault();
+                _lastSyncedTheme = snap;
+                TaskbarStyleSpec spec = BuildTaskbarSpec(snap);
+                ApplyTaskbarSpecInternal(spec, isDraft);
+            }
+            catch
+            {
+            }
+        }
+
+        public static void SyncTaskbarThemeAsync(ThemeSettings state, bool isDraft)
+        {
+            ThemeSettings snap = (state != null) ? state.Clone() : ThemeSettings.CreateDefault();
+            long seq = Interlocked.Increment(ref _tbSyncSeq);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (Interlocked.Read(ref _tbSyncSeq) != seq) return;
+                SyncTaskbarTheme(snap, isDraft);
+            });
+        }
+
+        public static void SyncTaskbarFromRgbaAsync(string rgbaHex, ThemeSettings baseTheme, bool isDraft)
+        {
+            ThemeSettings snap = (baseTheme != null) ? baseTheme.Clone() : (_lastSyncedTheme != null ? _lastSyncedTheme.Clone() : ThemeSettings.CreateDefault());
+            long seq = Interlocked.Increment(ref _tbSyncSeq);
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                if (Interlocked.Read(ref _tbSyncSeq) != seq) return;
+                byte r, g, b, a;
+                if (!TryParseRgbaHex(rgbaHex, out r, out g, out b, out a)) return;
+                int pct = (int)Math.Round(a / 2.55);
+                TaskbarStyleSpec spec = CreateTaskbarSpecCore(r, g, b, pct, a, IsLiquidMaterial(snap), snap.BorderMode);
+                ApplyTaskbarSpecInternal(spec, isDraft);
+            });
+        }
+
+        public static void SyncTranslucentTB(string rgbaHex)
+        {
+            byte r, g, b, a;
+            if (!TryParseRgbaHex(rgbaHex, out r, out g, out b, out a)) return;
+            ThemeSettings snap = (_lastSyncedTheme != null) ? _lastSyncedTheme : ThemeSettings.CreateDefault();
+            int pct = (int)Math.Round(a / 2.55);
+            TaskbarStyleSpec spec = CreateTaskbarSpecCore(r, g, b, pct, a, IsLiquidMaterial(snap), snap.BorderMode);
+            ApplyTaskbarSpecInternal(spec, false);
+        }
+
+        public static void RestoreTaskbar(bool restoreTtbBackup, bool broadcast)
+        {
+            Interlocked.Increment(ref _tbSyncSeq);
+            lock (_tbSyncLock)
+            {
+                StopSwcaKeepAlive(true);
+                RestoreWin11RegistryBackup(broadcast);
+                if (restoreTtbBackup && File.Exists(TtbBackupPath))
+                {
+                    try
+                    {
+                        string orig = File.ReadAllText(TtbBackupPath, Encoding.UTF8);
+                        List<string> paths = FindAllTranslucentTBSettingsPaths();
+                        if (paths.Count > 0)
+                        {
+                            File.WriteAllText(paths[0], orig, new UTF8Encoding(false));
+                        }
+                        File.Delete(TtbBackupPath);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        public static void RestoreTaskbarAsync(bool restoreTtbBackup)
+        {
+            ThreadPool.QueueUserWorkItem(delegate { RestoreTaskbar(restoreTtbBackup, true); });
+        }
+
+        public static void LaunchTranslucentTBDownload()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "ms-windows-store://pdp/?productid=9PF4KZ2VN4W9",
+                    UseShellExecute = true
+                });
+            }
+            catch
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = "https://github.com/TranslucentTB/TranslucentTB/releases/latest",
+                        UseShellExecute = true
+                    });
+                }
+                catch { }
             }
         }
 
@@ -1730,16 +3457,12 @@ namespace GlassDesk
             syncAllMi.Click += delegate { onApply(activeTheme.Clone(), !syncAll, syncTaskbar); };
             colorMenu.Items.Add(syncAllMi);
 
-            if (IsTranslucentTBInstalled())
-            {
-                MenuItem syncTbMi = new MenuItem();
-                syncTbMi.Header = L.T("sync_taskbar");
-                syncTbMi.IsCheckable = true;
-                syncTbMi.IsChecked = syncTaskbar;
-                syncTbMi.IsEnabled = syncAll;
-                syncTbMi.Click += delegate { onApply(activeTheme.Clone(), syncAll, !syncTaskbar); };
-                colorMenu.Items.Add(syncTbMi);
-            }
+            MenuItem syncTbMi = new MenuItem();
+            syncTbMi.Header = L.T("sync_taskbar");
+            syncTbMi.IsCheckable = true;
+            syncTbMi.IsChecked = syncTaskbar;
+            syncTbMi.Click += delegate { onApply(activeTheme.Clone(), syncAll, !syncTaskbar); };
+            colorMenu.Items.Add(syncTbMi);
 
             AddFrostOption(frostMenu, L.T("frost_ice"), "ice", activeTheme, syncAll, syncTaskbar, onApply);
             AddFrostOption(frostMenu, L.T("frost_clear"), "clear", activeTheme, syncAll, syncTaskbar, onApply);
@@ -1832,6 +3555,59 @@ namespace GlassDesk
                 onApply(next, syncAll, syncTaskbar);
             };
             borderMenu.Items.Add(sidelessMi);
+
+            MenuItem laceSub = new MenuItem { Header = L.T("border_lace_menu") };
+            bool isLaceActive = IsLaceBorder(curMode);
+            string curLace = NormalizeLaceStyle(activeTheme.BorderLaceStyle);
+            for (int li = 0; li < AllLaceStyleKeys.Length; li++)
+            {
+                string lk = AllLaceStyleKeys[li];
+                MenuItem lmi = new MenuItem
+                {
+                    Header = L.T("lace_" + lk),
+                    IsCheckable = true,
+                    IsChecked = isLaceActive && string.Equals(curLace, lk, StringComparison.OrdinalIgnoreCase)
+                };
+                lmi.Click += delegate
+                {
+                    ThemeSettings next = activeTheme.Clone();
+                    next.BorderMode = "lace";
+                    next.BorderLaceStyle = lk;
+                    onApply(next, syncAll, syncTaskbar);
+                };
+                laceSub.Items.Add(lmi);
+            }
+            if (onOpenCustomBorderPicker != null)
+            {
+                laceSub.Items.Add(new Separator());
+                MenuItem laceColMi = new MenuItem
+                {
+                    Header = L.T("border_lace_color"),
+                    Icon = CreateSwatchIcon(bcr, bcg, bcb)
+                };
+                laceColMi.Click += delegate
+                {
+                    if (!IsLaceBorder(activeTheme.BorderMode))
+                    {
+                        ThemeSettings next = activeTheme.Clone();
+                        next.BorderMode = "lace";
+                        onApply(next, syncAll, syncTaskbar);
+                    }
+                    onOpenCustomBorderPicker();
+                };
+                laceSub.Items.Add(laceColMi);
+
+                MenuItem laceAutoMi = new MenuItem { Header = L.T("border_lace_auto_color") };
+                laceAutoMi.Click += delegate
+                {
+                    ThemeSettings next = activeTheme.Clone();
+                    next.BorderMode = "lace";
+                    next.BorderCustomHex = "#FFFFFF";
+                    onApply(next, syncAll, syncTaskbar);
+                };
+                laceSub.Items.Add(laceAutoMi);
+            }
+            borderMenu.Items.Add(laceSub);
 
             borderMenu.Items.Add(new Separator());
 
@@ -2925,7 +4701,15 @@ namespace GlassDesk
         public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindow(string lpszClass, string lpszWindow);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string lpszWindow);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        public static extern IntPtr SendMessageTimeout(
+            IntPtr hWnd, uint Msg, IntPtr wParam, string lParam,
+            uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
 
         [DllImport("user32.dll")]
         public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -3377,8 +5161,8 @@ namespace GlassDesk
                     }
                 }
 
-                // Keep reflection compact (~38% of icon height) so it stays delicate and understated
-                int refH = Math.Max(10, (int)Math.Round(h * 0.38));
+                // Crisp, clearly visible mirror reflection (~54% of icon height) with gentle glassy fade
+                int refH = Math.Max(14, (int)Math.Round(h * 0.54));
                 byte[] dstPixels = new byte[refH * stride];
 
                 for (int ry = 0; ry < refH; ry++)
@@ -3387,8 +5171,9 @@ namespace GlassDesk
                     if (srcY < 0) break;
 
                     double t = (double)ry / Math.Max(1, refH - 1);
-                    // Smooth water fade-out curve: ~0.44 at waterline down to 0.0 at bottom
-                    double fade = 0.44 * Math.Pow(1.0 - t, 1.55);
+                    // Rich glassy fade-out curve: ~0.72 right below waterline gliding smoothly to 0.0
+                    double fade = 0.72 * Math.Pow(1.0 - t, 1.15);
+                    double sheen = (t < 0.22) ? (1.0 + (1.0 - t / 0.22) * 0.08) : 1.0;
 
                     int srcRow = srcY * stride;
                     int dstRow = ry * stride;
@@ -3405,18 +5190,18 @@ namespace GlassDesk
                         {
                             int idxL = srcRow + (x - 1) * 4;
                             int idxR = srcRow + (x + 1) * 4;
-                            b = b * 0.5 + srcPixels[idxL] * 0.25 + srcPixels[idxR] * 0.25;
-                            g = g * 0.5 + srcPixels[idxL + 1] * 0.25 + srcPixels[idxR + 1] * 0.25;
-                            r = r * 0.5 + srcPixels[idxL + 2] * 0.25 + srcPixels[idxR + 2] * 0.25;
-                            a = a * 0.5 + srcPixels[idxL + 3] * 0.25 + srcPixels[idxR + 3] * 0.25;
+                            b = b * 0.58 + srcPixels[idxL] * 0.21 + srcPixels[idxR] * 0.21;
+                            g = g * 0.58 + srcPixels[idxL + 1] * 0.21 + srcPixels[idxR + 1] * 0.21;
+                            r = r * 0.58 + srcPixels[idxL + 2] * 0.21 + srcPixels[idxR + 2] * 0.21;
+                            a = a * 0.58 + srcPixels[idxL + 3] * 0.21 + srcPixels[idxR + 3] * 0.21;
                         }
 
-                        double outAlpha = a * fade;
+                        double outAlpha = Math.Min(255.0, a * fade);
                         double premul = outAlpha / 255.0;
                         int dIdx = dstRow + x * 4;
-                        dstPixels[dIdx] = (byte)Math.Max(0, Math.Min(255, Math.Round(b * premul)));
-                        dstPixels[dIdx + 1] = (byte)Math.Max(0, Math.Min(255, Math.Round(g * premul)));
-                        dstPixels[dIdx + 2] = (byte)Math.Max(0, Math.Min(255, Math.Round(r * premul)));
+                        dstPixels[dIdx] = (byte)Math.Max(0, Math.Min(255, Math.Round(Math.Min(255.0, b * sheen) * premul)));
+                        dstPixels[dIdx + 1] = (byte)Math.Max(0, Math.Min(255, Math.Round(Math.Min(255.0, g * sheen) * premul)));
+                        dstPixels[dIdx + 2] = (byte)Math.Max(0, Math.Min(255, Math.Round(Math.Min(255.0, r * sheen) * premul)));
                         dstPixels[dIdx + 3] = (byte)Math.Max(0, Math.Min(255, Math.Round(outAlpha)));
                     }
                 }
@@ -4080,7 +5865,7 @@ namespace GlassDesk
 
             Button okBtn = new Button
             {
-                Content = "确定",
+                Content = L.T("ok"),
                 Width = 74,
                 Height = 28,
                 IsDefault = true,
@@ -4096,7 +5881,7 @@ namespace GlassDesk
                 Close();
             };
 
-            Button cancelBtn = new Button { Content = "取消", Width = 74, Height = 28, IsCancel = true };
+            Button cancelBtn = new Button { Content = L.T("cancel"), Width = 74, Height = 28, IsCancel = true };
             btnRow.Children.Add(okBtn);
             btnRow.Children.Add(cancelBtn);
             sp.Children.Add(btnRow);

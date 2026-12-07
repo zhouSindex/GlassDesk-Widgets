@@ -67,6 +67,20 @@ namespace GlassDesk
         private TextBlock _dropOverlayText;
         private Border _scrollThumbTrack;
         private Border _scrollThumb;
+        private System.Windows.Controls.Image _laceBorderImg;
+        private FestivalVisualLayer _festivalLayer = new FestivalVisualLayer();
+        private Border _festHeaderBar;
+        private System.Windows.Controls.Image _festEmblemL;
+        private System.Windows.Controls.Image _festEmblemR;
+        private ScaleTransform _festScaleL;
+        private ScaleTransform _festScaleR;
+        private Border _festPill;
+        private TextBlock _festTitleText;
+        private Border _festDivider;
+        private Canvas _burstCanvas;
+        private readonly List<FestivalBurstParticle> _burstParticles = new List<FestivalBurstParticle>();
+        private string _activeFestKey = "none";
+        private double _festHeaderH = 0.0;
 
         private readonly List<PopupTile> _tiles = new List<PopupTile>();
         private int _cols = 1;
@@ -201,6 +215,120 @@ namespace GlassDesk
             _liquidGlintCanvas.Children.Add(_liquidGlintSpot);
             outerStack.Children.Add(_liquidGlintCanvas);
 
+            // Keep ALL festival ambient layers STRICTLY BELOW icons so nothing obscures any app!
+            outerStack.Children.Add(_festivalLayer.BgCanvas);
+            outerStack.Children.Add(_festivalLayer.FgCanvas);
+
+            _laceBorderImg = new System.Windows.Controls.Image
+            {
+                Stretch = Stretch.None,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            outerStack.Children.Add(_laceBorderImg);
+
+            // Sleek interactive festival header ribbon (shown only when a festival theme is active)
+            _festHeaderBar = new Border
+            {
+                Height = 30,
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(14, 7, 14, 0),
+                Background = MediaBrushes.Transparent,
+                Visibility = Visibility.Collapsed
+            };
+            Grid fhGrid = new Grid();
+            StackPanel fhCenter = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _festScaleL = new ScaleTransform(1.0, 1.0);
+            _festEmblemL = new System.Windows.Controls.Image
+            {
+                Width = 23,
+                Height = 23,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 7, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("fest_easter_tip"),
+                RenderTransformOrigin = new MediaPoint(0.5, 0.5),
+                RenderTransform = _festScaleL
+            };
+            RenderOptions.SetBitmapScalingMode(_festEmblemL, BitmapScalingMode.HighQuality);
+            _festEmblemL.MouseEnter += delegate { AnimatePopupEmblem(_festScaleL, 1.24); };
+            _festEmblemL.MouseLeave += delegate { AnimatePopupEmblem(_festScaleL, 1.0); };
+            _festEmblemL.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            _festEmblemL.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                TriggerPopupFestivalBurst(_festEmblemL, _festScaleL);
+            };
+
+            _festTitleText = new TextBlock
+            {
+                FontSize = 11.2,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = UiFont,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _festPill = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10, 2.5, 10, 2.5),
+                BorderThickness = new Thickness(0.9),
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("fest_easter_tip"),
+                Child = _festTitleText
+            };
+            _festPill.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            _festPill.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                TriggerPopupFestivalBurst(_festPill, _festScaleL);
+            };
+
+            _festScaleR = new ScaleTransform(1.0, 1.0);
+            _festEmblemR = new System.Windows.Controls.Image
+            {
+                Width = 23,
+                Height = 23,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(7, 0, 0, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("fest_easter_tip"),
+                RenderTransformOrigin = new MediaPoint(0.5, 0.5),
+                RenderTransform = _festScaleR
+            };
+            RenderOptions.SetBitmapScalingMode(_festEmblemR, BitmapScalingMode.HighQuality);
+            _festEmblemR.MouseEnter += delegate { AnimatePopupEmblem(_festScaleR, 1.24); };
+            _festEmblemR.MouseLeave += delegate { AnimatePopupEmblem(_festScaleR, 1.0); };
+            _festEmblemR.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            _festEmblemR.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                TriggerPopupFestivalBurst(_festEmblemR, _festScaleR);
+            };
+
+            fhCenter.Children.Add(_festEmblemL);
+            fhCenter.Children.Add(_festPill);
+            fhCenter.Children.Add(_festEmblemR);
+            fhGrid.Children.Add(fhCenter);
+
+            _festDivider = new Border
+            {
+                Height = 1.0,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(18, 0, 18, 0),
+                IsHitTestVisible = false
+            };
+            fhGrid.Children.Add(_festDivider);
+            _festHeaderBar.Child = fhGrid;
+            outerStack.Children.Add(_festHeaderBar);
+
             _gridCanvas = new Canvas
             {
                 Background = MediaBrushes.Transparent,
@@ -277,6 +405,14 @@ namespace GlassDesk
             };
             _dropOverlay.Child = _dropOverlayText;
             outerStack.Children.Add(_dropOverlay);
+
+            _burstCanvas = new Canvas
+            {
+                Background = null,
+                IsHitTestVisible = false,
+                ClipToBounds = true
+            };
+            outerStack.Children.Add(_burstCanvas);
 
             _outerGlassBorder.Child = outerStack;
             Content = _outerGlassBorder;
@@ -394,7 +530,7 @@ namespace GlassDesk
             ApplyTheme(false);
             if (_scrollViewer != null)
             {
-                double maxY = Math.Max(0.0, _gridCanvas.Height - Math.Max(0.0, Height - _padY * 2));
+                double maxY = Math.Max(0.0, _gridCanvas.Height - Math.Max(0.0, Height - _padY * 2.0 - _festHeaderH));
                 double clamped = Math.Max(0.0, Math.Min(maxY, savedScroll));
                 _currentScrollY = clamped;
                 _targetScrollY = clamped;
@@ -562,12 +698,114 @@ namespace GlassDesk
             _scrollThumb.Background = style.IsDarkBackground
                 ? CreateFrozenBrush(125, 255, 255, 255)
                 : CreateFrozenBrush(115, 70, 56, 102);
+
+            if (_laceBorderImg != null)
+            {
+                bool isLace = ThemeEngine.IsLaceBorder(active);
+                if (isLace && w > 20.0 && h > 20.0)
+                {
+                    MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, followsFest);
+                    _laceBorderImg.Source = ThemeEngine.BuildLaceBorderDrawing(
+                        w, h, _popupCornerR, active.BorderLaceStyle, lc, style.IsDarkBackground, opPct);
+                    _laceBorderImg.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _laceBorderImg.Visibility = Visibility.Collapsed;
+                    _laceBorderImg.Source = null;
+                }
+            }
+
+            string fKey = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
+            bool hasFest = !string.Equals(fKey, "none", StringComparison.OrdinalIgnoreCase);
+            _activeFestKey = hasFest ? fKey : "none";
+            if (!fastDraft)
+            {
+                _festivalLayer.Configure(_activeFestKey, opPct, w, h, _popupCornerR, isFeather);
+            }
+            if (_festHeaderBar != null)
+            {
+                if (hasFest)
+                {
+                    _festHeaderBar.Visibility = Visibility.Visible;
+                    int itemCount = (_ownerDock.DockCfg.Items != null) ? _ownerDock.DockCfg.Items.Count : 0;
+                    string fName = L.T("fest_name_" + fKey);
+                    _festTitleText.Text = string.Format("{0}  ·  {1}", fName, L.F("popup_app_count", itemCount));
+                    _festTitleText.Foreground = style.PrimaryTextBrush;
+                    _festTitleText.Effect = style.TextShadowEffect;
+                    _festPill.Background = style.ButtonRestBgBrush;
+                    _festPill.BorderBrush = style.ButtonRestBorderBrush;
+
+                    string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
+                    string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
+                    _festEmblemL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
+                    _festEmblemR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
+
+                    FestivalPalette fp = FestivalEngine.GetPalette(fKey);
+                    MediaColor dc = (fp != null)
+                        ? MediaColor.FromArgb(115, fp.BorderR, fp.BorderG, fp.BorderB)
+                        : MediaColor.FromArgb(80, 255, 255, 255);
+                    LinearGradientBrush divBr = new LinearGradientBrush
+                    {
+                        StartPoint = new MediaPoint(0, 0.5),
+                        EndPoint = new MediaPoint(1, 0.5)
+                    };
+                    divBr.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, dc.R, dc.G, dc.B), 0.0));
+                    divBr.GradientStops.Add(new GradientStop(dc, 0.5));
+                    divBr.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, dc.R, dc.G, dc.B), 1.0));
+                    divBr.Freeze();
+                    _festDivider.Background = divBr;
+                }
+                else
+                {
+                    _festHeaderBar.Visibility = Visibility.Collapsed;
+                }
+            }
+            UpdateRenderingLoopState();
+        }
+
+        private void AnimatePopupEmblem(ScaleTransform st, double target)
+        {
+            if (st == null) return;
+            DoubleAnimation ax = new DoubleAnimation(target, TimeSpan.FromMilliseconds(130)) { EasingFunction = SharedEaseOut };
+            DoubleAnimation ay = new DoubleAnimation(target, TimeSpan.FromMilliseconds(130)) { EasingFunction = SharedEaseOut };
+            RenderPerformance.ApplyAnimationFrameRate(ax);
+            RenderPerformance.ApplyAnimationFrameRate(ay);
+            st.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
+            st.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        private void TriggerPopupFestivalBurst(UIElement anchor, ScaleTransform popScale)
+        {
+            if (_burstCanvas == null || string.Equals(_activeFestKey, "none", StringComparison.OrdinalIgnoreCase)) return;
+            MediaPoint pt = new MediaPoint(Width * 0.5, 22.0);
+            try
+            {
+                FrameworkElement fe = anchor as FrameworkElement;
+                if (fe != null)
+                {
+                    pt = fe.TranslatePoint(new MediaPoint(fe.ActualWidth * 0.5, fe.ActualHeight * 0.5), _burstCanvas);
+                }
+            }
+            catch { }
+            FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeFestKey, pt.X, pt.Y, "popup", true);
+            if (popScale != null)
+            {
+                DoubleAnimation pulse = new DoubleAnimation(1.38, 1.0, TimeSpan.FromMilliseconds(260)) { EasingFunction = SharedEaseOut };
+                RenderPerformance.ApplyAnimationFrameRate(pulse);
+                popScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
+                popScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
+            }
+            UpdateRenderingLoopState();
         }
 
         public void ApplyLanguage()
         {
             if (_emptyHint != null) _emptyHint.Text = L.T("popup_empty");
             if (_dropOverlayText != null) _dropOverlayText.Text = L.T("dock_drop_hint");
+            if (_festEmblemL != null) _festEmblemL.ToolTip = L.T("fest_easter_tip");
+            if (_festEmblemR != null) _festEmblemR.ToolTip = L.T("fest_easter_tip");
+            if (_festPill != null) _festPill.ToolTip = L.T("fest_easter_tip");
             for (int i = 0; i < _tiles.Count; i++)
             {
                 _tiles[i].Root.ToolTip = L.F("popup_icon_tip", _tiles[i].Item.Name);
@@ -631,11 +869,14 @@ namespace GlassDesk
             double waCenterY = wa.Top + wa.Height * 0.5;
             _expandBelow = (dockCenterY <= waCenterY);
 
-            double availBelow = Math.Max(TileHeight + _padY * 2.0, wa.Bottom - (dockT + dockH + DockGap) - 8.0);
-            double availAbove = Math.Max(TileHeight + _padY * 2.0, (dockT - DockGap) - wa.Top - 8.0);
+            string festKey = _ownerDock.FollowsFestivalForPopup ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
+            _festHeaderH = (!string.Equals(festKey, "none", StringComparison.OrdinalIgnoreCase)) ? 32.0 : 0.0;
+
+            double availBelow = Math.Max(TileHeight + _padY * 2.0 + _festHeaderH, wa.Bottom - (dockT + dockH + DockGap) - 8.0);
+            double availAbove = Math.Max(TileHeight + _padY * 2.0 + _festHeaderH, (dockT - DockGap) - wa.Top - 8.0);
 
             // Flip automatically if chosen side is too cramped and the opposite side has substantially more space
-            double desiredH = visibleRows * TileHeight + _padY * 2.0;
+            double desiredH = visibleRows * TileHeight + _padY * 2.0 + _festHeaderH;
             if (_expandBelow && availBelow < desiredH && availAbove > availBelow + TileHeight * 0.6)
             {
                 _expandBelow = false;
@@ -647,7 +888,7 @@ namespace GlassDesk
 
             double maxAvailH = _expandBelow ? availBelow : availAbove;
             double finalH = Math.Round(Math.Min(desiredH, maxAvailH));
-            finalH = Math.Max(Math.Round(TileHeight + _padY * 2.0), finalH);
+            finalH = Math.Max(Math.Round(TileHeight + _padY * 2.0 + _festHeaderH), finalH);
 
             Width = dockW;
             Height = finalH;
@@ -667,7 +908,11 @@ namespace GlassDesk
                 _targetTop = Math.Round(Math.Max(wa.Top + 4.0, dockT - DockGap - finalH));
             }
 
-            _scrollViewer.Margin = new Thickness(_padX, _padY, _padX, _padY);
+            _scrollViewer.Margin = new Thickness(_padX, _padY + _festHeaderH, _padX, _padY);
+            if (_scrollThumbTrack != null)
+            {
+                _scrollThumbTrack.Margin = new Thickness(0, 14 + _festHeaderH, 5, 14);
+            }
         }
 
         private void RebuildGrid()
@@ -1014,7 +1259,7 @@ namespace GlassDesk
         private void UpdateScrollIndicator()
         {
             if (_scrollViewer == null || _scrollThumbTrack == null || _scrollThumb == null) return;
-            double viewH = Math.Max(1.0, Height - _padY * 2.0);
+            double viewH = Math.Max(1.0, Height - _padY * 2.0 - _festHeaderH);
             double contentH = Math.Max(viewH, _gridCanvas.Height);
             double maxScroll = contentH - viewH;
             if (maxScroll <= 2.0)
@@ -1024,7 +1269,7 @@ namespace GlassDesk
             }
 
             _scrollThumbTrack.Visibility = Visibility.Visible;
-            double trackH = Math.Max(20.0, Height - 28.0);
+            double trackH = Math.Max(20.0, Height - 28.0 - _festHeaderH);
             double thumbH = Math.Max(22.0, Math.Round(trackH * (viewH / contentH)));
             _scrollThumb.Height = thumbH;
 
@@ -1064,7 +1309,9 @@ namespace GlassDesk
             bool needGlint = IsVisible && _liquidGlintActive &&
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4)));
-            bool needLoop = _animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint;
+            bool needFest = IsVisible && !RenderPerformance.SmoothMode && _festivalLayer != null && _festivalLayer.IsActive;
+            bool needBurst = IsVisible && _burstParticles.Count > 0;
+            bool needLoop = _animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint || needFest || needBurst;
             if (needLoop && !_renderingHooked)
             {
                 _lastRenderTime = RenderPerformance.NowSeconds;
@@ -1151,6 +1398,15 @@ namespace GlassDesk
                     _liquidGlintTf.X = _glintCurX - 130.0;
                     _liquidGlintTf.Y = _glintCurY - 95.0;
                 }
+            }
+
+            if (IsVisible && _festivalLayer != null && _festivalLayer.IsActive)
+            {
+                _festivalLayer.Tick(dt, now);
+            }
+            if (IsVisible && _burstParticles.Count > 0)
+            {
+                FestivalEasterEggBurst.TickPool(_burstCanvas, _burstParticles, dt);
             }
 
             UpdateRenderingLoopState();

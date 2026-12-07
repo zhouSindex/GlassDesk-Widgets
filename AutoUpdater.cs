@@ -60,6 +60,8 @@ namespace GlassDesk
         public bool IsZip;
         public string ExpectedSha256;
         public string ChecksumAssetUrl;
+        public string ChecksumText;
+        public string ReleaseBody;
         public bool MetadataFromDirectGitHub;
     }
 
@@ -317,14 +319,15 @@ namespace GlassDesk
                 return;
             }
 
-            // Fetch optional checksum asset (prefer direct GitHub first for integrity)
-            if (string.IsNullOrEmpty(latest.ExpectedSha256) && !string.IsNullOrEmpty(latest.ChecksumAssetUrl))
+            // Fetch official checksum asset (prefer direct GitHub first for integrity)
+            if (!string.IsNullOrEmpty(latest.ChecksumAssetUrl))
             {
-                string hashBody = TryDownloadTextWithFallback(latest.ChecksumAssetUrl, allowMirror, 10000);
-                if (!string.IsNullOrEmpty(hashBody))
-                {
-                    latest.ExpectedSha256 = ExtractSha256ForFile(hashBody, latest.AssetName);
-                }
+                latest.ChecksumText = TryDownloadTextWithFallback(latest.ChecksumAssetUrl, allowMirror, 10000);
+            }
+            string preResolvedHash = ResolveExpectedSha256(latest, latest.AssetName);
+            if (!string.IsNullOrEmpty(preResolvedHash))
+            {
+                latest.ExpectedSha256 = preResolvedHash;
             }
 
             SetStatus(L.F("upd_status_downloading", latestVerStr));
@@ -344,16 +347,22 @@ namespace GlassDesk
                     return;
                 }
 
-                // Verify SHA-256 checksum whenever published in release notes or checksum asset
-                if (!string.IsNullOrEmpty(latest.ExpectedSha256))
+                // Re-resolve exact SHA-256 for the ACTUAL downloaded asset (handles .zip -> GlassDesk.exe fallback!)
+                string expectedHash = ResolveExpectedSha256(latest, latest.AssetName);
+                if (string.IsNullOrEmpty(expectedHash))
                 {
-                    string actualHash = ComputeFileSha256(dlPath);
-                    if (!string.Equals(actualHash, latest.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
-                    {
-                        SetStatus(L.T("upd_status_hash_err"));
-                        SafeDelete(dlPath);
-                        return;
-                    }
+                    // Strict integrity gate: NEVER install silently when official SHA-256 is absent or mismatched!
+                    SetStatus(L.T("upd_status_hash_missing"));
+                    SafeDelete(dlPath);
+                    return;
+                }
+
+                string actualHash = ComputeFileSha256(dlPath);
+                if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    SetStatus(L.T("upd_status_hash_err"));
+                    SafeDelete(dlPath);
+                    return;
                 }
 
                 if (latest.IsZip)
@@ -531,6 +540,7 @@ namespace GlassDesk
                     rel.AssetName = chosen.Name;
                     rel.IsZip = chosen.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
                     rel.ChecksumAssetUrl = (shaAsset != null) ? shaAsset.BrowserDownloadUrl : null;
+                    rel.ReleaseBody = dto.Body;
                     rel.ExpectedSha256 = ExtractSha256ForFile(dto.Body, chosen.Name);
                     rel.MetadataFromDirectGitHub = fromDirect;
                     return rel;
@@ -634,10 +644,11 @@ namespace GlassDesk
                 SafeDelete(destPath);
                 if (TryDownloadFile(u, destPath, 45000))
                 {
-                    // If we fell back to the bare .exe URL, update IsZip flag accurately
+                    // If we fell back to the bare .exe URL, update BOTH IsZip and AssetName so SHA-256 matches GlassDesk.exe!
                     if (u.EndsWith("/GlassDesk.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         rel.IsZip = false;
+                        rel.AssetName = "GlassDesk.exe";
                     }
                     return true;
                 }
@@ -821,31 +832,49 @@ namespace GlassDesk
             }
         }
 
+        private static string ResolveExpectedSha256(DiscoveredRelease rel, string assetName)
+        {
+            if (rel == null || string.IsNullOrEmpty(assetName)) return null;
+            // Prefer dedicated SHA256SUMS.txt asset first; then release notes body (exact filename match ONLY!)
+            if (!string.IsNullOrEmpty(rel.ChecksumText))
+            {
+                string h = ExtractSha256ForFile(rel.ChecksumText, assetName);
+                if (!string.IsNullOrEmpty(h)) return h;
+            }
+            if (!string.IsNullOrEmpty(rel.ReleaseBody))
+            {
+                string h = ExtractSha256ForFile(rel.ReleaseBody, assetName);
+                if (!string.IsNullOrEmpty(h)) return h;
+            }
+            return null;
+        }
+
         private static string ExtractSha256ForFile(string text, string fileName)
         {
-            if (string.IsNullOrEmpty(text)) return null;
+            if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(fileName)) return null;
+            string target = fileName.Trim();
             string[] lines = text.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            string fallback = null;
             for (int i = 0; i < lines.Length; i++)
             {
-                string line = lines[i].Trim();
-                Match m = Regex.Match(line, @"\b([A-Fa-f0-9]{64})\b");
-                if (!m.Success) continue;
-                string hex = m.Groups[1].Value.ToLowerInvariant();
-                if (!string.IsNullOrEmpty(fileName) &&
-                    line.IndexOf(fileName, StringComparison.OrdinalIgnoreCase) >= 0)
+                string line = lines[i].Trim().TrimStart('\uFEFF');
+                if (line.Length < 64) continue;
+
+                // Format A (GNU sha256sum / GitHub standard): "<64-hex>  [*][./path/]<exact-filename>"
+                Match mA = Regex.Match(line, @"^`?([A-Fa-f0-9]{64})`?\s+\*?`?(?:[^`\s]*[/\\])?([^`\s/\\]+)`?(?:\s|$)");
+                if (mA.Success && string.Equals(mA.Groups[2].Value, target, StringComparison.OrdinalIgnoreCase))
                 {
-                    return hex;
+                    return mA.Groups[1].Value.ToLowerInvariant();
                 }
-                if (fallback == null &&
-                    (line.IndexOf("sha-256", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     line.IndexOf("sha256", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                     lines.Length == 1))
+
+                // Format B (Labelled markdown line): "[`]<exact-filename>[`][: |=]+[`]<64-hex>[`]"
+                Match mB = Regex.Match(line, @"(?:^|[\s|`*:/\\])" + Regex.Escape(target) + @"(?:[`*]*)\s*[:=\-|\s]+\s*`?([A-Fa-f0-9]{64})`?(?:[\s|`*]|$)", RegexOptions.IgnoreCase);
+                if (mB.Success)
                 {
-                    fallback = hex;
+                    return mB.Groups[1].Value.ToLowerInvariant();
                 }
             }
-            return fallback;
+            // NEVER fall back to an arbitrary unmatched 64-hex string!
+            return null;
         }
 
         private static bool CanWriteDirectory(string dir)

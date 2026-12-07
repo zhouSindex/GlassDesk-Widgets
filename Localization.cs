@@ -1309,6 +1309,8 @@ namespace GlassDesk
             ApplyV15Strings(all);
             ApplyV151Strings(all);
             ApplyV152Strings(all);
+            ApplyV153Strings(all);
+            ApplyV160Strings(all);
             return all;
         }
 
@@ -1571,6 +1573,706 @@ namespace GlassDesk
                 "Ẩn tên ứng dụng (Chỉ icon)",
                 "Ẩn tên ứng dụng, chỉ giữ biểu tượng",
                 "Đồng bộ với cửa sổ lưới 3×3: phóng nhẹ và căn giữa icon, gọn chiều cao, di chuột vẫn hiện tên đầy đủ");
+        }
+
+        private static void PutV153(
+            Dictionary<string, string> dict,
+            string dockAllApps,
+            string borderLace,
+            string borderLaceMenu,
+            string borderLaceColor,
+            string borderLaceAuto,
+            string laceScallop,
+            string laceVine,
+            string laceCloud,
+            string laceStarlight,
+            string lacePetal,
+            string laceCyber,
+            string festEasterTip,
+            string popupAppCount,
+            string pagedWheelTip)
+        {
+            dict["dock_all_apps"] = dockAllApps;
+            dict["border_lace"] = borderLace;
+            dict["border_lace_menu"] = borderLaceMenu;
+            dict["border_lace_color"] = borderLaceColor;
+            dict["border_lace_auto_color"] = borderLaceAuto;
+            dict["lace_scallop"] = laceScallop;
+            dict["lace_vine"] = laceVine;
+            dict["lace_cloud"] = laceCloud;
+            dict["lace_starlight"] = laceStarlight;
+            dict["lace_petal"] = lacePetal;
+            dict["lace_cyber"] = laceCyber;
+            dict["fest_easter_tip"] = festEasterTip;
+            dict["popup_app_count"] = popupAppCount;
+            dict["paged_wheel_tip"] = pagedWheelTip;
+        }
+
+        private static void ApplyV153Strings(Dictionary<string, Dictionary<string, string>> all)
+        {
+            PutV153(all["zh-CN"],
+                "全部", "花边装饰描边", "花边样式", "自定义花边颜色...", "恢复自动珠光色",
+                "法式蕾丝波浪", "欧式雕花藤蔓", "东方古风回纹", "星月星尘花边", "樱花花瓣花边", "赛博切角光纹",
+                "点击触发节日小彩蛋 ✨", "{0} 个应用", "滚动鼠标滚轮循环翻页（单击切下一页）");
+
+            PutV153(all["zh-TW"],
+                "全部", "花邊裝飾描邊", "花邊樣式", "自訂花邊顏色...", "恢復自動珠光色",
+                "法式蕾絲波浪", "歐式雕花藤蔓", "東方古風回紋", "星月星塵花邊", "櫻花花瓣花邊", "賽博切角光紋",
+                "點擊觸發節日小彩蛋 ✨", "{0} 個應用", "捲動滑鼠滾輪循環翻頁（單擊切下一頁）");
+
+            PutV153(all["en"],
+                "All", "Decorative Lace", "Lace Pattern", "Custom Lace Color...", "Auto Pearl Tint",
+                "French Scallop", "Botanical Vine", "Oriental Cloud", "Celestial Star", "Sakura Petal", "Cyber Brackets",
+                "Click for festival surprise ✨", "{0} apps", "Scroll mouse wheel to cycle pages (click for next)");
+
+            PutV153(all["ja"],
+                "すべて", "装飾レース枠", "レース模様", "レース色を変更...", "自動パール色",
+                "フレンチレース", "ボタニカル蔓", "東洋雲紋", "星月スターダスト", "桜花びら", "サイバー角枠",
+                "クリックで季節のイースターエッグ ✨", "{0} 個のアプリ", "マウスホイールで循環ページ切替（クリックで次へ）");
+
+            PutV153(all["ko"],
+                "전체", "레이스 장식 테두리", "레이스 패턴", "레이스 색상...", "자동 펄 톤",
+                "프렌치 스캘럽", "유럽 덩굴", "동양 구름문", "별달 스타더스트", "벚꽃 잎", "사이버 브래킷",
+                "클릭하면 축제 이스터에그 ✨", "{0}개 앱", "마우스 휠로 페이지 순환 (클릭 시 다음 페이지)");
+
+            PutV153(all["es"],
+                "Todo", "Encaje decorativo", "Estilo de encaje", "Color de encaje...", "Tono perla auto",
+                "Encaje francés", "Vid botánica", "Nube oriental", "Luz estelar", "Pétalo sakura", "Borde cyber",
+                "Clic para sorpresa festiva ✨", "{0} apps", "Usa la rueda del ratón para cambiar de página");
+
+            PutV153(all["fr"],
+                "Tout", "Dentelle décorative", "Motif dentelle", "Couleur dentelle...", "Teinte perle auto",
+                "Feston français", "Liane botanique", "Nuage oriental", "Étoile & lune", "Pétale sakura", "Angles cyber",
+                "Cliquez pour une surprise ✨", "{0} apps", "Molette pour tourner les pages (clic : suivante)");
+
+            PutV153(all["de"],
+                "Alle", "Spitzen-Rahmen", "Spitzenmuster", "Spitzenfarbe...", "Auto-Perlmutt",
+                "Muschelspitze", "Rankenmuster", "Wolkenband", "Sternenlicht", "Kirschblüte", "Cyber-Ecken",
+                "Klicken für Festtags-Überraschung ✨", "{0} Apps", "Mausrad zum Blättern (Klick für nächste Seite)");
+
+            PutV153(all["ru"],
+                "Все", "Ажурная рамка", "Узор кружева", "Цвет кружева...", "Авто-жемчуг",
+                "Франц. кружево", "Лоза и листья", "Восточн. узор", "Звёзды и луна", "Лепестки сакуры", "Кибер-уголки",
+                "Нажмите для сюрприза ✨", "{0} прил.", "Листайте страницы колесом мыши (клик — далее)");
+
+            PutV153(all["pt"],
+                "Tudo", "Renda decorativa", "Estilo de renda", "Cor da renda...", "Tom pérola auto",
+                "Renda francesa", "Ramo botânico", "Nuvem oriental", "Luz estelar", "Pétala sakura", "Cantos cyber",
+                "Clique para surpresa festiva ✨", "{0} apps", "Use a roda do mouse para trocar de página");
+
+            PutV153(all["it"],
+                "Tutte", "Merletto decorativo", "Motivo merletto", "Colore merletto...", "Tinta perla auto",
+                "Merletto francese", "Tralcio floreale", "Nuvola orientale", "Stelle e luna", "Petali sakura", "Angoli cyber",
+                "Clicca per sorpresa festiva ✨", "{0} app", "Scorri con la rotellina per cambiare pagina");
+
+            PutV153(all["vi"],
+                "Tất cả", "Viền ren trang trí", "Kiểu viền ren", "Màu viền ren...", "Tự động ánh ngọc",
+                "Ren sò Pháp", "Dây leo cổ điển", "Mây hồi văn", "Sao trăng lấp lánh", "Cánh hoa anh đào", "Góc cắt cyber",
+                "Bấm để mở bất ngờ lễ hội ✨", "{0} ứng dụng", "Lăn chuột để chuyển trang vòng lặp (bấm trang sau)");
+        }
+
+        private static void ApplyV160Strings(Dictionary<string, Dictionary<string, string>> all)
+        {
+            Dictionary<string, string> cn = all["zh-CN"];
+            Dictionary<string, string> tw = all["zh-TW"];
+            Dictionary<string, string> en = all["en"];
+
+            // Clean bug-fix & safety dialog strings + auto-updater missing SHA-256 rejection
+            cn["restore_suffix"] = "还原";
+            tw["restore_suffix"] = "還原";
+            en["restore_suffix"] = "Restored";
+
+            cn["msg_warn_title"] = "提示";
+            tw["msg_warn_title"] = "提示";
+            en["msg_warn_title"] = "Notice";
+
+            cn["msg_no_new_shortcuts"] = "当前桌面上没有找到新的应用快捷方式（.lnk / .url）。";
+            tw["msg_no_new_shortcuts"] = "目前桌面上沒有找到新的應用程式捷徑（.lnk / .url）。";
+            en["msg_no_new_shortcuts"] = "No new desktop shortcuts (.lnk / .url) were found.";
+
+            cn["msg_pick_shortcuts_title"] = "选择桌面快捷方式";
+            tw["msg_pick_shortcuts_title"] = "選擇桌面捷徑";
+            en["msg_pick_shortcuts_title"] = "Select Desktop Shortcuts";
+
+            cn["restore_fail_keep_msg"] = "未能将「{0}」安全还原到桌面，为避免快捷方式丢失已保留该记录。\n\n请检查源文件或桌面写入权限后重试。";
+            tw["restore_fail_keep_msg"] = "未能將「{0}」安全還原到桌面，為避免捷徑遺失已保留該記錄。\n\n請檢查來源檔案或桌面寫入權限後重試。";
+            en["restore_fail_keep_msg"] = "Could not safely restore \"{0}\" to the Desktop. The entry has been kept to prevent losing your shortcut.\n\nPlease check the source file or Desktop write permissions and try again.";
+
+            cn["restore_fail_delete_dock"] = "有 {0} 个已收纳的桌面快捷方式还原失败。为防止数据丢失，已取消删除此传送带并保留未还原项目。";
+            tw["restore_fail_delete_dock"] = "有 {0} 個已收納的桌面捷徑還原失敗。為防止資料遺失，已取消刪除此傳送帶並保留未還原項目。";
+            en["restore_fail_delete_dock"] = "{0} managed desktop shortcut(s) failed to restore. Deleting this conveyor was cancelled to prevent losing shortcuts.";
+
+            cn["upd_status_hash_missing"] = "未找到匹配的官方 SHA-256 校验值，已出于安全取消自动更新（请前往 GitHub 手动核验下载）。";
+            tw["upd_status_hash_missing"] = "找不到相符的官方 SHA-256 校驗值，已出於安全取消自動更新（請前往 GitHub 手動核驗下載）。";
+            en["upd_status_hash_missing"] = "Official SHA-256 checksum not found for this asset. Automatic update aborted for safety — please download manually from GitHub.";
+
+            // Clean emoji-free button copy (linear vector icons supplied by UI)
+            cn["layout_capture_btn"] = "记录当前桌面布局";
+            tw["layout_capture_btn"] = "記錄目前桌面配置";
+            en["layout_capture_btn"] = "Save Current Desktop Layout";
+            cn["upd_btn_check"] = "立即检查更新";
+            tw["upd_btn_check"] = "立即檢查更新";
+            en["upd_btn_check"] = "Check for Updates";
+            cn["perf_smooth_title"] = "低功耗 / 流畅模式（核显与笔记本推荐）";
+            tw["perf_smooth_title"] = "低功耗 / 流暢模式（內顯與筆電推薦）";
+            en["perf_smooth_title"] = "Low-Power / Smooth Mode (Recommended for iGPU)";
+            cn["perf_smooth_desc"] = "关闭实时 DWM 模糊、动态水波与持续节日粒子动画循环，静止时真正 0 FPS 休眠，大幅降低 CPU/GPU 占用";
+            tw["perf_smooth_desc"] = "關閉即時 DWM 模糊、動態水波與持續節日粒子動畫迴圈，靜止時真正 0 FPS 休眠，大幅降低 CPU/GPU 佔用";
+            en["perf_smooth_desc"] = "Disables live DWM blur, water ripple slices, and continuous festival animation loops for true 0 FPS idle sleep.";
+
+            // Settings Center live mini-conveyor preview strip
+            cn["set_preview_label"] = "实时预览";
+            tw["set_preview_label"] = "即時預覽";
+            en["set_preview_label"] = "LIVE PREVIEW";
+            cn["set_preview_icons_only"] = "纯图标";
+            tw["set_preview_icons_only"] = "純圖示";
+            en["set_preview_icons_only"] = "Icons Only";
+            cn["set_preview_with_names"] = "含名称";
+            tw["set_preview_with_names"] = "含名稱";
+            en["set_preview_with_names"] = "With Labels";
+            cn["set_preview_refl_on"] = "倒影开";
+            tw["set_preview_refl_on"] = "倒影開";
+            en["set_preview_refl_on"] = "Reflection";
+            cn["set_preview_rec_btn"] = "一键套用极简液态推荐";
+            tw["set_preview_rec_btn"] = "一鍵套用極簡液態推薦";
+            en["set_preview_rec_btn"] = "Apply Minimal Liquid Preset";
+            cn["set_preview_rec_desc"] = "淡紫液态玻璃 · 27% 不透明度 · 23px 圆角 · 纯图标 · 无倒影 · 关闭日常花边与装饰";
+            tw["set_preview_rec_desc"] = "淡紫液態玻璃 · 27% 不透明度 · 23px 圓角 · 純圖示 · 無倒影 · 關閉日常花邊與裝飾";
+            en["set_preview_rec_desc"] = "Lavender Liquid Glass · 27% opacity · 23px radius · icons only · no reflection · clean everyday rim";
+            cn["set_preview_radius"] = "圆角 {0}px";
+            tw["set_preview_radius"] = "圓角 {0}px";
+            en["set_preview_radius"] = "R {0}px";
+            cn["set_brand_title"] = "琉璃桌面";
+            tw["set_brand_title"] = "琉璃桌面";
+            en["set_brand_title"] = "GlassDesk";
+
+            // Settings Page 0: Appearance
+            cn["set_app_scope_card"] = "配色目标与多组件联动";
+            tw["set_app_scope_card"] = "配色目標與多元件連動";
+            en["set_app_scope_card"] = "Target Scope & Sync";
+            cn["set_app_target_global"] = "全局统一主题";
+            tw["set_app_target_global"] = "全域統一主題";
+            en["set_app_target_global"] = "Global Theme";
+            cn["set_app_target_box"] = "文件收纳箱独立样式";
+            tw["set_app_target_box"] = "檔案收納箱獨立樣式";
+            en["set_app_target_box"] = "File Box Style";
+            cn["set_app_editing_label"] = "当前编辑的外观对象";
+            tw["set_app_editing_label"] = "目前編輯的外觀對象";
+            en["set_app_editing_label"] = "Editing Target";
+            cn["set_app_custom_dock_title"] = "为「{0}」启用独立自定义样式";
+            tw["set_app_custom_dock_title"] = "為「{0}」啟用獨立自訂樣式";
+            en["set_app_custom_dock_title"] = "Use custom style for \"{0}\"";
+            cn["set_app_custom_dock_desc"] = "关闭后该传送带将恢复跟随全局主题与节日氛围";
+            tw["set_app_custom_dock_desc"] = "關閉後該傳送帶將恢復跟隨全域主題與節日氛圍";
+            en["set_app_custom_dock_desc"] = "When off, this conveyor follows the global theme and festival palette.";
+            cn["set_app_sync_box_title"] = "文件收纳箱同步跟随全局主题";
+            tw["set_app_sync_box_title"] = "檔案收納箱同步跟隨全域主題";
+            en["set_app_sync_box_title"] = "Sync File Box with global theme";
+            cn["set_app_sync_box_desc"] = "未启用独立样式的传送带始终自动跟随全局主题";
+            tw["set_app_sync_box_desc"] = "未啟用獨立樣式的傳送帶始終自動跟隨全域主題";
+            en["set_app_sync_box_desc"] = "Conveyors without a custom style always follow the global theme.";
+            cn["sync_taskbar"] = "同时联动 Windows 底部任务栏样式";
+            tw["sync_taskbar"] = "同時聯動 Windows 底部工作列樣式";
+            en["sync_taskbar"] = "Sync Windows Taskbar Style";
+            cn["set_app_sync_tb_title"] = "同步 Windows 底部任务栏样式";
+            tw["set_app_sync_tb_title"] = "同步 Windows 底部工作列樣式";
+            en["set_app_sync_tb_title"] = "Sync Windows Taskbar Style";
+            cn["set_app_sync_tb_desc"] = "跟随全局配色、材质、透明度与节日氛围自动同步底部任务栏";
+            tw["set_app_sync_tb_desc"] = "跟隨全域配色、材質、透明度與節日氛圍自動同步底部工作列";
+            en["set_app_sync_tb_desc"] = "Automatically syncs your bottom taskbar with the active tint, material, opacity, and festival theme.";
+            cn["set_app_sync_tb_desc_ttb"] = "当前引擎：TranslucentTB（全透明 / 液态高斯模糊 / 亚克力磨砂 + 顶线实时同步）";
+            tw["set_app_sync_tb_desc_ttb"] = "目前引擎：TranslucentTB（全透明 / 液態高斯模糊 / 壓克力磨砂 + 頂線即時同步）";
+            en["set_app_sync_tb_desc_ttb"] = "Active engine: TranslucentTB (live clear / liquid blur / frosted acrylic & top-line sync).";
+            cn["set_app_sync_tb_desc_win10"] = "当前引擎：Windows 原生亚克力 / 液态玻璃（零依赖，退出自动还原）";
+            tw["set_app_sync_tb_desc_win10"] = "目前引擎：Windows 原生壓克力 / 液態玻璃（零依賴，退出自動還原）";
+            en["set_app_sync_tb_desc_win10"] = "Active engine: Native Windows acrylic / liquid glass (zero dependencies, auto-restores on exit).";
+            cn["set_app_sync_tb_desc_win11"] = "当前引擎：Windows 11 原生亚克力任务栏染色（保持应用浅/深色不变，退出自动还原）";
+            tw["set_app_sync_tb_desc_win11"] = "目前引擎：Windows 11 原生壓克力工作列染色（保持應用淺/深色不變，退出自動還原）";
+            en["set_app_sync_tb_desc_win11"] = "Active engine: Native Windows 11 acrylic taskbar tint (keeps app light/dark mode, auto-restores on exit).";
+            cn["set_app_sync_tb_desc_ttb_stopped"] = "检测到 TranslucentTB 未运行：已回退 Windows 11 原生染色，并同步更新其配置文件";
+            tw["set_app_sync_tb_desc_ttb_stopped"] = "偵測到 TranslucentTB 未執行：已回退 Windows 11 原生染色，並同步更新其設定檔";
+            en["set_app_sync_tb_desc_ttb_stopped"] = "TranslucentTB is installed but stopped: using native Win11 tint while keeping its config in sync.";
+            cn["set_app_get_ttb_btn"] = "可选：安装 TranslucentTB（解锁 0% 全透明 / 液态模糊）";
+            tw["set_app_get_ttb_btn"] = "可選：安裝 TranslucentTB（解鎖 0% 全透明 / 液態模糊）";
+            en["set_app_get_ttb_btn"] = "Optional: Get TranslucentTB (0% clear & liquid blur)";
+            cn["set_app_rec_card"] = "推荐极简风格（做减法 · 纯粹玻璃）";
+            tw["set_app_rec_card"] = "推薦極簡風格（做減法 · 純粹玻璃）";
+            en["set_app_rec_card"] = "Recommended Minimal Preset";
+            cn["set_app_color_card"] = "玻璃主题色（节日开启时节日色优先）";
+            tw["set_app_color_card"] = "玻璃主題色（節日開啟時節日色優先）";
+            en["set_app_color_card"] = "Glass Tint Color (overridden when Festival mode is on)";
+            cn["set_app_color_picker_btn"] = "打开实时自定义调色盘...";
+            tw["set_app_color_picker_btn"] = "開啟即時自訂調色盤...";
+            en["set_app_color_picker_btn"] = "Open Live Color Picker...";
+            cn["set_app_opacity_card"] = "玻璃不透明度（0% 完全透明 ~ 100% 浓郁玻璃）";
+            tw["set_app_opacity_card"] = "玻璃不透明度（0% 完全透明 ~ 100% 濃郁玻璃）";
+            en["set_app_opacity_card"] = "Glass Opacity (0% Clear ~ 100% Rich)";
+            cn["set_app_opacity_label"] = "当前不透明度";
+            tw["set_app_opacity_label"] = "目前不透明度";
+            en["set_app_opacity_label"] = "Current Opacity";
+            cn["set_app_border_card"] = "描边样式、花边装饰与边缘融合";
+            tw["set_app_border_card"] = "描邊樣式、花邊裝飾與邊緣融合";
+            en["set_app_border_card"] = "Border Style, Decorative Lace & Edge Fade";
+            cn["set_app_border_label"] = "描边模式";
+            tw["set_app_border_label"] = "描邊模式";
+            en["set_app_border_label"] = "Border Mode";
+            cn["set_app_border_normal"] = "正常细描边";
+            tw["set_app_border_normal"] = "正常細描邊";
+            en["set_app_border_normal"] = "Thin Hairline";
+            cn["set_app_border_custom"] = "自定义彩色描边";
+            tw["set_app_border_custom"] = "自訂彩色描邊";
+            en["set_app_border_custom"] = "Custom Color";
+            cn["set_app_border_feather"] = "雾化无边框融合";
+            tw["set_app_border_feather"] = "霧化無邊框融合";
+            en["set_app_border_feather"] = "Feathered Fade";
+            cn["set_app_border_pick_btn"] = "选择自定义描边颜色...";
+            tw["set_app_border_pick_btn"] = "選擇自訂描邊顏色...";
+            en["set_app_border_pick_btn"] = "Pick Border Color...";
+            cn["set_app_feather_label"] = "雾化边缘融合度（拖动自动切换雾化预览）";
+            tw["set_app_feather_label"] = "霧化邊緣融合度（拖曳自動切換霧化預覽）";
+            en["set_app_feather_label"] = "Feather Edge Blend (switches to feathered preview)";
+
+            // Settings Page 1: Conveyor Dock
+            cn["set_dock_mgr_card"] = "多传送带管理（当前共 {0} 条 · 最少保留 1 条）";
+            tw["set_dock_mgr_card"] = "多傳送帶管理（目前共 {0} 條 · 最少保留 1 條）";
+            en["set_dock_mgr_card"] = "Conveyors ({0} active · at least 1 required)";
+            cn["set_dock_select_label"] = "选择要配置的传送带";
+            tw["set_dock_select_label"] = "選擇要設定的傳送帶";
+            en["set_dock_select_label"] = "Active Conveyor";
+            cn["set_dock_fallback_name"] = "传送带 {0}";
+            tw["set_dock_fallback_name"] = "傳送帶 {0}";
+            en["set_dock_fallback_name"] = "Conveyor {0}";
+            cn["set_dock_new_btn"] = "新建传送带...";
+            tw["set_dock_new_btn"] = "新增傳送帶...";
+            en["set_dock_new_btn"] = "New Conveyor...";
+            cn["set_dock_rename_btn"] = "重命名「{0}」...";
+            tw["set_dock_rename_btn"] = "重新命名「{0}」...";
+            en["set_dock_rename_btn"] = "Rename \"{0}\"...";
+            cn["set_dock_delete_btn"] = "删除此传送带";
+            tw["set_dock_delete_btn"] = "刪除此傳送帶";
+            en["set_dock_delete_btn"] = "Delete Conveyor";
+            cn["set_dock_badge_title"] = "显示左上角名称标签";
+            tw["set_dock_badge_title"] = "顯示左上角名稱標籤";
+            en["set_dock_badge_title"] = "Show top-left nameplate badge";
+            cn["set_dock_badge_desc"] = "在传送带左上角显示极简名牌（双击名牌也可直接重命名）";
+            tw["set_dock_badge_desc"] = "在傳送帶左上角顯示極簡名牌（雙擊名牌也可直接重新命名）";
+            en["set_dock_badge_desc"] = "Displays a compact nameplate pill (double-click to rename).";
+            cn["set_dock_custom_title"] = "使用独立自定义样式";
+            tw["set_dock_custom_title"] = "使用獨立自訂樣式";
+            en["set_dock_custom_title"] = "Use independent custom style";
+            cn["set_dock_custom_desc"] = "开启后此传送带可单独设置颜色、透明度与描边，不跟随全局主题";
+            tw["set_dock_custom_desc"] = "開啟後此傳送帶可單獨設定顏色、透明度與描邊，不跟隨全域主題";
+            en["set_dock_custom_desc"] = "Customize tint, opacity, and border independently from the global theme.";
+            cn["set_dock_edit_style_btn"] = "前往定制「{0}」专属外观...";
+            tw["set_dock_edit_style_btn"] = "前往客製「{0}」專屬外觀...";
+            en["set_dock_edit_style_btn"] = "Customize \"{0}\" Appearance...";
+            cn["set_dock_basic_card"] = "显示与窗口行为（{0}）";
+            tw["set_dock_basic_card"] = "顯示與視窗行為（{0}）";
+            en["set_dock_basic_card"] = "Display & Window Behavior ({0})";
+            cn["set_dock_vis_title"] = "显示此传送带";
+            tw["set_dock_vis_title"] = "顯示此傳送帶";
+            en["set_dock_vis_title"] = "Show this conveyor";
+            cn["set_dock_vis_desc"] = "关闭后可随时从系统托盘或设置中心重新开启";
+            tw["set_dock_vis_desc"] = "關閉後可隨時從系統匣或設定中心重新開啟";
+            en["set_dock_vis_desc"] = "Re-enable anytime from the system tray or Settings Center.";
+            cn["set_display_mode"] = "显示模式";
+            tw["set_display_mode"] = "顯示模式";
+            en["set_display_mode"] = "Display Mode";
+            cn["set_dock_mode_float"] = "桌面自由悬浮";
+            tw["set_dock_mode_float"] = "桌面自由懸浮";
+            en["set_dock_mode_float"] = "Floating on Desktop";
+            cn["set_dock_mode_drawer"] = "顶部抽屉模式（悬停弹出）";
+            tw["set_dock_mode_drawer"] = "頂部抽屜模式（懸停彈出）";
+            en["set_dock_mode_drawer"] = "Top Drawer (Hover Reveal)";
+            cn["set_zorder_label"] = "窗口层级";
+            tw["set_zorder_label"] = "視窗層級";
+            en["set_zorder_label"] = "Window Layer";
+            cn["set_zorder_desk"] = "固定在桌面底层";
+            tw["set_zorder_desk"] = "固定在桌面底層";
+            en["set_zorder_desk"] = "Pinned to Desktop";
+            cn["set_zorder_top"] = "始终悬浮置顶";
+            tw["set_zorder_top"] = "始終懸浮置頂";
+            en["set_zorder_top"] = "Always on Top";
+            cn["set_dock_lock_title"] = "锁定传送带位置";
+            tw["set_dock_lock_title"] = "鎖定傳送帶位置";
+            en["set_dock_lock_title"] = "Lock conveyor position";
+            cn["set_dock_lock_desc"] = "防止误拖动改变自由悬浮位置（仍可拖左右边缘调宽度）";
+            tw["set_dock_lock_desc"] = "防止誤拖曳改變自由懸浮位置（仍可拖左右邊緣調寬度）";
+            en["set_dock_lock_desc"] = "Prevents accidental dragging (left/right edge resize still works).";
+            cn["set_dock_scroll_card"] = "滚动、分页与速度";
+            tw["set_dock_scroll_card"] = "捲動、分頁與速度";
+            en["set_dock_scroll_card"] = "Scrolling, Paging & Speed";
+            cn["set_dock_run_mode"] = "运行模式";
+            tw["set_dock_run_mode"] = "運行模式";
+            en["set_dock_run_mode"] = "Scroll Mode";
+            cn["set_dock_run_loop"] = "无限循环滚动";
+            tw["set_dock_run_loop"] = "無限循環捲動";
+            en["set_dock_run_loop"] = "Continuous Loop";
+            cn["set_dock_run_static"] = "静止滚轮浏览";
+            tw["set_dock_run_static"] = "靜止滾輪瀏覽";
+            en["set_dock_run_static"] = "Static (Wheel Scroll)";
+            cn["set_dock_run_paged"] = "循环分页（滚轮翻页）";
+            tw["set_dock_run_paged"] = "循環分頁（滾輪翻頁）";
+            en["set_dock_run_paged"] = "Cyclic Paged (Wheel)";
+            cn["set_dock_pause_title"] = "暂停循环滚动";
+            tw["set_dock_pause_title"] = "暫停循環捲動";
+            en["set_dock_pause_title"] = "Pause loop scrolling";
+            cn["set_dock_pause_desc"] = "保持图标静止，随时恢复流动";
+            tw["set_dock_pause_desc"] = "保持圖示靜止，隨時恢復流動";
+            en["set_dock_pause_desc"] = "Keep icons still and resume whenever you like.";
+            cn["set_dock_speed_label"] = "滚动速度";
+            tw["set_dock_speed_label"] = "捲動速度";
+            en["set_dock_speed_label"] = "Scroll Speed";
+            cn["set_dock_dir_label"] = "流动方向";
+            tw["set_dock_dir_label"] = "流動方向";
+            en["set_dock_dir_label"] = "Scroll Direction";
+            cn["set_dock_dir_left"] = "向左滚动";
+            tw["set_dock_dir_left"] = "向左捲動";
+            en["set_dock_dir_left"] = "Scroll Left";
+            cn["set_dock_dir_right"] = "向右滚动";
+            tw["set_dock_dir_right"] = "向右捲動";
+            en["set_dock_dir_right"] = "Scroll Right";
+            cn["set_dock_visual_card"] = "尺寸、圆角与水面倒影（也可直接拖左/右边缘调宽度）";
+            tw["set_dock_visual_card"] = "尺寸、圓角與水面倒影（也可直接拖左/右邊緣調寬度）";
+            en["set_dock_visual_card"] = "Size, Corner Radius & Reflection (or drag left/right edges)";
+            cn["set_dock_width_label"] = "传送带长度";
+            tw["set_dock_width_label"] = "傳送帶長度";
+            en["set_dock_width_label"] = "Conveyor Width";
+            cn["set_dock_radius_label"] = "圆角半径";
+            tw["set_dock_radius_label"] = "圓角半徑";
+            en["set_dock_radius_label"] = "Corner Radius";
+            cn["set_dock_refl_title"] = "图标水面倒影";
+            tw["set_dock_refl_title"] = "圖示水面倒影";
+            en["set_dock_refl_title"] = "Water Reflection";
+            cn["set_dock_refl_desc"] = "底部生成动态波纹倒影（日常极简默认关闭，可按需开启）";
+            tw["set_dock_refl_desc"] = "底部產生動態波紋倒影（日常極簡預設關閉，可按需開啟）";
+            en["set_dock_refl_desc"] = "Adds mirror ripple reflections beneath icons (off by default for minimal look).";
+            cn["set_dock_refl_quality"] = "倒影画质";
+            tw["set_dock_refl_quality"] = "倒影畫質";
+            en["set_dock_refl_quality"] = "Reflection Quality";
+            cn["set_dock_refl_low"] = "低 · 静态省电";
+            tw["set_dock_refl_low"] = "低 · 靜態省電";
+            en["set_dock_refl_low"] = "Low · Static";
+            cn["set_dock_refl_med"] = "中 · 柔波";
+            tw["set_dock_refl_med"] = "中 · 柔波";
+            en["set_dock_refl_med"] = "Medium · Soft";
+            cn["set_dock_refl_high"] = "高 · 丝滑水波";
+            tw["set_dock_refl_high"] = "高 · 絲滑水波";
+            en["set_dock_refl_high"] = "High · Ripple";
+            cn["set_dock_tools_card"] = "快捷方式收纳与管理工具";
+            tw["set_dock_tools_card"] = "捷徑收納與管理工具";
+            en["set_dock_tools_card"] = "Desktop Shortcut Management";
+            cn["set_dock_autocollect_title"] = "启动自动收纳桌面图标，退出原位还原";
+            tw["set_dock_autocollect_title"] = "啟動自動收納桌面圖示，退出原位還原";
+            en["set_dock_autocollect_title"] = "Auto-collect desktop shortcuts on launch, restore on exit";
+            cn["set_dock_autocollect_desc"] = "还原时绝不覆盖桌面已有同名不同文件，并自动刷新图标缓存";
+            tw["set_dock_autocollect_desc"] = "還原時絕不覆蓋桌面已有同名不同檔案，並自動重新整理圖示快取";
+            en["set_dock_autocollect_desc"] = "Restores original coordinates safely (never overwrites existing different files) and refreshes icon cache.";
+            cn["set_dock_order_btn"] = "管理图标排序...";
+            tw["set_dock_order_btn"] = "管理圖示排序...";
+            en["set_dock_order_btn"] = "Manage Icon Order...";
+            cn["set_dock_wizard_btn"] = "桌面快捷方式导入向导...";
+            tw["set_dock_wizard_btn"] = "桌面捷徑匯入精靈...";
+            en["set_dock_wizard_btn"] = "Shortcut Import Wizard...";
+            cn["set_dock_restore_btn"] = "立即还原桌面图标";
+            tw["set_dock_restore_btn"] = "立即還原桌面圖示";
+            en["set_dock_restore_btn"] = "Restore Desktop Shortcuts";
+            cn["set_dock_center_btn"] = "归位顶部居中";
+            tw["set_dock_center_btn"] = "歸位頂部置中";
+            en["set_dock_center_btn"] = "Reset to Top Center";
+
+            // Settings Page 2: File Box
+            cn["set_box_basic_card"] = "收纳箱显示与侧边栏抽屉";
+            tw["set_box_basic_card"] = "收納箱顯示與側邊欄抽屜";
+            en["set_box_basic_card"] = "File Box Display & Sidebar Drawer";
+            cn["set_box_vis_title"] = "显示文件收纳箱";
+            tw["set_box_vis_title"] = "顯示檔案收納箱";
+            en["set_box_vis_title"] = "Show File Box";
+            cn["set_box_vis_desc"] = "集中管理桌面普通文件与文件夹（不混淆应用快捷方式）";
+            tw["set_box_vis_desc"] = "集中管理桌面一般檔案與資料夾（不混淆應用程式捷徑）";
+            en["set_box_vis_desc"] = "Organize desktop files and folders separately from app shortcuts.";
+            cn["set_box_mode_card"] = "桌面独立卡片";
+            tw["set_box_mode_card"] = "桌面獨立卡片";
+            en["set_box_mode_card"] = "Floating Card (3×3)";
+            cn["set_box_mode_right"] = "右侧边栏抽屉";
+            tw["set_box_mode_right"] = "右側邊欄抽屜";
+            en["set_box_mode_right"] = "Right Sidebar Drawer";
+            cn["set_box_mode_left"] = "左侧边栏抽屉";
+            tw["set_box_mode_left"] = "左側邊欄抽屜";
+            en["set_box_mode_left"] = "Left Sidebar Drawer";
+            cn["set_box_lock_title"] = "锁定卡片位置";
+            tw["set_box_lock_title"] = "鎖定卡片位置";
+            en["set_box_lock_title"] = "Lock card position";
+            cn["set_box_lock_desc"] = "桌面卡片模式下防止误拖动";
+            tw["set_box_lock_desc"] = "桌面卡片模式下防止誤拖曳";
+            en["set_box_lock_desc"] = "Prevents accidental dragging in floating card mode.";
+            cn["set_box_sort_card"] = "文件排序与快捷目录";
+            tw["set_box_sort_card"] = "檔案排序與快捷目錄";
+            en["set_box_sort_card"] = "Sorting & Storage Folder";
+            cn["set_box_sort_label"] = "排序规则";
+            tw["set_box_sort_label"] = "排序規則";
+            en["set_box_sort_label"] = "Sort By";
+            cn["set_box_sort_fr"] = "文件夹优先 · 最新修改";
+            tw["set_box_sort_fr"] = "資料夾優先 · 最新修改";
+            en["set_box_sort_fr"] = "Folders First · Recent";
+            cn["set_box_sort_name"] = "按名称 A→Z";
+            tw["set_box_sort_name"] = "按名稱 A→Z";
+            en["set_box_sort_name"] = "Name (A–Z)";
+            cn["set_box_sort_size"] = "按体积从大到小";
+            tw["set_box_sort_size"] = "按體積由大到小";
+            en["set_box_sort_size"] = "Size (Largest)";
+            cn["set_box_sort_type"] = "按文件类型";
+            tw["set_box_sort_type"] = "按檔案類型";
+            en["set_box_sort_type"] = "File Type";
+            cn["set_box_path_prefix"] = "收纳目录：{0}";
+            tw["set_box_path_prefix"] = "收納目錄：{0}";
+            en["set_box_path_prefix"] = "Storage folder: {0}";
+            cn["set_box_open_dir_btn"] = "打开收纳箱文件夹";
+            tw["set_box_open_dir_btn"] = "開啟收納箱資料夾";
+            en["set_box_open_dir_btn"] = "Open Storage Folder";
+            cn["set_box_snap_btn"] = "归位到右上角";
+            tw["set_box_snap_btn"] = "歸位到右上角";
+            en["set_box_snap_btn"] = "Snap to Top Right";
+
+            // Settings Page 3: Festivals & Fun
+            cn["set_fest_ctrl_card"] = "节日氛围总控（独立配色 · 跟随全局透明度）";
+            tw["set_fest_ctrl_card"] = "節日氛圍總控（獨立配色 · 跟隨全域透明度）";
+            en["set_fest_ctrl_card"] = "Festival Atmosphere (follows global opacity)";
+            cn["set_fest_enable_title"] = "开启节日 / 趣味主题系统";
+            tw["set_fest_enable_title"] = "開啟節日 / 趣味主題系統";
+            en["set_fest_enable_title"] = "Enable festival & fun decorations";
+            cn["set_fest_enable_desc"] = "日常模式默认关闭保持极简，开启后展示可点击 3D 摆件与背景粒子（均位于图标之下）";
+            tw["set_fest_enable_desc"] = "日常模式預設關閉保持極簡，開啟後展示可點擊 3D 擺件與背景粒子（均位於圖示之下）";
+            en["set_fest_enable_desc"] = "Off by default for a clean desk. Turn on for interactive behind-icon 3D ornaments and particles.";
+            cn["set_fest_region_label"] = "日期与地区规则";
+            tw["set_fest_region_label"] = "日期與地區規則";
+            en["set_fest_region_label"] = "Calendar Region";
+            cn["set_fest_reg_auto"] = "自动识别";
+            tw["set_fest_reg_auto"] = "自動識別";
+            en["set_fest_reg_auto"] = "Auto";
+            cn["set_fest_reg_cn"] = "中国大陆";
+            tw["set_fest_reg_cn"] = "中國大陸";
+            en["set_fest_reg_cn"] = "China (Mainland)";
+            cn["set_fest_reg_tw"] = "中国港澳台";
+            tw["set_fest_reg_tw"] = "中國港澳台";
+            en["set_fest_reg_tw"] = "HK / MO / TW";
+            cn["set_fest_reg_jp"] = "日本";
+            tw["set_fest_reg_jp"] = "日本";
+            en["set_fest_reg_jp"] = "Japan";
+            cn["set_fest_reg_kr"] = "韩国";
+            tw["set_fest_reg_kr"] = "韓國";
+            en["set_fest_reg_kr"] = "Korea";
+            cn["set_fest_reg_us"] = "欧美通用";
+            tw["set_fest_reg_us"] = "歐美通用";
+            en["set_fest_reg_us"] = "Global / US";
+            cn["set_fest_pick_card"] = "选择节日与趣味主题（点击即刻切换 · 点击桌面摆件有彩蛋）";
+            tw["set_fest_pick_card"] = "選擇節日與趣味主題（點擊即刻切換 · 點擊桌面擺件有彩蛋）";
+            en["set_fest_pick_card"] = "Festival & Fun Themes (click any ornament for a surprise)";
+            cn["set_fest_tile_auto"] = "智能日历自动切换";
+            tw["set_fest_tile_auto"] = "智慧日曆自動切換";
+            en["set_fest_tile_auto"] = "Smart Calendar Auto";
+            cn["set_fest_tile_christmas"] = "圣诞节 · 雪人姜饼屋";
+            tw["set_fest_tile_christmas"] = "聖誕節 · 雪人薑餅屋";
+            en["set_fest_tile_christmas"] = "Christmas · Snow & Tree";
+            cn["set_fest_tile_spring_festival"] = "春节 · 宫灯宝塔祥龙";
+            tw["set_fest_tile_spring_festival"] = "春節 · 宮燈寶塔祥龍";
+            en["set_fest_tile_spring_festival"] = "Lunar New Year · Lantern";
+            cn["set_fest_tile_new_year"] = "元旦 · 皇冠香槟礼花";
+            tw["set_fest_tile_new_year"] = "元旦 · 皇冠香檳禮花";
+            en["set_fest_tile_new_year"] = "New Year · Celebration";
+            cn["set_fest_tile_valentine"] = "情人节 · 玫瑰爱心熊";
+            tw["set_fest_tile_valentine"] = "情人節 · 玫瑰愛心熊";
+            en["set_fest_tile_valentine"] = "Valentine · Rose & Heart";
+            cn["set_fest_tile_sakura"] = "樱花季 · 樱枝鸟居风铃";
+            tw["set_fest_tile_sakura"] = "櫻花季 · 櫻枝鳥居風鈴";
+            en["set_fest_tile_sakura"] = "Sakura · Blossom & Chime";
+            cn["set_fest_tile_mid_autumn"] = "中秋节 · 满月玉兔莲灯";
+            tw["set_fest_tile_mid_autumn"] = "中秋節 · 滿月玉兔蓮燈";
+            en["set_fest_tile_mid_autumn"] = "Mid-Autumn · Moon & Rabbit";
+            cn["set_fest_tile_halloween"] = "万圣节 · 南瓜黑猫幽灵";
+            tw["set_fest_tile_halloween"] = "萬聖節 · 南瓜黑貓幽靈";
+            en["set_fest_tile_halloween"] = "Halloween · Pumpkin & Cat";
+            cn["set_fest_tile_naiwa"] = "雷霆奶蛙 · 互动原声";
+            tw["set_fest_tile_naiwa"] = "雷霆奶蛙 · 互動原聲";
+            en["set_fest_tile_naiwa"] = "Thunder Frog · Soundboard";
+            cn["set_fest_tile_minecraft"] = "我的世界 · 立体像素";
+            tw["set_fest_tile_minecraft"] = "我的世界 · 立體像素";
+            en["set_fest_tile_minecraft"] = "Minecraft · Isometric 3D";
+            cn["set_fest_audio_card"] = "雷霆奶蛙 · 8 款原声大笑音效包试听";
+            tw["set_fest_audio_card"] = "雷霆奶蛙 · 8 款原聲大笑音效包試聽";
+            en["set_fest_audio_card"] = "Thunder Frog · 8 Laugh Sound Clips";
+            cn["set_fest_audio_rnd_btn"] = "随机触发雷霆奶蛙暴笑";
+            tw["set_fest_audio_rnd_btn"] = "隨機觸發雷霆奶蛙暴笑";
+            en["set_fest_audio_rnd_btn"] = "Play Random Laugh";
+            cn["set_fest_clip_fmt"] = "原声 #{0}";
+            tw["set_fest_clip_fmt"] = "原聲 #{0}";
+            en["set_fest_clip_fmt"] = "Laugh Clip #{0}";
+
+            // Settings Page 4: General
+            cn["set_gen_lang_card"] = "界面语言（实时切换全部菜单与窗口）";
+            tw["set_gen_lang_card"] = "介面語言（即時切換全部選單與視窗）";
+            en["set_gen_lang_card"] = "Language (updates all windows instantly)";
+            cn["set_gen_sys_card"] = "系统启动与重置维护";
+            tw["set_gen_sys_card"] = "系統啟動與重設維護";
+            en["set_gen_sys_card"] = "Startup & Maintenance";
+            cn["set_gen_startup_title"] = "开机自动启动琉璃桌面";
+            tw["set_gen_startup_title"] = "開機自動啟動琉璃桌面";
+            en["set_gen_startup_title"] = "Launch GlassDesk with Windows";
+            cn["set_gen_startup_desc"] = "写入当前用户启动项，登录桌面后静默加载小组件";
+            tw["set_gen_startup_desc"] = "寫入目前使用者啟動項，登入桌面後靜默載入小元件";
+            en["set_gen_startup_desc"] = "Adds a user startup registry entry to load widgets silently at sign-in.";
+            cn["set_gen_reset_pos_btn"] = "全部组件重置位置";
+            tw["set_gen_reset_pos_btn"] = "全部元件重設位置";
+            en["set_gen_reset_pos_btn"] = "Reset All Positions";
+            cn["set_gen_reset_confirm_msg"] = "确定将外观颜色、透明度、描边、节日及显示偏好恢复为极简液态默认值吗？（不会删除你收纳的文件和应用图标）";
+            tw["set_gen_reset_confirm_msg"] = "確定將外觀顏色、透明度、描邊、節日及顯示偏好恢復為極簡液態預設值嗎？（不會刪除你收納的檔案和應用程式圖示）";
+            en["set_gen_reset_confirm_msg"] = "Reset appearance, opacity, border, festival, and preferences to the minimal Liquid Glass defaults? (Your stored files and shortcuts will NOT be deleted.)";
+            cn["set_gen_reset_confirm_title"] = "恢复默认配置";
+            tw["set_gen_reset_confirm_title"] = "恢復預設設定";
+            en["set_gen_reset_confirm_title"] = "Reset Preferences";
+            cn["set_gen_credit"] = "琉璃桌面 GlassDesk {0}  ·  MIT 开源  ·  3D 节日图标致谢 Icons8 (https://icons8.com) 与 Microsoft Fluent Emoji (MIT)";
+            tw["set_gen_credit"] = "琉璃桌面 GlassDesk {0}  ·  MIT 開源  ·  3D 節日圖示致謝 Icons8 (https://icons8.com) 與 Microsoft Fluent Emoji (MIT)";
+            en["set_gen_credit"] = "GlassDesk {0}  ·  MIT Open Source  ·  3D festival icons by Icons8 (https://icons8.com) & Microsoft Fluent Emoji (MIT)";
+            cn["set_gen_credit_tip"] = "点击访问 icons8.com";
+            tw["set_gen_credit_tip"] = "點擊造訪 icons8.com";
+            en["set_gen_credit_tip"] = "Open icons8.com";
+
+            // Remaining dialogs, tooltips & runtime labels (zero Chinese residue in non-zh)
+            cn["msg_tip"] = "提示";
+            tw["msg_tip"] = "提示";
+            en["msg_tip"] = "Notice";
+            cn["msg_error"] = "错误";
+            tw["msg_error"] = "錯誤";
+            en["msg_error"] = "Error";
+            cn["dock_default_name"] = "默认传送带";
+            tw["dock_default_name"] = "預設傳送帶";
+            en["dock_default_name"] = "Default Conveyor";
+            cn["dlg_restore_done_title"] = "还原完成";
+            tw["dlg_restore_done_title"] = "還原完成";
+            en["dlg_restore_done_title"] = "Restore Complete";
+            cn["dlg_restore_done_msg"] = "已将 {0} 个快捷方式还原到桌面原位并刷新图标缓存（若个别历史条目无旧坐标，排好后可点「记录当前桌面布局」锁定）。";
+            tw["dlg_restore_done_msg"] = "已將 {0} 個捷徑還原到桌面原位並重新整理圖示快取（若個別歷史項目無舊座標，排好後可點「記錄目前桌面佈局」鎖定）。";
+            en["dlg_restore_done_msg"] = "Restored {0} shortcuts back to the Desktop and refreshed icon cache. (For legacy items without saved coordinates, arrange them and click \"Snapshot Layout\".)";
+            cn["dlg_restore_none_msg"] = "当前没有需要还原的桌面快捷方式。";
+            tw["dlg_restore_none_msg"] = "目前沒有需要還原的桌面捷徑。";
+            en["dlg_restore_none_msg"] = "There are no hidden desktop shortcuts to restore.";
+            cn["dlg_new_dock_title"] = "新建传送带";
+            tw["dlg_new_dock_title"] = "新增傳送帶";
+            en["dlg_new_dock_title"] = "New Conveyor";
+            cn["dlg_new_dock_prompt"] = "请输入新传送带的名称（例如：办公工具、游戏启动台）：";
+            tw["dlg_new_dock_prompt"] = "請輸入新傳送帶的名稱（例如：辦公工具、遊戲啟動台）：";
+            en["dlg_new_dock_prompt"] = "Enter a name for the new conveyor (e.g., Work Tools, Games):";
+            cn["dlg_rename_dock_title"] = "重命名传送带";
+            tw["dlg_rename_dock_title"] = "重新命名傳送帶";
+            en["dlg_rename_dock_title"] = "Rename Conveyor";
+            cn["dlg_rename_dock_prompt"] = "请输入新的传送带名称：";
+            tw["dlg_rename_dock_prompt"] = "請輸入新的傳送帶名稱：";
+            en["dlg_rename_dock_prompt"] = "Enter a new conveyor name:";
+            cn["dlg_del_dock_min_msg"] = "最少需要保留 1 条默认传送带，无法全部删除。";
+            tw["dlg_del_dock_min_msg"] = "最少需要保留 1 條預設傳送帶，無法全部刪除。";
+            en["dlg_del_dock_min_msg"] = "At least 1 conveyor must be kept.";
+            cn["dlg_del_dock_title"] = "确认删除传送带";
+            tw["dlg_del_dock_title"] = "確認刪除傳送帶";
+            en["dlg_del_dock_title"] = "Delete Conveyor";
+            cn["dlg_del_dock_msg_items"] = "确定删除传送带“{0}”吗？\n\n其中 {1} 个从桌面收纳的快捷方式将自动原位还原回桌面。";
+            tw["dlg_del_dock_msg_items"] = "確定刪除傳送帶「{0}」嗎？\n\n其中 {1} 個從桌面收納的捷徑將自動原位還原回桌面。";
+            en["dlg_del_dock_msg_items"] = "Delete conveyor \"{0}\"?\n\n{1} collected desktop shortcut(s) will be restored safely to the Desktop first.";
+            cn["dlg_del_dock_msg"] = "确定删除传送带“{0}”吗？";
+            tw["dlg_del_dock_msg"] = "確定刪除傳送帶「{0}」嗎？";
+            en["dlg_del_dock_msg"] = "Delete conveyor \"{0}\"?";
+            cn["dlg_shortcut_missing_title"] = "快捷方式已失效";
+            tw["dlg_shortcut_missing_title"] = "捷徑已失效";
+            en["dlg_shortcut_missing_title"] = "Shortcut Missing";
+            cn["dlg_shortcut_missing_msg"] = "找不到目标文件：\n{0}\n\n可右键移除该图标后重新拖入。";
+            tw["dlg_shortcut_missing_msg"] = "找不到目標檔案：\n{0}\n\n可右鍵移除該圖示後重新拖入。";
+            en["dlg_shortcut_missing_msg"] = "Target file not found:\n{0}\n\nRight-click to remove this icon and drag it in again.";
+            cn["dlg_launch_fail_title"] = "启动提示";
+            tw["dlg_launch_fail_title"] = "啟動提示";
+            en["dlg_launch_fail_title"] = "Launch Error";
+            cn["dlg_open_fail_msg"] = "无法打开 {0}：\n{1}";
+            tw["dlg_open_fail_msg"] = "無法開啟 {0}：\n{1}";
+            en["dlg_open_fail_msg"] = "Unable to open {0}:\n{1}";
+            cn["dlg_browse_app_title"] = "选择要添加到传送带的应用或快捷方式";
+            tw["dlg_browse_app_title"] = "選擇要新增到傳送帶的應用程式或捷徑";
+            en["dlg_browse_app_title"] = "Select apps or shortcuts to add";
+            cn["dlg_browse_app_filter"] = "应用与快捷方式 (*.lnk;*.exe;*.url)|*.lnk;*.exe;*.url|所有文件 (*.*)|*.*";
+            tw["dlg_browse_app_filter"] = "應用程式與捷徑 (*.lnk;*.exe;*.url)|*.lnk;*.exe;*.url|所有檔案 (*.*)|*.*";
+            en["dlg_browse_app_filter"] = "Apps & Shortcuts (*.lnk;*.exe;*.url)|*.lnk;*.exe;*.url|All Files (*.*)|*.*";
+            cn["box_tile_tip_dir"] = "{0}\n文件夹 · 修改于 {1}\n双击打开 · 按住可拖出";
+            tw["box_tile_tip_dir"] = "{0}\n資料夾 · 修改於 {1}\n雙擊開啟 · 按住可拖出";
+            en["box_tile_tip_dir"] = "{0}\nFolder · Modified {1}\nDouble-click to open · Drag out";
+            cn["box_tile_tip_file"] = "{0}\n{1} · 修改于 {2}\n双击打开 · 按住可拖出";
+            tw["box_tile_tip_file"] = "{0}\n{1} · 修改於 {2}\n雙擊開啟 · 按住可拖出";
+            en["box_tile_tip_file"] = "{0}\n{1} · Modified {2}\nDouble-click to open · Drag out";
+            cn["box_drop_copy"] = "松开复制到收纳箱";
+            tw["box_drop_copy"] = "放開複製到收納箱";
+            en["box_drop_copy"] = "Release to copy into File Box";
+            cn["box_drop_move"] = "松开移入收纳箱";
+            tw["box_drop_move"] = "放開移入收納箱";
+            en["box_drop_move"] = "Release to move into File Box";
+            cn["box_import_partial_title"] = "收纳提示";
+            tw["box_import_partial_title"] = "收納提示";
+            en["box_import_partial_title"] = "Import Notice";
+            cn["box_import_partial_msg"] = "部分项目未能完成收纳：\n{0}";
+            tw["box_import_partial_msg"] = "部分項目未能完成收納：\n{0}";
+            en["box_import_partial_msg"] = "Some items could not be moved:\n{0}";
+            cn["box_new_folder_title"] = "新建文件夹";
+            tw["box_new_folder_title"] = "新增資料夾";
+            en["box_new_folder_title"] = "New Folder";
+            cn["box_new_folder_prompt"] = "请输入新文件夹名称：";
+            tw["box_new_folder_prompt"] = "請輸入新資料夾名稱：";
+            en["box_new_folder_prompt"] = "Enter new folder name:";
+            cn["box_new_folder_err"] = "创建文件夹失败：\n{0}";
+            tw["box_new_folder_err"] = "建立資料夾失敗：\n{0}";
+            en["box_new_folder_err"] = "Failed to create folder:\n{0}";
+            cn["box_rename_title"] = "重命名";
+            tw["box_rename_title"] = "重新命名";
+            en["box_rename_title"] = "Rename";
+            cn["box_rename_prompt"] = "请输入新名称：";
+            tw["box_rename_prompt"] = "請輸入新名稱：";
+            en["box_rename_prompt"] = "Enter new name:";
+            cn["box_rename_err"] = "重命名失败：\n{0}";
+            tw["box_rename_err"] = "重新命名失敗：\n{0}";
+            en["box_rename_err"] = "Rename failed:\n{0}";
+            cn["box_move_back_err"] = "移回桌面失败：\n{0}";
+            tw["box_move_back_err"] = "移回桌面失敗：\n{0}";
+            en["box_move_back_err"] = "Failed to move back to Desktop:\n{0}";
+            cn["box_recycle_title"] = "确认移至回收站";
+            tw["box_recycle_title"] = "確認移至資源回收筒";
+            en["box_recycle_title"] = "Move to Recycle Bin";
+            cn["box_recycle_msg"] = "确定将“{0}”移至回收站吗？";
+            tw["box_recycle_msg"] = "確定將「{0}」移至資源回收筒嗎？";
+            en["box_recycle_msg"] = "Move \"{0}\" to the Recycle Bin?";
+            cn["box_recycle_err"] = "移至回收站失败：\n{0}";
+            tw["box_recycle_err"] = "移至資源回收筒失敗：\n{0}";
+            en["box_recycle_err"] = "Failed to move to Recycle Bin:\n{0}";
+            cn["box_sweep_title"] = "一键收纳桌面文件";
+            tw["box_sweep_title"] = "一鍵收納桌面檔案";
+            en["box_sweep_title"] = "Sweep Desktop Files";
+            cn["box_sweep_none"] = "当前桌面上没有需要收纳的普通文件或文件夹了（已自动跳过快捷方式）。";
+            tw["box_sweep_none"] = "目前桌面上沒有需要收納的一般檔案或資料夾了（已自動略過捷徑）。";
+            en["box_sweep_none"] = "No regular files or folders on the Desktop to sweep (shortcuts are skipped automatically).";
+            cn["box_sweep_found"] = "发现桌面上有 {0} 个普通文件/文件夹（已跳过快捷方式）：";
+            tw["box_sweep_found"] = "發現桌面上有 {0} 個一般檔案/資料夾（已略過捷徑）：";
+            en["box_sweep_found"] = "Found {0} regular file(s)/folder(s) on the Desktop (shortcuts skipped):";
+            cn["box_sweep_more"] = "... 等共 {0} 项";
+            tw["box_sweep_more"] = "... 等共 {0} 項";
+            en["box_sweep_more"] = "... {0} items total";
+            cn["box_sweep_confirm"] = "\n确定将它们全部移入文件收纳箱吗？";
+            tw["box_sweep_confirm"] = "\n確定將它們全部移入檔案收納箱嗎？";
+            en["box_sweep_confirm"] = "\nMove all of them into the File Box?";
+            cn["picker_confirm_launch"] = "确认并启动";
+            tw["picker_confirm_launch"] = "確認並啟動";
+            en["picker_confirm_launch"] = "Confirm & Launch";
+            cn["picker_public_desktop"] = "公共桌面";
+            tw["picker_public_desktop"] = "公用桌面";
+            en["picker_public_desktop"] = "Public Desktop";
+            cn["color_picker_live_suffix"] = "（移动鼠标实时预览）";
+            tw["color_picker_live_suffix"] = "（移動滑鼠即時預覽）";
+            en["color_picker_live_suffix"] = " (Hover for live preview)";
+            cn["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2}（悬停预览，点击锁定）";
+            tw["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2}（懸停預覽，點擊鎖定）";
+            en["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2} (Hover to preview, click to lock)";
         }
 
         private static void PutV15(

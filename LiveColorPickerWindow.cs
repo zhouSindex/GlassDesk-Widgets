@@ -93,7 +93,7 @@ namespace GlassDesk
             _previewChipBrush = new SolidColorBrush(MediaColor.FromRgb(initialR, initialG, initialB));
             _okBtnBrush = new SolidColorBrush(MediaColor.FromRgb(138, 96, 224));
 
-            Title = _headerTitle + "（移动鼠标实时预览）";
+            Title = _headerTitle + L.T("color_picker_live_suffix");
             Width = 324;
             Height = 406;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -263,7 +263,7 @@ namespace GlassDesk
                     BorderThickness = new Thickness(1),
                     Margin = new Thickness(2.5, 0, 2.5, 0),
                     Cursor = Cursors.Hand,
-                    ToolTip = string.Format("#{0:X2}{1:X2}{2:X2}（悬停预览，点击锁定）", sr, sg, sb)
+                    ToolTip = L.F("color_picker_swatch_tip", sr, sg, sb)
                 };
 
                 dot.MouseEnter += delegate

@@ -205,7 +205,7 @@ namespace GlassDesk
 
             _confirmBtn = new Button
             {
-                Content = "确认并启动",
+                Content = L.T("picker_confirm_launch"),
                 Width = 128,
                 Height = 34,
                 FontSize = 13,
@@ -292,7 +292,7 @@ namespace GlassDesk
             {
                 textCol.Children.Add(new TextBlock
                 {
-                    Text = "公共桌面",
+                    Text = L.T("picker_public_desktop"),
                     FontSize = 10,
                     FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                     Foreground = new SolidColorBrush(MediaColor.FromRgb(142, 122, 178))

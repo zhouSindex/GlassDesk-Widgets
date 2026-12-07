@@ -36,7 +36,7 @@ namespace GlassDesk
     public class FileBoxWindow : Window
     {
         private const double BoxWidth = 304.0;
-        private const double BoxHeight = 338.0;
+        private const double BoxHeight = 384.0;
 
         private GlassDeskHost _host;
         private GlassDeskConfig _config;
@@ -102,6 +102,7 @@ namespace GlassDesk
         // Sidebar drawer mode state
         private SidebarHandleWindow _sidebarHandle;
         private FestivalFrameDecorWindow _frameDecor;
+        private System.Windows.Controls.Image _laceBorderImg;
         private DispatcherTimer _edgeMonitorTimer;
         private bool _sidebarExpanded = false;
         private bool _sidebarAnimating = false;
@@ -127,7 +128,7 @@ namespace GlassDesk
             _config = host.Config;
             _boxCfg = _config.FileBox;
 
-            Title = "琉璃桌面 · 文件收纳箱";
+            Title = L.T("app_name") + " · " + L.T("box_title");
             Width = BoxWidth;
             Height = BoxHeight;
             WindowStyle = WindowStyle.None;
@@ -189,8 +190,8 @@ namespace GlassDesk
             if (_sidebarAnimating) return true;
             if (!IsVisible) return false;
             if (_isSmoothScrolling) return true;
-            if (_festivalLayer != null && _festivalLayer.IsActive) return true;
-            if (_frameDecor != null && _frameDecor.IsVisible) return true;
+            if (!RenderPerformance.SmoothMode && _festivalLayer != null && _festivalLayer.IsActive) return true;
+            if (_frameDecor != null && _frameDecor.IsVisible && (!RenderPerformance.SmoothMode || _frameDecor.HasActiveBurst)) return true;
             if (_liquidGlintActive &&
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4))))
@@ -323,7 +324,7 @@ namespace GlassDesk
             _headerBar.BorderThickness = new Thickness(0, 0, 0, 1);
             _headerBar.Padding = new Thickness(12, 0, 8, 0);
             _headerBar.Cursor = _boxCfg.Locked ? Cursors.Arrow : Cursors.SizeAll;
-            _headerBar.ToolTip = "按住标题栏可自由拖动位置（右键可锁定或归位）";
+            _headerBar.ToolTip = L.T("box_header_tip");
             _headerBar.MouseLeftButtonDown += OnHeaderMouseDown;
 
             Grid headerGrid = new Grid();
@@ -338,7 +339,7 @@ namespace GlassDesk
 
             _titleLabel = new TextBlock
             {
-                Text = "文件收纳箱",
+                Text = L.T("box_title"),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -546,7 +547,7 @@ namespace GlassDesk
             };
             _emptyLine1Lbl = new TextBlock
             {
-                Text = "把桌面文件或文件夹拖进来",
+                Text = L.T("box_empty_1"),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -554,7 +555,7 @@ namespace GlassDesk
             };
             _emptyLine2Lbl = new TextBlock
             {
-                Text = "3×3 宫格收纳 · 滚轮上下翻找",
+                Text = L.T("box_empty_2"),
                 FontSize = 11,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -578,7 +579,7 @@ namespace GlassDesk
 
             _dropHintText = new TextBlock
             {
-                Text = "松开移入收纳箱",
+                Text = L.T("box_drop_move"),
                 Foreground = MediaBrushes.White,
                 FontSize = 15,
                 FontWeight = FontWeights.SemiBold,
@@ -603,9 +604,21 @@ namespace GlassDesk
             };
             _liquidGlintCanvas.Children.Add(_liquidGlintSpot);
             outerStack.Children.Add(_liquidGlintCanvas);
+            // Place ALL festival ambient layers STRICTLY BELOW _rootGrid so file tiles are never occluded!
             outerStack.Children.Add(_festivalLayer.BgCanvas);
-            outerStack.Children.Add(_rootGrid);
             outerStack.Children.Add(_festivalLayer.FgCanvas);
+
+            _laceBorderImg = new System.Windows.Controls.Image
+            {
+                Stretch = Stretch.None,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            outerStack.Children.Add(_laceBorderImg);
+
+            outerStack.Children.Add(_rootGrid);
             outerStack.Children.Add(_festivalLayer.InteractiveCanvas);
             _outerGlassBorder.Child = outerStack;
             Content = _outerGlassBorder;
@@ -1262,7 +1275,7 @@ namespace GlassDesk
                 _outerGlassBorder.BorderThickness = style.OuterBorderThickness;
             }
 
-            if (!isFeather && !isSideless && boxVisualR > 0.5 && Width > 4.0 && Height > 4.0)
+            if (!isSideless && boxVisualR > 0.5 && Width > 4.0 && Height > 4.0)
             {
                 RectangleGeometry oc = new RectangleGeometry(new Rect(0, 0, Width, Height), boxVisualR, boxVisualR);
                 oc.Freeze();
@@ -1271,6 +1284,23 @@ namespace GlassDesk
             else
             {
                 _outerGlassBorder.Clip = null;
+            }
+
+            if (_laceBorderImg != null)
+            {
+                bool isLace = ThemeEngine.IsLaceBorder(active);
+                if (isLace && Width > 20.0 && Height > 20.0)
+                {
+                    MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, true);
+                    _laceBorderImg.Source = ThemeEngine.BuildLaceBorderDrawing(
+                        Width, Height, boxVisualR, active.BorderLaceStyle, lc, style.IsDarkBackground, opPct);
+                    _laceBorderImg.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _laceBorderImg.Visibility = Visibility.Collapsed;
+                    _laceBorderImg.Source = null;
+                }
             }
 
             if (_liquidGlintCanvas != null && Width > 4.0 && Height > 4.0)
@@ -1396,9 +1426,12 @@ namespace GlassDesk
         {
             if (_inLiveBorderPreview) return;
             _inLiveBorderPreview = true;
-            if (_livePreviewBorderBrush == null) _livePreviewBorderBrush = new SolidColorBrush(Colors.White);
-            _outerGlassBorder.BorderThickness = new Thickness(1.5);
-            _outerGlassBorder.BorderBrush = _livePreviewBorderBrush;
+            if (!ThemeEngine.IsLaceBorder(ActiveTheme))
+            {
+                if (_livePreviewBorderBrush == null) _livePreviewBorderBrush = new SolidColorBrush(Colors.White);
+                _outerGlassBorder.BorderThickness = new Thickness(1.5);
+                _outerGlassBorder.BorderBrush = _livePreviewBorderBrush;
+            }
             if (_hwnd != IntPtr.Zero)
             {
                 // Disable DWM outer edge briefly during hover drag so pure WPF GPU border previews at 60fps
@@ -1410,6 +1443,17 @@ namespace GlassDesk
         public void UpdateLiveBorderPreview(byte r, byte g, byte b)
         {
             if (!_inLiveBorderPreview) BeginLiveBorderPreview();
+            ThemeSettings activeT = ActiveTheme;
+            if (ThemeEngine.IsLaceBorder(activeT) && _laceBorderImg != null)
+            {
+                ResolvedGlassStyle ls = ThemeEngine.Resolve(activeT, true);
+                _laceBorderImg.Source = ThemeEngine.BuildLaceBorderDrawing(
+                    Width, Height, 12.0, activeT.BorderLaceStyle,
+                    MediaColor.FromRgb(r, g, b), ls.IsDarkBackground, ThemeEngine.GetEffectiveOpacityPercent(activeT));
+                _laceBorderImg.Visibility = Visibility.Visible;
+                return;
+            }
+            if (_livePreviewBorderBrush == null) _livePreviewBorderBrush = new SolidColorBrush(Colors.White);
             _livePreviewBorderBrush.Color = MediaColor.FromArgb(230, r, g, b);
         }
 
@@ -1731,8 +1775,8 @@ namespace GlassDesk
                 BorderThickness = new Thickness(1),
                 Cursor = Cursors.Hand,
                 ToolTip = entry.IsDirectory
-                    ? (entry.Name + "\n文件夹 · 修改于 " + entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm") + "\n双击打开 · 按住可拖出")
-                    : (entry.Name + "\n" + FormatFileSize(entry.FileSize) + " · 修改于 " + entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm") + "\n双击打开 · 按住可拖出")
+                    ? L.F("box_tile_tip_dir", entry.Name, entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm"))
+                    : L.F("box_tile_tip_file", entry.Name, FormatFileSize(entry.FileSize), entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm"))
             };
 
             StackPanel sp = new StackPanel
@@ -2040,7 +2084,7 @@ namespace GlassDesk
             }
             catch (Exception ex)
             {
-                MessageBox.Show("无法打开 " + entry.Name + "：\n" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(L.F("dlg_open_fail_msg", entry.Name, ex.Message), L.T("msg_tip"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -2061,7 +2105,7 @@ namespace GlassDesk
                 }
                 bool isCopy = (e.KeyStates & DragDropKeyStates.ControlKey) == DragDropKeyStates.ControlKey;
                 e.Effects = isCopy ? DragDropEffects.Copy : DragDropEffects.Move;
-                _dropHintText.Text = isCopy ? "松开复制到收纳箱" : "松开移入收纳箱";
+                _dropHintText.Text = isCopy ? L.T("box_drop_copy") : L.T("box_drop_move");
                 _dropOverlay.Visibility = Visibility.Visible;
             }
             else
@@ -2162,7 +2206,7 @@ namespace GlassDesk
             ReloadItems();
             if (errors.Count > 0)
             {
-                MessageBox.Show("部分项目未能完成收纳：\n" + string.Join("\n", errors.ToArray()), "收纳提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(L.F("box_import_partial_msg", string.Join("\n", errors.ToArray())), L.T("box_import_partial_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -2171,7 +2215,7 @@ namespace GlassDesk
             _isModalDialogOpen = true;
             try
             {
-                SimpleInputDialog dlg = new SimpleInputDialog("新建文件夹", "请输入新文件夹名称：", "新建文件夹");
+                SimpleInputDialog dlg = new SimpleInputDialog(L.T("box_new_folder_title"), L.T("box_new_folder_prompt"), L.T("box_new_folder_title"));
                 if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
                 {
                     try
@@ -2183,7 +2227,7 @@ namespace GlassDesk
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("创建文件夹失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(L.F("box_new_folder_err", ex.Message), L.T("msg_error"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
             }
@@ -2199,7 +2243,7 @@ namespace GlassDesk
             _isModalDialogOpen = true;
             try
             {
-                SimpleInputDialog dlg = new SimpleInputDialog("重命名", "请输入新名称：", entry.Name);
+                SimpleInputDialog dlg = new SimpleInputDialog(L.T("box_rename_title"), L.T("box_rename_prompt"), entry.Name);
                 if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.InputText))
                 {
                     string safeName = SanitizeFileName(dlg.InputText);
@@ -2213,7 +2257,7 @@ namespace GlassDesk
                     }
                     catch (Exception ex)
                     {
-                        MessageBox.Show("重命名失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(L.F("box_rename_err", ex.Message), L.T("msg_error"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
             }
@@ -2236,14 +2280,14 @@ namespace GlassDesk
             }
             catch (Exception ex)
             {
-                MessageBox.Show("移回桌面失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(L.F("box_move_back_err", ex.Message), L.T("msg_error"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private void RecycleEntry(StoredEntry entry)
         {
             if (entry == null) return;
-            if (MessageBox.Show("确定将“" + entry.Name + "”移至回收站吗？", "确认移至回收站", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(L.F("box_recycle_msg", entry.Name), L.T("box_recycle_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             try
             {
@@ -2253,7 +2297,7 @@ namespace GlassDesk
             }
             catch (Exception ex)
             {
-                MessageBox.Show("移至回收站失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(L.F("box_recycle_err", ex.Message), L.T("msg_error"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
@@ -2288,17 +2332,17 @@ namespace GlassDesk
 
             if (candidates.Count == 0)
             {
-                MessageBox.Show("当前桌面上没有需要收纳的普通文件或文件夹了（已自动跳过快捷方式）。", "一键收纳", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(L.T("box_sweep_none"), L.T("box_sweep_title"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
             StringBuilder sb = new StringBuilder();
-            sb.AppendLine(string.Format("发现桌面上有 {0} 个普通文件/文件夹（已跳过快捷方式）：", candidates.Count));
+            sb.AppendLine(L.F("box_sweep_found", candidates.Count));
             for (int i = 0; i < Math.Min(candidates.Count, 8); i++) sb.AppendLine("• " + Path.GetFileName(candidates[i]));
-            if (candidates.Count > 8) sb.AppendLine(string.Format("... 等共 {0} 项", candidates.Count));
-            sb.AppendLine("\n确定将它们全部移入“桌面文件收纳箱”吗？");
+            if (candidates.Count > 8) sb.AppendLine(L.F("box_sweep_more", candidates.Count));
+            sb.AppendLine(L.T("box_sweep_confirm"));
 
-            if (MessageBox.Show(sb.ToString(), "一键收纳桌面文件", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (MessageBox.Show(sb.ToString(), L.T("box_sweep_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 ImportPathsIntoStorage(candidates.ToArray(), false);
             }

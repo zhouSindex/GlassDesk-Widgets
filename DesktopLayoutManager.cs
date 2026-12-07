@@ -1057,38 +1057,103 @@ namespace GlassDesk
 
         #region Clean File Restoration & Blank White-Icon Cache Fix
 
+        public static bool IsShortcutExtension(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string ext = Path.GetExtension(path);
+            return string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(ext, ".url", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool FilesAreByteIdentical(string pathA, string pathB)
+        {
+            if (string.IsNullOrEmpty(pathA) || string.IsNullOrEmpty(pathB)) return false;
+            if (!File.Exists(pathA) || !File.Exists(pathB)) return false;
+            try
+            {
+                FileInfo fa = new FileInfo(pathA);
+                FileInfo fb = new FileInfo(pathB);
+                if (fa.Length != fb.Length) return false;
+                if (fa.Length == 0) return true;
+                byte[] bufA = new byte[16384];
+                byte[] bufB = new byte[16384];
+                using (FileStream sa = new FileStream(pathA, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (FileStream sb = new FileStream(pathB, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    int ra;
+                    while ((ra = sa.Read(bufA, 0, bufA.Length)) > 0)
+                    {
+                        int rb = sb.Read(bufB, 0, ra);
+                        if (rb != ra) return false;
+                        for (int i = 0; i < ra; i++)
+                        {
+                            if (bufA[i] != bufB[i]) return false;
+                        }
+                    }
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string GetUniqueRestorePath(string dir, string fileName)
+        {
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            string ext = Path.GetExtension(fileName);
+            string basePath = Path.Combine(dir, fileName);
+            if (!File.Exists(basePath) && !Directory.Exists(basePath)) return basePath;
+
+            for (int n = 1; n <= 999; n++)
+            {
+                string cand = Path.Combine(dir, string.Format("{0} ({1} {2}){3}", stem, L.T("restore_suffix"), n, ext));
+                if (!File.Exists(cand) && !Directory.Exists(cand)) return cand;
+            }
+            return Path.Combine(dir, string.Format("{0}_{1}{2}", stem, Guid.NewGuid().ToString("N").Substring(0, 6), ext));
+        }
+
         public static bool RestoreShortcutFileCleanly(DockItemConfig item, out string actualTargetPath)
         {
             actualTargetPath = null;
             if (item == null || string.IsNullOrEmpty(item.Path) || !File.Exists(item.Path)) return false;
 
+            // Safety guard: ONLY restore genuine shortcut files (.lnk / .url). Never overwrite ordinary user documents!
+            if (!IsShortcutExtension(item.Path)) return false;
+
             try
             {
                 string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string targetPath = item.OriginalDesktopPath;
-                if (string.IsNullOrEmpty(targetPath))
+                if (string.IsNullOrEmpty(targetPath) || !IsShortcutExtension(targetPath))
                 {
                     targetPath = Path.Combine(userDesktop, Path.GetFileName(item.Path));
                 }
                 string parentDir = Path.GetDirectoryName(targetPath);
+                string desiredName = Path.GetFileName(targetPath);
+                if (string.IsNullOrEmpty(desiredName) || !IsShortcutExtension(desiredName))
+                {
+                    desiredName = Path.GetFileName(item.Path);
+                }
                 if (string.IsNullOrEmpty(parentDir) || !Directory.Exists(parentDir))
                 {
-                    targetPath = Path.Combine(userDesktop, Path.GetFileName(item.Path));
+                    parentDir = userDesktop;
+                    targetPath = Path.Combine(userDesktop, desiredName);
                 }
 
-                string writtenPath = targetPath;
+                string writtenPath;
                 try
                 {
-                    CopyShortcutClean(item.Path, targetPath);
+                    writtenPath = CopyShortcutNoOverwrite(item.Path, parentDir, desiredName);
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    // Public Desktop requires admin; silently restore to User Desktop with exact same filename & coordinates
-                    string fallback = Path.Combine(userDesktop, Path.GetFileName(item.Path));
-                    CopyShortcutClean(item.Path, fallback);
-                    writtenPath = fallback;
+                    // Public Desktop requires admin; restore safely to User Desktop without overwriting any existing file
+                    writtenPath = CopyShortcutNoOverwrite(item.Path, userDesktop, desiredName);
                 }
 
+                if (string.IsNullOrEmpty(writtenPath)) return false;
                 item.RemovedFromDesktop = false;
                 actualTargetPath = writtenPath;
                 return true;
@@ -1099,29 +1164,61 @@ namespace GlassDesk
             }
         }
 
-        private static void CopyShortcutClean(string srcPath, string dstPath)
+        private static string CopyShortcutNoOverwrite(string srcPath, string destDir, string desiredName)
         {
-            if (File.Exists(dstPath))
+            string preferred = Path.Combine(destDir, desiredName);
+
+            // If destination already points to the exact same physical file or byte-identical copy, skip rewriting!
+            if (File.Exists(preferred))
             {
-                try { File.SetAttributes(dstPath, FileAttributes.Normal); } catch { }
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(srcPath), Path.GetFullPath(preferred), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return preferred;
+                    }
+                }
+                catch { }
+
+                if (FilesAreByteIdentical(srcPath, preferred))
+                {
+                    return preferred;
+                }
             }
 
-            // Copy raw bytes faithfully (preserves AppUserModelID, IconLocation, HasExpIcon, MSI/Darwin blocks, UTF-8/UTF-16 strings)
+            // Copy raw bytes faithfully (preserves AppUserModelID, IconLocation, HasExpIcon, MSI/Darwin blocks, Unicode strings)
             byte[] raw = File.ReadAllBytes(srcPath);
-            using (FileStream fs = new FileStream(dstPath, FileMode.Create, FileAccess.Write, FileShare.Read))
+
+            // Strictly use FileMode.CreateNew so an existing different/newer desktop file can NEVER be overwritten!
+            for (int attempt = 0; attempt < 32; attempt++)
             {
-                fs.Write(raw, 0, raw.Length);
-                fs.Flush();
+                string dstPath = GetUniqueRestorePath(destDir, desiredName);
+                try
+                {
+                    using (FileStream fs = new FileStream(dstPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                    {
+                        fs.Write(raw, 0, raw.Length);
+                        fs.Flush();
+                    }
+
+                    // Strip any ReadOnly/Hidden/System/Offline flags that break Explorer thumbnail extraction
+                    try { File.SetAttributes(dstPath, FileAttributes.Normal); } catch { }
+
+                    // Strip Zone.Identifier ADS if present so SmartScreen never blocks icon extraction
+                    try { DeleteFileW(dstPath + ":Zone.Identifier"); } catch { }
+
+                    // Fresh LastWriteTimeUtc breaks Windows 11 IconCache tombstoning on recreated same-path .lnk/.url files!
+                    try { File.SetLastWriteTimeUtc(dstPath, DateTime.UtcNow); } catch { }
+
+                    return dstPath;
+                }
+                catch (IOException)
+                {
+                    if (!File.Exists(dstPath)) throw;
+                    // Raced with concurrent file creation at dstPath; pick next unique suffix
+                }
             }
-
-            // Strip any ReadOnly/Hidden/System/Offline flags that break Explorer thumbnail extraction
-            try { File.SetAttributes(dstPath, FileAttributes.Normal); } catch { }
-
-            // Strip Zone.Identifier ADS if present so SmartScreen never blocks icon extraction
-            try { DeleteFileW(dstPath + ":Zone.Identifier"); } catch { }
-
-            // Fresh LastWriteTimeUtc breaks Windows 11 IconCache tombstoning on recreated same-path .lnk/.url files!
-            try { File.SetLastWriteTimeUtc(dstPath, DateTime.UtcNow); } catch { }
+            return null;
         }
 
         private static void NotifyPath(int eventId, uint flags, string path)
@@ -1892,6 +1989,9 @@ namespace GlassDesk
                 {
                     return;
                 }
+
+                // Always restore any native Windows taskbar backup on crash / force-kill
+                try { ThemeEngine.RestoreTaskbar(false, true); } catch { }
 
                 // Main process was force-killed (Task Manager) or crashed -> restore all collected shortcuts strictly!
                 GlassDeskConfig cfg = AppDataStore.Load();
