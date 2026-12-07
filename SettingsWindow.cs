@@ -28,16 +28,37 @@ namespace GlassDesk
 
         private DispatcherTimer _tbDebounceTimer;
         private string _pendingTbHex;
+        private DispatcherTimer _sliderFrameTimer;
+        private DispatcherTimer _sliderSettleTimer;
+        private Action _pendingSliderDraft;
+        private Action _pendingSliderCommit;
+        private TextBlock _updMetaText;
+        private TextBlock _updStatusText;
+        private Button _updCheckBtn;
 
-        private static readonly SolidColorBrush BgWindow = new SolidColorBrush(MediaColor.FromRgb(246, 244, 251));
-        private static readonly SolidColorBrush BgSidebar = new SolidColorBrush(MediaColor.FromRgb(239, 235, 248));
-        private static readonly SolidColorBrush BgCard = new SolidColorBrush(MediaColor.FromRgb(255, 255, 255));
-        private static readonly SolidColorBrush BorderSubtle = new SolidColorBrush(MediaColor.FromRgb(228, 222, 240));
-        private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(MediaColor.FromRgb(126, 86, 212));
-        private static readonly SolidColorBrush AccentSoftBg = new SolidColorBrush(MediaColor.FromRgb(237, 230, 255));
-        private static readonly SolidColorBrush TextPrimary = new SolidColorBrush(MediaColor.FromRgb(36, 26, 60));
-        private static readonly SolidColorBrush TextSecondary = new SolidColorBrush(MediaColor.FromRgb(112, 102, 136));
+        private static readonly SolidColorBrush BgWindow = CreateFrozenBrush(255, 246, 244, 251);
+        private static readonly SolidColorBrush BgSidebar = CreateFrozenBrush(255, 239, 235, 248);
+        private static readonly SolidColorBrush BgCard = CreateFrozenBrush(255, 255, 255, 255);
+        private static readonly SolidColorBrush BorderSubtle = CreateFrozenBrush(255, 228, 222, 240);
+        private static readonly SolidColorBrush AccentBrush = CreateFrozenBrush(255, 126, 86, 212);
+        private static readonly SolidColorBrush AccentSoftBg = CreateFrozenBrush(255, 237, 230, 255);
+        private static readonly SolidColorBrush TextPrimary = CreateFrozenBrush(255, 36, 26, 60);
+        private static readonly SolidColorBrush TextSecondary = CreateFrozenBrush(255, 112, 102, 136);
+        private static readonly SolidColorBrush ToggleOffBg = CreateFrozenBrush(255, 204, 198, 218);
+        private static readonly SolidColorBrush NavHoverBg = CreateFrozenBrush(115, 255, 255, 255);
+        private static readonly SolidColorBrush LiveChipBg = CreateFrozenBrush(255, 231, 245, 236);
+        private static readonly SolidColorBrush LiveChipBorder = CreateFrozenBrush(255, 186, 228, 202);
+        private static readonly SolidColorBrush LiveChipText = CreateFrozenBrush(255, 32, 114, 68);
+        private static readonly SolidColorBrush SwatchBorder = CreateFrozenBrush(120, 0, 0, 0);
         private static readonly System.Windows.Media.FontFamily UiFont = new System.Windows.Media.FontFamily("Microsoft YaHei UI");
+        private static readonly System.Windows.Media.FontFamily MonoFont = new System.Windows.Media.FontFamily("Consolas");
+
+        private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+        {
+            SolidColorBrush br = new SolidColorBrush(MediaColor.FromArgb(a, r, g, b));
+            br.Freeze();
+            return br;
+        }
 
         public SettingsWindow(GlassDeskHost host, int initialTab, string initialDockId)
         {
@@ -56,7 +77,7 @@ namespace GlassDesk
             Topmost = true;
             ShowInTaskbar = true;
 
-            _tbDebounceTimer = new DispatcherTimer();
+            _tbDebounceTimer = new DispatcherTimer(DispatcherPriority.Background);
             _tbDebounceTimer.Interval = TimeSpan.FromMilliseconds(260);
             _tbDebounceTimer.Tick += delegate
             {
@@ -68,8 +89,100 @@ namespace GlassDesk
                 }
             };
 
+            // Coalesce high-frequency 125-1000Hz mouse slider events into smooth frame-paced draft updates
+            _sliderFrameTimer = new DispatcherTimer(DispatcherPriority.Render);
+            _sliderFrameTimer.Interval = TimeSpan.FromMilliseconds(16);
+            _sliderFrameTimer.Tick += delegate
+            {
+                _sliderFrameTimer.Stop();
+                Action draft = _pendingSliderDraft;
+                _pendingSliderDraft = null;
+                if (draft != null) draft();
+            };
+
+            // Run final full-resolution crisp pass once the user pauses dragging a slider
+            _sliderSettleTimer = new DispatcherTimer(DispatcherPriority.Background);
+            _sliderSettleTimer.Interval = TimeSpan.FromMilliseconds(170);
+            _sliderSettleTimer.Tick += delegate
+            {
+                _sliderSettleTimer.Stop();
+                FlushPendingSliderCommit();
+            };
+
+            if (_host.Updater != null)
+            {
+                _host.Updater.StatusChanged += OnUpdaterStatusChanged;
+            }
+            Closing += delegate
+            {
+                if (_sliderFrameTimer != null) _sliderFrameTimer.Stop();
+                if (_sliderSettleTimer != null) _sliderSettleTimer.Stop();
+                FlushPendingSliderCommit();
+                if (_host.Updater != null)
+                {
+                    _host.Updater.StatusChanged -= OnUpdaterStatusChanged;
+                }
+                AppDataStore.FlushSave();
+            };
+
             BuildShellUI();
             SelectTab(_activeTab);
+        }
+
+        private void ScheduleSliderUpdate(Action draftAction, Action commitAction)
+        {
+            _pendingSliderDraft = draftAction;
+            _pendingSliderCommit = commitAction;
+            if (!_sliderFrameTimer.IsEnabled)
+            {
+                _sliderFrameTimer.Start();
+            }
+            _sliderSettleTimer.Stop();
+            _sliderSettleTimer.Start();
+        }
+
+        private void FlushPendingSliderCommit()
+        {
+            if (_sliderFrameTimer != null && _sliderFrameTimer.IsEnabled)
+            {
+                _sliderFrameTimer.Stop();
+            }
+            _pendingSliderDraft = null;
+            Action commit = _pendingSliderCommit;
+            _pendingSliderCommit = null;
+            if (commit != null)
+            {
+                try { commit(); } catch { }
+            }
+        }
+
+        private void OnUpdaterStatusChanged()
+        {
+            RefreshUpdaterControls();
+        }
+
+        private void RefreshUpdaterControls()
+        {
+            if (_updMetaText == null && _updStatusText == null && _updCheckBtn == null) return;
+            UpdateSettings u = (_host.Config != null) ? _host.Config.Update : null;
+            string lastStr = AutoUpdater.FormatLastCheckLocal(u != null ? u.LastCheckUtc : "");
+            if (_updMetaText != null)
+            {
+                _updMetaText.Text = L.F("upd_meta_line", AppInfo.Version, lastStr);
+            }
+            bool busy = (_host.Updater != null && _host.Updater.IsChecking);
+            if (_updStatusText != null)
+            {
+                string st = (_host.Updater != null) ? _host.Updater.StatusText : "";
+                _updStatusText.Text = st;
+                _updStatusText.Visibility = string.IsNullOrEmpty(st) ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (_updCheckBtn != null)
+            {
+                _updCheckBtn.IsEnabled = !busy;
+                _updCheckBtn.Opacity = busy ? 0.65 : 1.0;
+                _updCheckBtn.Content = busy ? L.T("upd_btn_checking") : L.T("upd_btn_check");
+            }
         }
 
         public void SelectDockById(string dockId)
@@ -161,7 +274,7 @@ namespace GlassDesk
             };
             verBadge.Child = new TextBlock
             {
-                Text = "v1.4",
+                Text = AppInfo.ShortVersion,
                 FontSize = 10,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = MediaBrushes.White
@@ -181,8 +294,8 @@ namespace GlassDesk
             // Bottom live-save status chip
             Border liveChip = new Border
             {
-                Background = new SolidColorBrush(MediaColor.FromRgb(231, 245, 236)),
-                BorderBrush = new SolidColorBrush(MediaColor.FromRgb(186, 228, 202)),
+                Background = LiveChipBg,
+                BorderBrush = LiveChipBorder,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(9, 7, 9, 7),
@@ -193,7 +306,7 @@ namespace GlassDesk
                 Text = L.T("settings_live_badge"),
                 FontSize = 11,
                 FontFamily = UiFont,
-                Foreground = new SolidColorBrush(MediaColor.FromRgb(32, 114, 68)),
+                Foreground = LiveChipText,
                 TextWrapping = TextWrapping.Wrap
             };
             liveChip.Child = _liveBadgeText;
@@ -227,7 +340,7 @@ namespace GlassDesk
                 nb.Child = nl;
                 nb.MouseEnter += delegate
                 {
-                    if (_activeTab != idx) nb.Background = new SolidColorBrush(MediaColor.FromArgb(115, 255, 255, 255));
+                    if (_activeTab != idx) nb.Background = NavHoverBg;
                 };
                 nb.MouseLeave += delegate
                 {
@@ -299,6 +412,10 @@ namespace GlassDesk
         private void RebuildActivePage()
         {
             if (_contentHost == null) return;
+            FlushPendingSliderCommit();
+            _updMetaText = null;
+            _updStatusText = null;
+            _updCheckBtn = null;
             _contentHost.Children.Clear();
             if (_activeTab == 0) BuildAppearancePage();
             else if (_activeTab == 1) BuildDockPage();
@@ -333,14 +450,19 @@ namespace GlassDesk
 
         private void ApplyThemeChange(ThemeSettings next, bool syncAll, bool syncTb, bool debounceTaskbar)
         {
+            ApplyThemeChange(next, syncAll, syncTb, debounceTaskbar, false);
+        }
+
+        private void ApplyThemeChange(ThemeSettings next, bool syncAll, bool syncTb, bool debounceTaskbar, bool fastDraft)
+        {
             GlassDeskConfig cfg = _host.Config;
             ConveyorWindow customDock = GetEditingCustomDock();
             if (customDock != null)
             {
                 customDock.DockCfg.UseCustomStyle = true;
                 customDock.DockCfg.LocalTheme = next.Clone();
-                AppDataStore.Save(cfg);
-                customDock.ApplyTheme();
+                AppDataStore.SaveDeferred(cfg, 300);
+                customDock.ApplyTheme(fastDraft);
                 return;
             }
 
@@ -348,8 +470,8 @@ namespace GlassDesk
             {
                 cfg.GlobalTheme.SyncAll = false;
                 cfg.FileBox.LocalTheme = next.Clone();
-                AppDataStore.Save(cfg);
-                if (_host.BoxWin != null) _host.BoxWin.ApplyTheme();
+                AppDataStore.SaveDeferred(cfg, 300);
+                if (_host.BoxWin != null) _host.BoxWin.ApplyTheme(fastDraft);
                 return;
             }
 
@@ -362,6 +484,7 @@ namespace GlassDesk
             cfg.GlobalTheme.BorderMode = next.BorderMode;
             cfg.GlobalTheme.BorderCustomHex = next.BorderCustomHex;
             cfg.GlobalTheme.FeatherBlend = next.FeatherBlend;
+            cfg.GlobalTheme.GlassMaterial = string.IsNullOrEmpty(next.GlassMaterial) ? "frosted" : next.GlassMaterial;
 
             for (int i = 0; i < cfg.Docks.Count; i++)
             {
@@ -375,15 +498,15 @@ namespace GlassDesk
                 cfg.FileBox.LocalTheme = next.Clone();
             }
 
-            AppDataStore.Save(cfg);
-            for (int i = 0; i < _host.DockWins.Count; i++) _host.DockWins[i].ApplyTheme();
-            if (_host.BoxWin != null) _host.BoxWin.ApplyTheme();
-            _host.RefreshTrayIconPublic();
+            AppDataStore.SaveDeferred(cfg, fastDraft ? 350 : 200);
+            for (int i = 0; i < _host.DockWins.Count; i++) _host.DockWins[i].ApplyTheme(fastDraft);
+            if (_host.BoxWin != null) _host.BoxWin.ApplyTheme(fastDraft);
+            if (!fastDraft) _host.RefreshTrayIconPublic();
 
             if (syncAll && syncTb)
             {
                 string hex = ThemeEngine.Resolve(cfg.GlobalTheme).TaskbarRgbaHex;
-                if (debounceTaskbar)
+                if (debounceTaskbar || fastDraft)
                 {
                     _pendingTbHex = hex;
                     _tbDebounceTimer.Stop();
@@ -463,6 +586,30 @@ namespace GlassDesk
                 }
             }
 
+            // Card 1.5: Glass Material (Frosted Glass vs Apple-style Liquid Glass)
+            StackPanel matCard = AddCard(L.T("mat_card_title"));
+            bool isLiq = ThemeEngine.IsLiquidMaterial(active);
+            AddPillGroupRow(
+                matCard,
+                L.T("mat_label"),
+                new string[] { "❄  " + L.T("mat_frosted"), "💧  " + L.T("mat_liquid") },
+                isLiq ? 1 : 0,
+                delegate(int idx)
+                {
+                    ThemeSettings next = GetEditingTheme().Clone();
+                    next.GlassMaterial = (idx == 1) ? "liquid" : "frosted";
+                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false, false);
+                });
+            matCard.Children.Add(new TextBlock
+            {
+                Text = L.T("mat_desc"),
+                FontSize = 11,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, -2, 0, 0)
+            });
+
             // Card 2: Color Presets + Live Color Picker
             StackPanel colorCard = AddCard("玻璃主题色（节日开启时节日专属色优先）");
             WrapPanel swatches = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
@@ -484,8 +631,8 @@ namespace GlassDesk
                 row.Children.Add(new Border
                 {
                     Width = 14, Height = 14, CornerRadius = new CornerRadius(7),
-                    Background = new SolidColorBrush(MediaColor.FromRgb(preset.R, preset.G, preset.B)),
-                    BorderBrush = new SolidColorBrush(MediaColor.FromArgb(120, 0, 0, 0)),
+                    Background = CreateFrozenBrush(255, preset.R, preset.G, preset.B),
+                    BorderBrush = SwatchBorder,
                     BorderThickness = new Thickness(0.8),
                     Margin = new Thickness(0, 0, 7, 0)
                 });
@@ -521,7 +668,7 @@ namespace GlassDesk
             };
             colorCard.Children.Add(customColorBtn);
 
-            // Card 3: Live 0-100% Opacity Slider
+            // Card 3: Live 0-100% Opacity Slider (frame-coalesced draft + crisp commit)
             StackPanel opCard = AddCard("磨砂透明度（0% 完全透明 ~ 100% 浓郁玻璃）");
             int curOp = ThemeEngine.GetEffectiveOpacityPercent(active);
             AddLiveSliderWithPills(
@@ -534,18 +681,27 @@ namespace GlassDesk
                     ThemeSettings next = GetEditingTheme().Clone();
                     next.FrostLevel = "custom";
                     next.CustomOpacity = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true);
+                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, true);
+                },
+                delegate(int v)
+                {
+                    ThemeSettings next = GetEditingTheme().Clone();
+                    next.FrostLevel = "custom";
+                    next.CustomOpacity = v;
+                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, false);
                 });
 
-            // Card 4: Border Mode + Live 0-100% Feather Blend Slider
-            StackPanel borderCard = AddCard("描边样式与雾化无边框融合");
+            // Card 4: Border Mode + Live 0-100% Feather / Sideless Blend Slider
+            StackPanel borderCard = AddCard("描边样式、雾化与无侧边玻璃带");
             string curBMode = active.BorderMode ?? "normal";
+            bool isSideless = ThemeEngine.IsSidelessBorder(active);
             int bIdx = string.Equals(curBMode, "custom", StringComparison.OrdinalIgnoreCase) ? 1
-                : (string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase) ? 2 : 0);
-            AddPillGroupRow(borderCard, "描边模式", new string[] { "正常细描边", "自定义彩色描边", "雾化无边框融合" }, bIdx, delegate(int idx)
+                : (string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase) ? 2
+                : (isSideless ? 3 : 0));
+            AddPillGroupRow(borderCard, "描边模式", new string[] { "正常细描边", "自定义彩色描边", "雾化无边框融合", L.T("border_sideless") }, bIdx, delegate(int idx)
             {
                 ThemeSettings next = GetEditingTheme().Clone();
-                next.BorderMode = (idx == 1) ? "custom" : ((idx == 2) ? "feather" : "normal");
+                next.BorderMode = (idx == 1) ? "custom" : ((idx == 2) ? "feather" : ((idx == 3) ? "sideless" : "normal"));
                 ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false);
                 RebuildActivePage();
             });
@@ -567,15 +723,22 @@ namespace GlassDesk
 
             AddLiveSliderWithPills(
                 borderCard,
-                "雾化边缘融合度（拖动自动切换雾化预览）",
+                isSideless ? L.T("blend_slider_sideless") : "雾化边缘融合度（拖动自动切换雾化预览）",
                 0, 100, Math.Max(0, Math.Min(100, active.FeatherBlend)), "%",
                 new int[] { 0, 25, 50, 75, 100 },
                 delegate(int v)
                 {
                     ThemeSettings next = GetEditingTheme().Clone();
-                    next.BorderMode = "feather";
+                    if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
                     next.FeatherBlend = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true);
+                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, true);
+                },
+                delegate(int v)
+                {
+                    ThemeSettings next = GetEditingTheme().Clone();
+                    if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
+                    next.FeatherBlend = v;
+                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, false);
                 });
         }
 
@@ -697,7 +860,8 @@ namespace GlassDesk
                 AddToggleRow(scrollCard, "暂停循环滚动", "保持图标静止，随时恢复流动", d.Paused, delegate(bool v)
                 {
                     d.Paused = v;
-                    AppDataStore.Save(_host.Config);
+                    AppDataStore.SaveDeferred(_host.Config, 200);
+                    dockWin.UpdateRenderingLoopState();
                 });
                 AddLiveSliderWithPills(
                     scrollCard,
@@ -707,7 +871,11 @@ namespace GlassDesk
                     delegate(int v)
                     {
                         d.Speed = v;
-                        AppDataStore.Save(_host.Config);
+                    },
+                    delegate(int v)
+                    {
+                        d.Speed = v;
+                        AppDataStore.SaveDeferred(_host.Config, 250);
                     });
                 AddPillGroupRow(scrollCard, "流动方向", new string[] { "← 向左滚动", "向右滚动 →" }, d.Direction >= 0 ? 0 : 1, delegate(int idx)
                 {
@@ -725,10 +893,14 @@ namespace GlassDesk
                 new int[] { 480, 680, 820, 1040, Math.Min(1280, maxScreenW) },
                 delegate(int v)
                 {
-                    dockWin.SetDockWidth(v);
+                    dockWin.SetDockWidthLive(v, false);
+                },
+                delegate(int v)
+                {
+                    dockWin.SetDockWidthLive(v, true);
                 });
 
-            int maxR = d.WaterReflection ? 52 : 46;
+            int maxR = (int)Math.Floor(dockWin.CurrentDockHeightPublic * 0.5);
             AddLiveSliderWithPills(
                 visualCard,
                 "圆角半径",
@@ -736,8 +908,18 @@ namespace GlassDesk
                 new int[] { 0, 10, 20, maxR },
                 delegate(int v)
                 {
-                    dockWin.SetCornerRadius(v, true);
+                    dockWin.SetCornerRadius(v, false, true);
+                },
+                delegate(int v)
+                {
+                    dockWin.SetCornerRadius(v, true, false);
                 });
+
+            AddToggleRow(visualCard, L.T("dock_hide_names_title"), L.T("dock_hide_names_desc"), d.HideAppNames, delegate(bool v)
+            {
+                dockWin.SetHideAppNames(v);
+                RebuildActivePage();
+            });
 
             AddToggleRow(visualCard, "图标水面倒影", "底部生成动态波纹倒影（支持高中低三档画质）", d.WaterReflection, delegate(bool v)
             {
@@ -759,9 +941,16 @@ namespace GlassDesk
             StackPanel desktopCard = AddCard("快捷方式收纳与管理工具");
             if (dockWin == _host.DockWin)
             {
-                AddToggleRow(desktopCard, "启动自动收纳桌面图标，退出原位还原", "保持桌面清爽，完全退出软件后自动精确归还原桌面位置", d.AutoCollectAndRestoreDesktop, delegate(bool v)
+                AddToggleRow(desktopCard, "启动自动收纳桌面图标，退出原位还原", "保持桌面清爽，完全退出软件后按精确原位还原并自动刷新图标缓存（若桌面开了自动排列将自动关闭）", d.AutoCollectAndRestoreDesktop, delegate(bool v)
                 {
                     d.AutoCollectAndRestoreDesktop = v;
+                    _host.SyncWatchdogState();
+                    AppDataStore.Save(_host.Config);
+                });
+                AddToggleRow(desktopCard, L.T("watchdog_title"), L.T("watchdog_desc"), d.WatchdogRestoreOnKill, delegate(bool v)
+                {
+                    d.WatchdogRestoreOnKill = v;
+                    _host.SyncWatchdogState();
                     AppDataStore.Save(_host.Config);
                 });
             }
@@ -781,6 +970,11 @@ namespace GlassDesk
             restoreBtn.Margin = new Thickness(0, 0, 8, 8);
             restoreBtn.Click += delegate { _host.RestoreAllHiddenDesktopShortcuts(); };
             actions.Children.Add(restoreBtn);
+
+            Button pinLayoutBtn = CreateActionButton(L.T("layout_capture_btn"), false);
+            pinLayoutBtn.Margin = new Thickness(0, 0, 8, 8);
+            pinLayoutBtn.Click += delegate { _host.CaptureAndPinDesktopLayoutInteractive(); };
+            actions.Children.Add(pinLayoutBtn);
 
             Button resetDockPosBtn = CreateActionButton("⌖ 此传送带归位顶部居中", false);
             resetDockPosBtn.Margin = new Thickness(0, 0, 8, 8);
@@ -984,9 +1178,96 @@ namespace GlassDesk
             audioCard.Children.Add(clipWrap);
         }
 
-        // ==================== PAGE 4: GENERAL & LANGUAGE ====================
+        // ==================== PAGE 4: GENERAL, PERFORMANCE & AUTO-UPDATE ====================
         private void BuildGeneralPage()
         {
+            if (_host.Config.Performance == null) _host.Config.Performance = PerformanceSettings.CreateDefault();
+            if (_host.Config.Update == null) _host.Config.Update = UpdateSettings.CreateDefault();
+            PerformanceSettings perf = _host.Config.Performance;
+            UpdateSettings upd = _host.Config.Update;
+
+            // Card 1: Performance & Frame Rate Limit (30 ~ 240 fps + Unlimited)
+            StackPanel perfCard = AddCard(L.T("perf_card_title"));
+            BuildFpsControl(perfCard, perf);
+            AddToggleRow(
+                perfCard,
+                L.T("perf_smooth_title"),
+                L.T("perf_smooth_desc"),
+                perf.SmoothMode,
+                delegate(bool v)
+                {
+                    _host.UpdatePerformanceSettings(perf.TargetFps, v, true);
+                });
+
+            // Card 2: Automatic Update (GitHub Releases + mirror fallback)
+            StackPanel updCard = AddCard(L.T("upd_card_title"));
+            AddToggleRow(
+                updCard,
+                L.T("upd_auto_title"),
+                L.T("upd_auto_desc"),
+                upd.AutoUpdateEnabled,
+                delegate(bool v)
+                {
+                    _host.UpdateAutoUpdateSettings(v, upd.CheckIntervalHours, upd.UseMirrorFallback);
+                });
+
+            int[] intVals = new int[] { 24, 48, 168 };
+            int curIntIdx = 0;
+            if (upd.CheckIntervalHours >= 120) curIntIdx = 2;
+            else if (upd.CheckIntervalHours >= 36) curIntIdx = 1;
+            AddPillGroupRow(
+                updCard,
+                L.T("upd_interval_label"),
+                new string[] { L.T("upd_int_24"), L.T("upd_int_48"), L.T("upd_int_168") },
+                curIntIdx,
+                delegate(int idx)
+                {
+                    _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, intVals[idx], upd.UseMirrorFallback);
+                });
+
+            AddToggleRow(
+                updCard,
+                L.T("upd_mirror_title"),
+                L.T("upd_mirror_desc"),
+                upd.UseMirrorFallback,
+                delegate(bool v)
+                {
+                    _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, upd.CheckIntervalHours, v);
+                });
+
+            _updMetaText = new TextBlock
+            {
+                FontSize = 11.5,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                Margin = new Thickness(0, 4, 0, 4)
+            };
+            updCard.Children.Add(_updMetaText);
+
+            _updStatusText = new TextBlock
+            {
+                FontSize = 11.5,
+                FontWeight = FontWeights.Medium,
+                FontFamily = UiFont,
+                Foreground = AccentBrush,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8),
+                Visibility = Visibility.Collapsed
+            };
+            updCard.Children.Add(_updStatusText);
+
+            _updCheckBtn = CreateActionButton(L.T("upd_btn_check"), true);
+            _updCheckBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            _updCheckBtn.Margin = new Thickness(0, 2, 0, 0);
+            _updCheckBtn.Click += delegate
+            {
+                if (_host.Updater != null) _host.Updater.CheckNowAsync(true);
+                RefreshUpdaterControls();
+            };
+            updCard.Children.Add(_updCheckBtn);
+            RefreshUpdaterControls();
+
+            // Card 3: Language
             StackPanel langCard = AddCard("界面语言（实时切换全部菜单与窗口）");
             WrapPanel langGrid = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             for (int i = 0; i < L.Languages.Length; i++)
@@ -1047,6 +1328,119 @@ namespace GlassDesk
             sysCard.Children.Add(actions);
         }
 
+        private void BuildFpsControl(StackPanel parent, PerformanceSettings perf)
+        {
+            const int UnlimitedSliderVal = 250;
+            int initSliderVal = (perf.TargetFps <= 0) ? UnlimitedSliderVal : Math.Max(30, Math.Min(240, perf.TargetFps));
+
+            StackPanel block = new StackPanel { Margin = new Thickness(0, 2, 0, 10) };
+            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.Children.Add(new TextBlock
+            {
+                Text = L.T("perf_fps_label"),
+                FontSize = 12.5,
+                FontFamily = UiFont,
+                Foreground = TextPrimary
+            });
+
+            TextBlock valText = new TextBlock
+            {
+                Text = (perf.TargetFps <= 0) ? L.T("perf_fps_unlimited_long") : (perf.TargetFps + " fps"),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = MonoFont,
+                Foreground = AccentBrush
+            };
+            Grid.SetColumn(valText, 1);
+            header.Children.Add(valText);
+            block.Children.Add(header);
+
+            Slider slider = new Slider
+            {
+                Minimum = 30,
+                Maximum = UnlimitedSliderVal,
+                Value = initSliderVal,
+                TickFrequency = 1,
+                IsSnapToTickEnabled = true,
+                Margin = new Thickness(0, 0, 0, 7)
+            };
+
+            int[] presetVals = new int[] { 30, 60, 90, 120, 144, 240, 0 };
+            Border[] chips = new Border[presetVals.Length];
+            TextBlock[] chipLabels = new TextBlock[presetVals.Length];
+
+            Action<int> syncChipHighlights = delegate(int activeFps)
+            {
+                for (int i = 0; i < presetVals.Length; i++)
+                {
+                    bool sel = (presetVals[i] == activeFps);
+                    chips[i].Background = sel ? AccentBrush : BgWindow;
+                    chips[i].BorderBrush = sel ? AccentBrush : BorderSubtle;
+                    chipLabels[i].Foreground = sel ? MediaBrushes.White : TextPrimary;
+                    chipLabels[i].FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal;
+                }
+            };
+
+            WrapPanel pills = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            for (int i = 0; i < presetVals.Length; i++)
+            {
+                int pv = presetVals[i];
+                Border chip = new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(0, 0, 6, 4),
+                    Background = BgWindow,
+                    BorderBrush = BorderSubtle,
+                    BorderThickness = new Thickness(1),
+                    Cursor = Cursors.Hand
+                };
+                TextBlock ct = new TextBlock
+                {
+                    Text = (pv <= 0) ? L.T("perf_fps_unlimited") : (pv + " fps"),
+                    FontSize = 11.2,
+                    FontFamily = UiFont,
+                    Foreground = TextPrimary
+                };
+                chip.Child = ct;
+                chip.MouseLeftButtonUp += delegate
+                {
+                    slider.Value = (pv <= 0) ? UnlimitedSliderVal : pv;
+                };
+                chips[i] = chip;
+                chipLabels[i] = ct;
+                pills.Children.Add(chip);
+            }
+            syncChipHighlights(perf.TargetFps);
+
+            slider.ValueChanged += delegate
+            {
+                int raw = (int)Math.Round(slider.Value);
+                // Any drag into top snap zone (>240) activates Unlimited mode (TargetFps = 0)
+                int effectiveFps = (raw > 240) ? 0 : Math.Max(30, raw);
+                valText.Text = (effectiveFps <= 0) ? L.T("perf_fps_unlimited_long") : (effectiveFps + " fps");
+                syncChipHighlights(effectiveFps);
+                ScheduleSliderUpdate(
+                    delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, true); },
+                    delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, true); });
+            };
+
+            block.Children.Add(slider);
+            block.Children.Add(pills);
+            block.Children.Add(new TextBlock
+            {
+                Text = L.T("perf_fps_desc"),
+                FontSize = 11,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 0)
+            });
+            parent.Children.Add(block);
+        }
+
         // ==================== REUSABLE FLUENT UI BUILDERS ====================
 
         private StackPanel AddCard(string title)
@@ -1094,7 +1488,7 @@ namespace GlassDesk
             Border track = new Border
             {
                 Width = 44, Height = 24, CornerRadius = new CornerRadius(12),
-                Background = state ? AccentBrush : new SolidColorBrush(MediaColor.FromRgb(204, 198, 218)),
+                Background = state ? AccentBrush : ToggleOffBg,
                 Cursor = Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -1110,7 +1504,7 @@ namespace GlassDesk
             track.MouseLeftButtonUp += delegate
             {
                 state = !state;
-                track.Background = state ? AccentBrush : new SolidColorBrush(MediaColor.FromRgb(204, 198, 218));
+                track.Background = state ? AccentBrush : ToggleOffBg;
                 thumb.HorizontalAlignment = state ? HorizontalAlignment.Right : HorizontalAlignment.Left;
                 onChanged(state);
             };
@@ -1190,6 +1584,20 @@ namespace GlassDesk
             int[] quickValues,
             Action<int> onChanged)
         {
+            AddLiveSliderWithPills(parent, label, minVal, maxVal, initVal, unit, quickValues, onChanged, onChanged);
+        }
+
+        private void AddLiveSliderWithPills(
+            StackPanel parent,
+            string label,
+            int minVal,
+            int maxVal,
+            int initVal,
+            string unit,
+            int[] quickValues,
+            Action<int> onDraftChanged,
+            Action<int> onCommitFinal)
+        {
             StackPanel block = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
             Grid header = new Grid { Margin = new Thickness(0, 0, 0, 5) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1201,7 +1609,7 @@ namespace GlassDesk
                 Text = initVal + unit,
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
-                FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+                FontFamily = MonoFont,
                 Foreground = AccentBrush
             };
             Grid.SetColumn(valText, 1);
@@ -1217,11 +1625,27 @@ namespace GlassDesk
                 IsSnapToTickEnabled = true,
                 Margin = new Thickness(0, 0, 0, 6)
             };
+            bool suppressCoalesce = false;
             slider.ValueChanged += delegate
             {
                 int v = (int)Math.Round(slider.Value);
                 valText.Text = v + unit;
-                onChanged(v);
+                if (suppressCoalesce)
+                {
+                    if (onCommitFinal != null) onCommitFinal(v);
+                    return;
+                }
+                ScheduleSliderUpdate(
+                    delegate { if (onDraftChanged != null) onDraftChanged(v); },
+                    delegate { if (onCommitFinal != null) onCommitFinal(v); });
+            };
+            slider.PreviewMouseLeftButtonUp += delegate
+            {
+                if (_pendingSliderCommit != null)
+                {
+                    if (_sliderSettleTimer != null) _sliderSettleTimer.Stop();
+                    FlushPendingSliderCommit();
+                }
             };
             block.Children.Add(slider);
 
@@ -1242,7 +1666,25 @@ namespace GlassDesk
                         Cursor = Cursors.Hand
                     };
                     chip.Child = new TextBlock { Text = qv + unit, FontSize = 11, FontFamily = UiFont, Foreground = TextPrimary };
-                    chip.MouseLeftButtonUp += delegate { slider.Value = qv; };
+                    chip.MouseLeftButtonUp += delegate
+                    {
+                        suppressCoalesce = true;
+                        try
+                        {
+                            if ((int)Math.Round(slider.Value) == qv)
+                            {
+                                if (onCommitFinal != null) onCommitFinal(qv);
+                            }
+                            else
+                            {
+                                slider.Value = qv;
+                            }
+                        }
+                        finally
+                        {
+                            suppressCoalesce = false;
+                        }
+                    };
                     pills.Children.Add(chip);
                 }
                 block.Children.Add(pills);

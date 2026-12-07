@@ -8,11 +8,14 @@ using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 using MediaBrush = System.Windows.Media.Brush;
@@ -22,6 +25,117 @@ using MediaPoint = System.Windows.Point;
 
 namespace GlassDesk
 {
+    public static class AppInfo
+    {
+        public const string Version = "1.5.0";
+        public const string ShortVersion = "v1.5.0";
+        public const string GitHubOwner = "zhouSindex";
+        public const string GitHubRepo = "GlassDesk-Widgets";
+        public const string UserAgent = "GlassDesk-Widgets/1.5.0";
+    }
+
+    public static class RenderPerformance
+    {
+        private static readonly Stopwatch SharedClock = Stopwatch.StartNew();
+        private static int _targetFps = 60;
+        private static bool _smoothMode = false;
+        private static double _minFrameInterval = 1.0 / 60.0;
+
+        public static event Action SettingsChanged;
+
+        public static int TargetFps
+        {
+            get { return _targetFps; }
+        }
+
+        public static bool SmoothMode
+        {
+            get { return _smoothMode; }
+        }
+
+        public static bool IsUnlimited
+        {
+            get { return _targetFps <= 0; }
+        }
+
+        public static double NowSeconds
+        {
+            get { return SharedClock.Elapsed.TotalSeconds; }
+        }
+
+        public static void ApplySettings(PerformanceSettings perf)
+        {
+            int nextFps = 60;
+            bool nextSmooth = false;
+            if (perf != null)
+            {
+                nextFps = NormalizeTargetFps(perf.TargetFps);
+                nextSmooth = perf.SmoothMode;
+            }
+            bool changed = (nextFps != _targetFps) || (nextSmooth != _smoothMode);
+            _targetFps = nextFps;
+            _smoothMode = nextSmooth;
+            _minFrameInterval = (nextFps <= 0) ? 0.0 : (1.0 / nextFps);
+
+            if (changed)
+            {
+                ThemeEngine.ClearStyleCache();
+                Action handler = SettingsChanged;
+                if (handler != null)
+                {
+                    try { handler(); } catch { }
+                }
+            }
+        }
+
+        public static int NormalizeTargetFps(int fps)
+        {
+            if (fps <= 0) return 0; // 0 = Unlimited (monitor VSync / WPF max)
+            if (fps < 30) return 30;
+            if (fps > 240) return 240;
+            return fps;
+        }
+
+        public static void ApplyAnimationFrameRate(Timeline anim)
+        {
+            if (anim == null) return;
+            try
+            {
+                // WPF defaults Storyboards to 60fps when null; use 240/360 for uncapped so high-refresh screens shine!
+                int desired = (_targetFps <= 0) ? 360 : _targetFps;
+                Timeline.SetDesiredFrameRate(anim, desired);
+            }
+            catch
+            {
+            }
+        }
+
+        public static bool ShouldRenderFrame(double nowSeconds, ref double lastRenderTime, out double dt)
+        {
+            if (lastRenderTime <= 0.0)
+            {
+                lastRenderTime = nowSeconds;
+                dt = 0.016;
+                return true;
+            }
+            double elapsed = nowSeconds - lastRenderTime;
+            if (elapsed <= 0.0)
+            {
+                dt = 0.0;
+                return false;
+            }
+            // Slight 8% jitter tolerance prevents 60fps target from half-stepping to 30fps on 60Hz VSync!
+            if (_minFrameInterval > 0.0 && elapsed < _minFrameInterval * 0.92)
+            {
+                dt = 0.0;
+                return false;
+            }
+            lastRenderTime = nowSeconds;
+            dt = (elapsed > 0.05) ? 0.05 : elapsed;
+            return true;
+        }
+    }
+
     #region Unified Configuration
 
     [DataContract]
@@ -87,11 +201,15 @@ namespace GlassDesk
         [DataMember]
         public int FeatherBlend { get; set; }
 
+        [DataMember]
+        public string GlassMaterial { get; set; } // "frosted" (default) or "liquid"
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
             CustomOpacity = 43;
             FeatherBlend = 9;
+            GlassMaterial = "frosted";
         }
 
         public static ThemeSettings CreateDefault()
@@ -106,6 +224,7 @@ namespace GlassDesk
             t.BorderMode = "feather";
             t.BorderCustomHex = "#FFFFFF";
             t.FeatherBlend = 9;
+            t.GlassMaterial = "frosted";
             return t;
         }
 
@@ -121,6 +240,7 @@ namespace GlassDesk
             c.BorderMode = this.BorderMode;
             c.BorderCustomHex = this.BorderCustomHex;
             c.FeatherBlend = this.FeatherBlend;
+            c.GlassMaterial = string.IsNullOrEmpty(this.GlassMaterial) ? "frosted" : this.GlassMaterial;
             return c;
         }
     }
@@ -136,6 +256,9 @@ namespace GlassDesk
 
         [DataMember]
         public bool ShowNameBadge { get; set; }
+
+        [DataMember]
+        public bool HideAppNames { get; set; }
 
         [DataMember]
         public bool UseCustomStyle { get; set; }
@@ -183,6 +306,9 @@ namespace GlassDesk
         public bool AutoCollectAndRestoreDesktop { get; set; }
 
         [DataMember]
+        public bool WatchdogRestoreOnKill { get; set; }
+
+        [DataMember]
         public bool LoopScrolling { get; set; }
 
         [DataMember]
@@ -201,10 +327,12 @@ namespace GlassDesk
         private void OnDeserializing(StreamingContext ctx)
         {
             ShowNameBadge = false;
+            HideAppNames = false;
             UseCustomStyle = false;
             CornerRadius = 20.0;
             ReflectionQuality = "high";
             AutoCollectAndRestoreDesktop = true;
+            WatchdogRestoreOnKill = true;
             LoopScrolling = false;
             StaticPagedMode = false;
             DrawerMode = false;
@@ -217,6 +345,7 @@ namespace GlassDesk
             d.Id = "dock-default";
             d.Name = "默认传送带";
             d.ShowNameBadge = false;
+            d.HideAppNames = false;
             d.UseCustomStyle = false;
             d.Visible = true;
             d.Items = new List<DockItemConfig>();
@@ -232,6 +361,7 @@ namespace GlassDesk
             d.ReflectionQuality = "high";
             d.CornerRadius = 20.0;
             d.AutoCollectAndRestoreDesktop = true;
+            d.WatchdogRestoreOnKill = true;
             d.LoopScrolling = false;
             d.StaticPagedMode = false;
             d.DrawerMode = false;
@@ -331,6 +461,71 @@ namespace GlassDesk
     }
 
     [DataContract]
+    public class UpdateSettings
+    {
+        [DataMember]
+        public bool AutoUpdateEnabled { get; set; }
+
+        [DataMember]
+        public int CheckIntervalHours { get; set; }
+
+        [DataMember]
+        public bool UseMirrorFallback { get; set; }
+
+        [DataMember]
+        public string LastCheckUtc { get; set; }
+
+        [DataMember]
+        public string LastKnownVersion { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            AutoUpdateEnabled = true;
+            CheckIntervalHours = 24;
+            UseMirrorFallback = true;
+            LastCheckUtc = "";
+            LastKnownVersion = "";
+        }
+
+        public static UpdateSettings CreateDefault()
+        {
+            UpdateSettings u = new UpdateSettings();
+            u.AutoUpdateEnabled = true;
+            u.CheckIntervalHours = 24;
+            u.UseMirrorFallback = true;
+            u.LastCheckUtc = "";
+            u.LastKnownVersion = "";
+            return u;
+        }
+    }
+
+    [DataContract]
+    public class PerformanceSettings
+    {
+        [DataMember]
+        public int TargetFps { get; set; } // 0 = Unlimited, 30..240 = FPS cap
+
+        [DataMember]
+        public bool SmoothMode { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            TargetFps = 60;
+            SmoothMode = false;
+        }
+
+        public static PerformanceSettings CreateDefault()
+        {
+            PerformanceSettings p = new PerformanceSettings();
+            p.TargetFps = 60;
+            p.SmoothMode = false;
+            return p;
+        }
+    }
+
+    [DataContract]
     public class GlassDeskConfig
     {
         [DataMember]
@@ -352,6 +547,12 @@ namespace GlassDesk
         public FestivalSettings Festival { get; set; }
 
         [DataMember]
+        public UpdateSettings Update { get; set; }
+
+        [DataMember]
+        public PerformanceSettings Performance { get; set; }
+
+        [DataMember]
         public bool Initialized { get; set; }
 
         [OnDeserializing]
@@ -359,6 +560,8 @@ namespace GlassDesk
         {
             Language = "zh-CN";
             Festival = FestivalSettings.CreateDefault();
+            Update = UpdateSettings.CreateDefault();
+            Performance = PerformanceSettings.CreateDefault();
         }
 
         public static GlassDeskConfig CreateDefault()
@@ -370,6 +573,8 @@ namespace GlassDesk
             cfg.Docks = new List<DockSettings> { cfg.Dock };
             cfg.FileBox = FileBoxSettings.CreateDefault();
             cfg.Festival = FestivalSettings.CreateDefault();
+            cfg.Update = UpdateSettings.CreateDefault();
+            cfg.Performance = PerformanceSettings.CreateDefault();
             cfg.Initialized = false;
             return cfg;
         }
@@ -452,6 +657,14 @@ namespace GlassDesk
             if (string.IsNullOrEmpty(t.BorderMode)) t.BorderMode = "normal";
             if (string.IsNullOrEmpty(t.BorderCustomHex)) t.BorderCustomHex = "#FFFFFF";
             t.FeatherBlend = Math.Max(0, Math.Min(100, t.FeatherBlend));
+            if (!string.Equals(t.GlassMaterial, "liquid", StringComparison.OrdinalIgnoreCase))
+            {
+                t.GlassMaterial = "frosted";
+            }
+            else
+            {
+                t.GlassMaterial = "liquid";
+            }
         }
 
         private static void NormalizeDock(DockSettings d, ThemeSettings fallbackGlobal, int index)
@@ -510,6 +723,16 @@ namespace GlassDesk
             if (string.IsNullOrEmpty(cfg.Festival.Mode)) cfg.Festival.Mode = "auto";
             if (string.IsNullOrEmpty(cfg.Festival.RegionOverride)) cfg.Festival.RegionOverride = "auto";
 
+            if (cfg.Update == null) cfg.Update = UpdateSettings.CreateDefault();
+            if (cfg.Update.CheckIntervalHours <= 0) cfg.Update.CheckIntervalHours = 24;
+            if (cfg.Update.CheckIntervalHours > 720) cfg.Update.CheckIntervalHours = 720;
+            if (cfg.Update.LastCheckUtc == null) cfg.Update.LastCheckUtc = "";
+            if (cfg.Update.LastKnownVersion == null) cfg.Update.LastKnownVersion = "";
+
+            if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
+            cfg.Performance.TargetFps = RenderPerformance.NormalizeTargetFps(cfg.Performance.TargetFps);
+            RenderPerformance.ApplySettings(cfg.Performance);
+
             EnsureDirectory(cfg.FileBox.StoragePath);
         }
 
@@ -527,20 +750,136 @@ namespace GlassDesk
             }
         }
 
+        private static readonly object SaveIoLock = new object();
+        private static DispatcherTimer _deferredSaveTimer;
+        private static GlassDeskConfig _pendingSaveCfg;
+
+        private static string SerializeConfig(GlassDeskConfig cfg)
+        {
+            if (cfg == null) return null;
+            if (cfg.Docks != null && cfg.Docks.Count > 0)
+            {
+                cfg.Dock = cfg.Docks[0];
+            }
+            using (MemoryStream ms = new MemoryStream())
+            {
+                DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
+                ser.WriteObject(ms, cfg);
+                return Utf8NoBom.GetString(ms.ToArray());
+            }
+        }
+
+        private static void WriteJsonAtomic(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            lock (SaveIoLock)
+            {
+                try
+                {
+                    string target = ConfigPath;
+                    string tmp = target + ".tmp";
+                    File.WriteAllText(tmp, json, Utf8NoBom);
+                    try
+                    {
+                        if (File.Exists(target))
+                        {
+                            File.Copy(tmp, target, true);
+                            File.Delete(tmp);
+                        }
+                        else
+                        {
+                            File.Move(tmp, target);
+                        }
+                    }
+                    catch
+                    {
+                        File.WriteAllText(target, json, Utf8NoBom);
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
         public static void Save(GlassDeskConfig cfg)
         {
             try
             {
-                if (cfg != null && cfg.Docks != null && cfg.Docks.Count > 0)
+                if (_deferredSaveTimer != null && _deferredSaveTimer.IsEnabled)
                 {
-                    cfg.Dock = cfg.Docks[0];
+                    _deferredSaveTimer.Stop();
                 }
-                using (MemoryStream ms = new MemoryStream())
+                _pendingSaveCfg = null;
+                string json = SerializeConfig(cfg);
+                WriteJsonAtomic(json);
+            }
+            catch
+            {
+            }
+        }
+
+        public static void SaveDeferred(GlassDeskConfig cfg)
+        {
+            SaveDeferred(cfg, 300);
+        }
+
+        public static void SaveDeferred(GlassDeskConfig cfg, int delayMs)
+        {
+            if (cfg == null) return;
+            _pendingSaveCfg = cfg;
+            try
+            {
+                if (Application.Current == null || Application.Current.Dispatcher == null)
                 {
-                    DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
-                    ser.WriteObject(ms, cfg);
-                    string json = Utf8NoBom.GetString(ms.ToArray());
-                    File.WriteAllText(ConfigPath, json, Utf8NoBom);
+                    Save(cfg);
+                    return;
+                }
+                if (_deferredSaveTimer == null)
+                {
+                    _deferredSaveTimer = new DispatcherTimer(DispatcherPriority.Background, Application.Current.Dispatcher);
+                    _deferredSaveTimer.Tick += delegate
+                    {
+                        _deferredSaveTimer.Stop();
+                        GlassDeskConfig toWrite = _pendingSaveCfg;
+                        _pendingSaveCfg = null;
+                        if (toWrite == null) return;
+                        try
+                        {
+                            // Serialize on UI thread for snapshot consistency, write disk asynchronously off UI thread!
+                            string json = SerializeConfig(toWrite);
+                            ThreadPool.QueueUserWorkItem(delegate { WriteJsonAtomic(json); });
+                        }
+                        catch
+                        {
+                        }
+                    };
+                }
+                _deferredSaveTimer.Stop();
+                _deferredSaveTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(80, delayMs));
+                _deferredSaveTimer.Start();
+            }
+            catch
+            {
+                Save(cfg);
+            }
+        }
+
+        public static void FlushSave()
+        {
+            try
+            {
+                if (_deferredSaveTimer != null && _deferredSaveTimer.IsEnabled)
+                {
+                    _deferredSaveTimer.Stop();
+                }
+                GlassDeskConfig toWrite = _pendingSaveCfg;
+                _pendingSaveCfg = null;
+                if (toWrite != null)
+                {
+                    string json = SerializeConfig(toWrite);
+                    WriteJsonAtomic(json);
                 }
             }
             catch
@@ -763,41 +1102,13 @@ namespace GlassDesk
 
         public static bool RestoreShortcutToDesktop(DockItemConfig item)
         {
-            if (item == null || string.IsNullOrEmpty(item.Path) || !File.Exists(item.Path)) return false;
-            try
-            {
-                string targetPath = item.OriginalDesktopPath;
-                if (string.IsNullOrEmpty(targetPath))
-                {
-                    string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                    targetPath = Path.Combine(desktop, Path.GetFileName(item.Path));
-                }
-                string parentDir = Path.GetDirectoryName(targetPath);
-                if (string.IsNullOrEmpty(parentDir) || !Directory.Exists(parentDir))
-                {
-                    targetPath = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                        Path.GetFileName(item.Path));
-                }
-                try
-                {
-                    File.Copy(item.Path, targetPath, true);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    // Fallback to user's own desktop if Public Desktop requires admin
-                    string fallback = Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                        Path.GetFileName(item.Path));
-                    File.Copy(item.Path, fallback, true);
-                }
-                item.RemovedFromDesktop = false;
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            string actual;
+            return DesktopLayoutManager.RestoreShortcutFileCleanly(item, out actual);
+        }
+
+        public static bool RestoreShortcutToDesktop(DockItemConfig item, out string actualTargetPath)
+        {
+            return DesktopLayoutManager.RestoreShortcutFileCleanly(item, out actualTargetPath);
         }
 
         public static List<DockItemConfig> ScanDesktopShortcuts()
@@ -913,6 +1224,7 @@ namespace GlassDesk
         public byte B { get; set; }
         public bool IsTransparentMode { get; set; }
         public bool IsDarkBackground { get; set; }
+        public bool IsLiquidGlass { get; set; }
         public bool UseDwmRoundCorner { get; set; }
         public uint DwmAbgrColor { get; set; }
         public uint DwmBorderBgr { get; set; }
@@ -1003,6 +1315,116 @@ namespace GlassDesk
             return 32; // default "clear"
         }
 
+        private static readonly Dictionary<string, ResolvedGlassStyle> _styleCache = new Dictionary<string, ResolvedGlassStyle>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, MediaBrush> _featherBrushCache = new Dictionary<string, MediaBrush>(StringComparer.Ordinal);
+        private static readonly Queue<string> _featherCacheOrder = new Queue<string>();
+        private static readonly Dictionary<string, MediaBrush> _liquidBrushCache = new Dictionary<string, MediaBrush>(StringComparer.Ordinal);
+        private static readonly Queue<string> _liquidCacheOrder = new Queue<string>();
+        private static readonly RadialGradientBrush SharedLiquidGlintLight = CreateFrozenLiquidGlint(false);
+        private static readonly RadialGradientBrush SharedLiquidGlintDark = CreateFrozenLiquidGlint(true);
+        private static readonly SolidColorBrush HitTestTransparentBrush = CreateFrozenBrush(1, 128, 128, 128);
+        private static readonly System.Windows.Media.Effects.DropShadowEffect SharedDarkTextShadow = CreateFrozenShadow(MediaColor.FromRgb(0, 0, 0), 1.0, 4.5, 0.88);
+        private static readonly System.Windows.Media.Effects.DropShadowEffect SharedLightTextShadow = CreateFrozenShadow(MediaColor.FromRgb(255, 255, 255), 0.0, 4.0, 0.85);
+
+        private static RadialGradientBrush CreateFrozenLiquidGlint(bool isDark)
+        {
+            RadialGradientBrush rg = new RadialGradientBrush
+            {
+                Center = new MediaPoint(0.5, 0.5),
+                GradientOrigin = new MediaPoint(0.5, 0.36),
+                RadiusX = 0.52,
+                RadiusY = 0.52
+            };
+            if (isDark)
+            {
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(62, 255, 255, 255), 0.0));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(44, 214, 244, 255), 0.32));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(18, 236, 216, 255), 0.66));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+            }
+            else
+            {
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(78, 255, 255, 255), 0.0));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(52, 220, 248, 255), 0.34));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(20, 244, 224, 255), 0.68));
+                rg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+            }
+            rg.Freeze();
+            return rg;
+        }
+
+        public static RadialGradientBrush GetLiquidGlintBrush(bool isDark)
+        {
+            return isDark ? SharedLiquidGlintDark : SharedLiquidGlintLight;
+        }
+
+        public static bool IsLiquidMaterial(ThemeSettings state)
+        {
+            return state != null && string.Equals(state.GlassMaterial, "liquid", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsSidelessBorder(ThemeSettings state)
+        {
+            return state != null && IsSidelessBorder(state.BorderMode);
+        }
+
+        public static bool IsSidelessBorder(string borderMode)
+        {
+            return string.Equals(borderMode, "sideless", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static double GetSidelessFadeFraction(int featherBlend)
+        {
+            int clamped = Math.Max(0, Math.Min(100, featherBlend));
+            // 0% -> sleek 3.5% end taper; 9% -> ~6.2%; 50% -> ~19%; 100% -> dramatic 38% beam fade
+            return 0.035 + (clamped / 100.0) * 0.345;
+        }
+
+        public static MediaBrush BuildSidelessHorizontalFadeMask(int featherBlend)
+        {
+            double frac = GetSidelessFadeFraction(featherBlend);
+            if (frac > 0.46) frac = 0.46;
+            LinearGradientBrush mask = new LinearGradientBrush
+            {
+                StartPoint = new MediaPoint(0, 0.5),
+                EndPoint = new MediaPoint(1, 0.5)
+            };
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 0.0));
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(145, 255, 255, 255), frac * 0.55));
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(255, 255, 255, 255), frac));
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(255, 255, 255, 255), 1.0 - frac));
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(145, 255, 255, 255), 1.0 - frac * 0.55));
+            mask.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+            mask.Freeze();
+            return mask;
+        }
+
+        private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+        {
+            SolidColorBrush br = new SolidColorBrush(MediaColor.FromArgb(a, r, g, b));
+            br.Freeze();
+            return br;
+        }
+
+        private static System.Windows.Media.Effects.DropShadowEffect CreateFrozenShadow(MediaColor color, double depth, double blur, double opacity)
+        {
+            System.Windows.Media.Effects.DropShadowEffect ds = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = color,
+                Direction = 270,
+                ShadowDepth = depth,
+                BlurRadius = blur,
+                Opacity = opacity
+            };
+            ds.Freeze();
+            return ds;
+        }
+
+        public static void ClearStyleCache()
+        {
+            _styleCache.Clear();
+        }
+
         public static ResolvedGlassStyle Resolve(ThemeSettings state)
         {
             return Resolve(state, true);
@@ -1014,6 +1436,7 @@ namespace GlassDesk
 
             byte r, g, b;
             FestivalPalette festPal = allowFestival ? FestivalEngine.GetCurrentActivePalette() : null;
+            string festKey = (allowFestival && festPal != null) ? (FestivalEngine.GetCurrentActiveKey() ?? "") : "";
             if (festPal != null)
             {
                 r = festPal.BaseR;
@@ -1026,27 +1449,44 @@ namespace GlassDesk
             }
 
             int pct = GetEffectiveOpacityPercent(state);
+            string borderMode = state.BorderMode ?? "normal";
+            string borderHex = state.BorderCustomHex ?? "#FFFFFF";
+            int featherBlend = Math.Max(0, Math.Min(100, state.FeatherBlend));
+            bool isLiquid = IsLiquidMaterial(state);
+            bool smoothMode = RenderPerformance.SmoothMode;
+
+            string cacheKey = string.Concat(
+                r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
+                pct.ToString(), "|", borderMode, "|", borderHex, "|",
+                featherBlend.ToString(), "|", festKey, "|", isLiquid ? "L" : "F", "|", smoothMode ? "1" : "0");
+
+            ResolvedGlassStyle cached;
+            if (_styleCache.TryGetValue(cacheKey, out cached))
+            {
+                return cached;
+            }
+
             bool isNone = (pct <= 0);
             byte wpfAlpha = (byte)Math.Max(0, Math.Min(255, Math.Round(pct * 2.55)));
             byte tbAlpha = wpfAlpha;
             byte borderAlpha = isNone ? (byte)0 : (byte)Math.Min(220, 52 + Math.Round(pct * 1.55));
 
-            string borderMode = state.BorderMode ?? "normal";
             bool isFeather = string.Equals(borderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = IsSidelessBorder(borderMode);
             bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
-            int featherBlend = Math.Max(0, Math.Min(100, state.FeatherBlend));
 
-            // In feather mode (all blend levels) or 0% transparent mode, disable the hard rectangular DWM backdrop
-            // so the SDF feathered glass gradient fades smoothly to 0% at every edge with zero hard seam!
-            bool disableDwmBackdrop = isNone || isFeather;
+            // Disable hard rectangular DWM backdrop for 0% opacity, feather, sideless open-ribbon,
+            // liquid crystal glass, or Smooth Mode so Windows 11 NEVER casts a faint rectangular outer frame!
+            bool disableDwmBackdrop = isNone || isFeather || isSideless || isLiquid || smoothMode;
 
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
-            bool isDark = (pct <= 22) || (luma < 118.0);
+            bool isDark = (pct <= (isLiquid ? 28 : 22)) || (luma < 118.0);
 
             ResolvedGlassStyle res = new ResolvedGlassStyle();
             res.R = r; res.G = g; res.B = b;
             res.IsTransparentMode = disableDwmBackdrop;
             res.IsDarkBackground = isDark;
+            res.IsLiquidGlass = isLiquid;
             res.UseDwmRoundCorner = !disableDwmBackdrop;
 
             // Neutral backdrop blur (ACCENT_ENABLE_BLURBEHIND, GradientColor=0) avoids Windows 11's
@@ -1058,12 +1498,12 @@ namespace GlassDesk
                 res.DwmBorderBgr = 0xFFFFFFFE;
                 res.OuterBorderThickness = new Thickness(0);
                 // 1/255 alpha is invisible to the human eye while keeping AllowsTransparency=true windows 100% hit-testable!
-                res.OuterBackground = new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
+                res.OuterBackground = HitTestTransparentBrush;
                 res.OuterBorderBrush = MediaBrushes.Transparent;
             }
-            else if (isFeather)
+            else if (isFeather || isSideless)
             {
-                // Exact per-window SDF feathered brush is generated by BuildFeatheredGlassBrush(w, h, r, ...)
+                // Exact per-window SDF feathered / sideless ribbon brush is generated dynamically
                 res.DwmBorderBgr = 0xFFFFFFFE;
                 res.OuterBorderThickness = new Thickness(0);
                 res.OuterBorderBrush = MediaBrushes.Transparent;
@@ -1072,23 +1512,25 @@ namespace GlassDesk
             else if (isCustomBorder)
             {
                 byte brC, bgC, bbC;
-                if (!TryParseHexRgb(state.BorderCustomHex, out brC, out bgC, out bbC))
+                if (!TryParseHexRgb(borderHex, out brC, out bgC, out bbC))
                 {
                     brC = 255; bgC = 255; bbC = 255;
                 }
                 res.DwmBorderBgr = ((uint)bbC << 16) | ((uint)bgC << 8) | (uint)brC;
                 res.OuterBorderThickness = new Thickness(1.5);
-                res.OuterBorderBrush = new SolidColorBrush(MediaColor.FromArgb(225, brC, bgC, bbC));
+                res.OuterBorderBrush = CreateFrozenBrush(225, brC, bgC, bbC);
 
                 byte hiR = (byte)Math.Min(255, r + 28);
                 byte hiG = (byte)Math.Min(255, g + 28);
                 byte hiB = (byte)Math.Min(255, b + 28);
                 byte topA = (byte)Math.Min(225, wpfAlpha + 14);
                 byte botA = (byte)Math.Max(10, wpfAlpha - 6);
-                res.OuterBackground = new LinearGradientBrush(
+                LinearGradientBrush lg = new LinearGradientBrush(
                     MediaColor.FromArgb(topA, hiR, hiG, hiB),
                     MediaColor.FromArgb(botA, r, g, b),
                     90);
+                lg.Freeze();
+                res.OuterBackground = lg;
             }
             else
             {
@@ -1104,16 +1546,18 @@ namespace GlassDesk
                 byte hiB = (festPal != null) ? festPal.TopB : (byte)Math.Min(255, b + 28);
                 byte topA = (byte)Math.Min(225, wpfAlpha + 14);
                 byte botA = (byte)Math.Max(10, wpfAlpha - 6);
-                res.OuterBackground = new LinearGradientBrush(
+                LinearGradientBrush lg = new LinearGradientBrush(
                     MediaColor.FromArgb(topA, hiR, hiG, hiB),
                     MediaColor.FromArgb(botA, r, g, b),
                     90);
-                res.OuterBorderBrush = new SolidColorBrush(
-                    (festPal != null)
-                        ? MediaColor.FromArgb((byte)Math.Min(205, (int)borderAlpha + 50), festPal.BorderR, festPal.BorderG, festPal.BorderB)
-                        : (isDark
-                            ? MediaColor.FromArgb((byte)Math.Min(110, (int)borderAlpha), 255, 255, 255)
-                            : MediaColor.FromArgb(borderAlpha, 255, 255, 255)));
+                lg.Freeze();
+                res.OuterBackground = lg;
+                MediaColor bc = (festPal != null)
+                    ? MediaColor.FromArgb((byte)Math.Min(205, (int)borderAlpha + 50), festPal.BorderR, festPal.BorderG, festPal.BorderB)
+                    : (isDark
+                        ? MediaColor.FromArgb((byte)Math.Min(110, (int)borderAlpha), 255, 255, 255)
+                        : MediaColor.FromArgb(borderAlpha, 255, 255, 255));
+                res.OuterBorderBrush = CreateFrozenBrush(bc.A, bc.R, bc.G, bc.B);
             }
 
             bool useLightTextShadow = false;
@@ -1121,20 +1565,20 @@ namespace GlassDesk
             {
                 double festLuma = 0.299 * festPal.PrimaryText.R + 0.587 * festPal.PrimaryText.G + 0.114 * festPal.PrimaryText.B;
                 useLightTextShadow = (festLuma >= 150.0);
-                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, festPal.PrimaryText.R, festPal.PrimaryText.G, festPal.PrimaryText.B));
-                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(240, festPal.SecondaryText.R, festPal.SecondaryText.G, festPal.SecondaryText.B));
-                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(36, festPal.BorderR, festPal.BorderG, festPal.BorderB));
-                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(95, festPal.BorderR, festPal.BorderG, festPal.BorderB));
-                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(155, festPal.AccentR, festPal.AccentG, festPal.AccentB));
+                res.PrimaryTextBrush = CreateFrozenBrush(255, festPal.PrimaryText.R, festPal.PrimaryText.G, festPal.PrimaryText.B);
+                res.SecondaryTextBrush = CreateFrozenBrush(240, festPal.SecondaryText.R, festPal.SecondaryText.G, festPal.SecondaryText.B);
+                res.HeaderBgBrush = CreateFrozenBrush(36, festPal.BorderR, festPal.BorderG, festPal.BorderB);
+                res.HeaderBorderBrush = CreateFrozenBrush(95, festPal.BorderR, festPal.BorderG, festPal.BorderB);
+                res.BadgeBgBrush = CreateFrozenBrush(155, festPal.AccentR, festPal.AccentG, festPal.AccentB);
             }
             else if (isDark)
             {
                 useLightTextShadow = true;
-                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, 255, 255, 255));
-                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(238, 236, 236, 246));
-                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(38, 255, 255, 255));
-                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(72, 255, 255, 255));
-                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(140, 32, 30, 48));
+                res.PrimaryTextBrush = CreateFrozenBrush(255, 255, 255, 255);
+                res.SecondaryTextBrush = CreateFrozenBrush(238, 236, 236, 246);
+                res.HeaderBgBrush = CreateFrozenBrush(38, 255, 255, 255);
+                res.HeaderBorderBrush = CreateFrozenBrush(72, 255, 255, 255);
+                res.BadgeBgBrush = CreateFrozenBrush(140, 32, 30, 48);
             }
             else
             {
@@ -1142,49 +1586,44 @@ namespace GlassDesk
                 byte tr = (byte)(r * 0.16);
                 byte tg = (byte)(g * 0.14);
                 byte tb = (byte)(b * 0.18);
-                res.PrimaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(255, tr, tg, tb));
-                res.SecondaryTextBrush = new SolidColorBrush(MediaColor.FromArgb(238, (byte)Math.Min(255, tr + 24), (byte)Math.Min(255, tg + 20), (byte)Math.Min(255, tb + 26)));
-                res.HeaderBgBrush = new SolidColorBrush(MediaColor.FromArgb(36, 255, 255, 255));
-                res.HeaderBorderBrush = new SolidColorBrush(MediaColor.FromArgb(88, 255, 255, 255));
-                res.BadgeBgBrush = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
+                res.PrimaryTextBrush = CreateFrozenBrush(255, tr, tg, tb);
+                res.SecondaryTextBrush = CreateFrozenBrush(238, (byte)Math.Min(255, tr + 24), (byte)Math.Min(255, tg + 20), (byte)Math.Min(255, tb + 26));
+                res.HeaderBgBrush = CreateFrozenBrush(36, 255, 255, 255);
+                res.HeaderBorderBrush = CreateFrozenBrush(88, 255, 255, 255);
+                res.BadgeBgBrush = CreateFrozenBrush(165, 255, 255, 255);
             }
 
             if (useLightTextShadow)
             {
-                res.ButtonRestBgBrush = new SolidColorBrush(MediaColor.FromArgb(120, 22, 20, 34));
-                res.ButtonRestBorderBrush = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
-                System.Windows.Media.Effects.DropShadowEffect ds = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = MediaColor.FromRgb(0, 0, 0),
-                    Direction = 270,
-                    ShadowDepth = 1.0,
-                    BlurRadius = 4.5,
-                    Opacity = 0.88
-                };
-                ds.Freeze();
-                res.TextShadowEffect = ds;
+                res.ButtonRestBgBrush = isLiquid
+                    ? CreateFrozenBrush(smoothMode ? (byte)138 : (byte)96, 30, 34, 52)
+                    : CreateFrozenBrush(smoothMode ? (byte)155 : (byte)120, 22, 20, 34);
+                res.ButtonRestBorderBrush = isLiquid
+                    ? CreateFrozenBrush(215, 240, 250, 255)
+                    : CreateFrozenBrush(165, 255, 255, 255);
+                // Keep crisp shared shadow in standard mode (or when very transparent even in smooth mode so 0% stays legible)
+                res.TextShadowEffect = (smoothMode && pct > 18) ? null : SharedDarkTextShadow;
             }
             else
             {
-                res.ButtonRestBgBrush = new SolidColorBrush(MediaColor.FromArgb(135, 255, 255, 255));
-                res.ButtonRestBorderBrush = new SolidColorBrush(MediaColor.FromArgb(175, 110, 96, 145));
-                System.Windows.Media.Effects.DropShadowEffect ds = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    Color = MediaColor.FromRgb(255, 255, 255),
-                    Direction = 270,
-                    ShadowDepth = 0.0,
-                    BlurRadius = 4.0,
-                    Opacity = 0.85
-                };
-                ds.Freeze();
-                res.TextShadowEffect = ds;
+                res.ButtonRestBgBrush = isLiquid
+                    ? CreateFrozenBrush(smoothMode ? (byte)158 : (byte)118, 255, 255, 255)
+                    : CreateFrozenBrush(smoothMode ? (byte)165 : (byte)135, 255, 255, 255);
+                res.ButtonRestBorderBrush = isLiquid
+                    ? CreateFrozenBrush(225, 255, 255, 255)
+                    : CreateFrozenBrush(175, 110, 96, 145);
+                res.TextShadowEffect = smoothMode ? null : SharedLightTextShadow;
             }
-            res.ButtonRestBgBrush.Freeze();
-            res.ButtonRestBorderBrush.Freeze();
 
-            res.AccentSolidBrush = new SolidColorBrush(MediaColor.FromArgb(210, r, g, b));
-            res.DropOverlayBgBrush = new SolidColorBrush(MediaColor.FromArgb(160, r, g, b));
+            res.AccentSolidBrush = CreateFrozenBrush(210, r, g, b);
+            res.DropOverlayBgBrush = CreateFrozenBrush(160, r, g, b);
             res.TaskbarRgbaHex = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", r, g, b, tbAlpha);
+
+            if (_styleCache.Count >= 24)
+            {
+                _styleCache.Clear();
+            }
+            _styleCache[cacheKey] = res;
             return res;
         }
 
@@ -1380,6 +1819,20 @@ namespace GlassDesk
             };
             borderMenu.Items.Add(featherMi);
 
+            MenuItem sidelessMi = new MenuItem
+            {
+                Header = L.T("border_sideless"),
+                IsCheckable = true,
+                IsChecked = IsSidelessBorder(curMode)
+            };
+            sidelessMi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.BorderMode = "sideless";
+                onApply(next, syncAll, syncTaskbar);
+            };
+            borderMenu.Items.Add(sidelessMi);
+
             borderMenu.Items.Add(new Separator());
 
             MenuItem blendSub = new MenuItem { Header = L.T("border_blend_menu") };
@@ -1394,12 +1847,51 @@ namespace GlassDesk
                 {
                     Header = L.F("blend_custom_slider", Math.Max(0, Math.Min(100, activeTheme.FeatherBlend))),
                     IsCheckable = true,
-                    IsChecked = string.Equals(curMode, "feather", StringComparison.OrdinalIgnoreCase)
+                    IsChecked = string.Equals(curMode, "feather", StringComparison.OrdinalIgnoreCase) || IsSidelessBorder(curMode)
                 };
                 sliderMi.Click += delegate { onOpenCustomFeatherSlider(); };
                 blendSub.Items.Add(sliderMi);
             }
             borderMenu.Items.Add(blendSub);
+        }
+
+        public static void PopulateWpfMaterialMenu(
+            MenuItem materialMenu,
+            ThemeSettings activeTheme,
+            bool syncAll,
+            bool syncTaskbar,
+            Action<ThemeSettings, bool, bool> onApply)
+        {
+            materialMenu.Items.Clear();
+            bool isLiquid = IsLiquidMaterial(activeTheme);
+
+            MenuItem frostedMi = new MenuItem
+            {
+                Header = L.T("mat_frosted"),
+                IsCheckable = true,
+                IsChecked = !isLiquid
+            };
+            frostedMi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.GlassMaterial = "frosted";
+                onApply(next, syncAll, syncTaskbar);
+            };
+            materialMenu.Items.Add(frostedMi);
+
+            MenuItem liquidMi = new MenuItem
+            {
+                Header = L.T("mat_liquid"),
+                IsCheckable = true,
+                IsChecked = isLiquid
+            };
+            liquidMi.Click += delegate
+            {
+                ThemeSettings next = activeTheme.Clone();
+                next.GlassMaterial = "liquid";
+                onApply(next, syncAll, syncTaskbar);
+            };
+            materialMenu.Items.Add(liquidMi);
         }
 
         public static void PopulateWpfLanguageMenu(MenuItem langMenu, Action<string> onSelectLang)
@@ -1431,17 +1923,17 @@ namespace GlassDesk
             bool syncTaskbar,
             Action<ThemeSettings, bool, bool> onApply)
         {
-            bool isFeather = string.Equals(activeTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isFeatherOrSideless = string.Equals(activeTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase) || IsSidelessBorder(activeTheme.BorderMode);
             MenuItem mi = new MenuItem
             {
                 Header = label,
                 IsCheckable = true,
-                IsChecked = isFeather && activeTheme.FeatherBlend == blend
+                IsChecked = isFeatherOrSideless && activeTheme.FeatherBlend == blend
             };
             mi.Click += delegate
             {
                 ThemeSettings next = activeTheme.Clone();
-                next.BorderMode = "feather";
+                if (!IsSidelessBorder(next.BorderMode)) next.BorderMode = "feather";
                 next.FeatherBlend = blend;
                 onApply(next, syncAll, syncTaskbar);
             };
@@ -1517,21 +2009,50 @@ namespace GlassDesk
             int opacityPercent,
             int featherBlend)
         {
+            return BuildFeatheredGlassBrush(widthDip, heightDip, cornerRadiusDip, r, g, b, opacityPercent, featherBlend, false);
+        }
+
+        public static MediaBrush BuildFeatheredGlassBrush(
+            double widthDip,
+            double heightDip,
+            double cornerRadiusDip,
+            byte r,
+            byte g,
+            byte b,
+            int opacityPercent,
+            int featherBlend,
+            bool fastDraft)
+        {
             int pct = Math.Max(0, Math.Min(100, opacityPercent));
             if (pct <= 0)
             {
-                return new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
+                return HitTestTransparentBrush;
+            }
+
+            double wDip = Math.Max(40.0, widthDip);
+            double hDip = Math.Max(40.0, heightDip);
+            int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
+            double resScale = (fastDraft || RenderPerformance.SmoothMode) ? 0.28 : 0.45;
+            int bw = Math.Max(28, (int)Math.Round(wDip * resScale));
+            int bh = Math.Max(20, (int)Math.Round(hDip * resScale));
+            int rKey = (int)Math.Round(cornerRadiusDip * 2.0);
+
+            string cacheKey = string.Concat(
+                bw.ToString(), "x", bh.ToString(), "|", rKey.ToString(), "|",
+                r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
+                pct.ToString(), "|", clampedBlend.ToString());
+
+            MediaBrush cached;
+            if (_featherBrushCache.TryGetValue(cacheKey, out cached))
+            {
+                return cached;
             }
 
             // Smooth continuous core opacity spanning 1%..100%
             double maxAlpha = Math.Min(255.0, Math.Round(pct * 2.65));
-
-            double wDip = Math.Max(40.0, widthDip);
-            double hDip = Math.Max(40.0, heightDip);
             double minDim = Math.Min(wDip, hDip);
 
             // Smooth continuous feather blend spanning 0%..100% proportionally to component size!
-            int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
             double bFrac = clampedBlend / 100.0;
             double halfMin = minDim * 0.5;
             double featherDip = (clampedBlend <= 0) ? 1.5 : Math.Max(2.0, halfMin * (0.08 + 0.92 * bFrac));
@@ -1539,9 +2060,15 @@ namespace GlassDesk
             double peakScale = (bFrac > 0.78) ? (1.0 - 0.10 * ((bFrac - 0.78) / 0.22)) : 1.0;
             maxAlpha *= peakScale;
 
-            // Render at 1/2 resolution (super fast ~1ms, GPU bilinear upscale makes gradients ultra-smooth)
-            int bw = Math.Max(32, (int)Math.Round(wDip * 0.5));
-            int bh = Math.Max(24, (int)Math.Round(hDip * 0.5));
+            // Precompute 256-entry smoothstep^falloffPow LUT (~10x faster than per-pixel Math.Pow!)
+            double[] alphaLut = new double[257];
+            for (int i = 0; i <= 256; i++)
+            {
+                double tt = i / 256.0;
+                double sm = tt * tt * (3.0 - 2.0 * tt);
+                alphaLut[i] = Math.Pow(sm, falloffPow);
+            }
+
             double scaleX = bw / wDip;
             double scaleY = bh / hDip;
             double scaleAvg = (scaleX + scaleY) * 0.5;
@@ -1550,20 +2077,24 @@ namespace GlassDesk
             double halfH = bh * 0.5;
             double radPx = Math.Max(0.0, Math.Min(Math.Min(halfW, halfH), cornerRadiusDip * scaleAvg));
             double featherPx = Math.Max(2.0, featherDip * scaleAvg);
+            double invFeatherPx = 1.0 / featherPx;
             double bx = Math.Max(0.0, halfW - radPx);
             double by = Math.Max(0.0, halfH - radPx);
+            bool addGrain = !fastDraft && !RenderPerformance.SmoothMode;
 
             byte[] pixels = new byte[bw * bh * 4];
             int stride = bw * 4;
-            // Subtle deterministic frosted grain
             for (int y = 0; y < bh; y++)
             {
                 double py = Math.Abs((y + 0.5) - halfH);
                 double dy = py - by;
-                double vGrad = 1.0 + 0.10 * (1.0 - (double)y / bh); // gentle top glass highlight
-                double cr = Math.Min(255.0, r * vGrad + 8.0 * (1.0 - (double)y / bh));
-                double cg = Math.Min(255.0, g * vGrad + 8.0 * (1.0 - (double)y / bh));
-                double cb = Math.Min(255.0, b * vGrad + 8.0 * (1.0 - (double)y / bh));
+                double topFactor = 1.0 - (double)y / bh;
+                double vGrad = 1.0 + 0.10 * topFactor; // gentle top glass highlight
+                double cr = Math.Min(255.0, r * vGrad + 8.0 * topFactor);
+                double cg = Math.Min(255.0, g * vGrad + 8.0 * topFactor);
+                double cb = Math.Min(255.0, b * vGrad + 8.0 * topFactor);
+                double qy = (dy > 0.0) ? dy : 0.0;
+                double qySq = qy * qy;
 
                 int rowBase = y * stride;
                 for (int x = 0; x < bw; x++)
@@ -1571,35 +2102,53 @@ namespace GlassDesk
                     double px = Math.Abs((x + 0.5) - halfW);
                     double dx = px - bx;
 
-                    // Exact Signed Distance Field (SDF) for a rounded rectangle:
-                    // negative inside, 0 on outer edge, positive outside
-                    double qx = Math.Max(dx, 0.0);
-                    double qy = Math.Max(dy, 0.0);
-                    double sdf = Math.Sqrt(qx * qx + qy * qy) + Math.Min(Math.Max(dx, dy), 0.0) - radPx;
+                    double sdf;
+                    if (dx > 0.0 && qy > 0.0)
+                    {
+                        sdf = Math.Sqrt(dx * dx + qySq) - radPx;
+                    }
+                    else
+                    {
+                        sdf = (dx > dy ? dx : dy) - radPx;
+                    }
 
                     // Inset by 0.75px so the very outermost pixel ring is strictly 0% alpha (zero seam)
                     double distInside = -sdf - 0.75;
                     if (distInside <= 0.0) continue;
 
-                    double t = distInside / featherPx;
-                    if (t > 1.0) t = 1.0;
+                    double alphaFactor;
+                    if (distInside >= featherPx)
+                    {
+                        alphaFactor = 1.0;
+                    }
+                    else
+                    {
+                        int lutIdx = (int)(distInside * invFeatherPx * 256.0);
+                        if (lutIdx < 0) lutIdx = 0;
+                        else if (lutIdx > 256) lutIdx = 256;
+                        alphaFactor = alphaLut[lutIdx];
+                    }
 
-                    // Smoothstep C1 falloff + gentle ease curve for silky vapor-like fade into wallpaper
-                    double smooth = t * t * (3.0 - 2.0 * t);
-                    double alphaFactor = Math.Pow(smooth, falloffPow);
-
-                    // Delicate frosted noise scaled by alphaFactor so outer edges stay 100% clean
-                    int hash = ((x * 73856093) ^ (y * 19349663)) & 255;
-                    double grain = ((hash / 255.0) - 0.5) * 10.0 * alphaFactor;
+                    double grain = 0.0;
+                    if (addGrain)
+                    {
+                        int hash = ((x * 73856093) ^ (y * 19349663)) & 255;
+                        grain = ((hash * (1.0 / 255.0)) - 0.5) * 10.0 * alphaFactor;
+                    }
 
                     double aOut = maxAlpha * alphaFactor;
-                    double premul = aOut / 255.0;
+                    double premul = aOut * (1.0 / 255.0);
+
+                    int bv = (int)((cb + grain) * premul + 0.5);
+                    int gv = (int)((cg + grain) * premul + 0.5);
+                    int rv = (int)((cr + grain) * premul + 0.5);
+                    int av = (int)(aOut + 0.5);
 
                     int idx = rowBase + x * 4;
-                    pixels[idx]     = (byte)Math.Max(0, Math.Min(255, Math.Round((cb + grain) * premul)));
-                    pixels[idx + 1] = (byte)Math.Max(0, Math.Min(255, Math.Round((cg + grain) * premul)));
-                    pixels[idx + 2] = (byte)Math.Max(0, Math.Min(255, Math.Round((cr + grain) * premul)));
-                    pixels[idx + 3] = (byte)Math.Max(0, Math.Min(255, Math.Round(aOut)));
+                    pixels[idx]     = (byte)(bv < 0 ? 0 : (bv > 255 ? 255 : bv));
+                    pixels[idx + 1] = (byte)(gv < 0 ? 0 : (gv > 255 ? 255 : gv));
+                    pixels[idx + 2] = (byte)(rv < 0 ? 0 : (rv > 255 ? 255 : rv));
+                    pixels[idx + 3] = (byte)(av < 0 ? 0 : (av > 255 ? 255 : av));
                 }
             }
 
@@ -1608,6 +2157,17 @@ namespace GlassDesk
             ImageBrush brush = new ImageBrush(bmp);
             brush.Stretch = Stretch.Fill;
             brush.Freeze();
+
+            if (!fastDraft)
+            {
+                if (_featherBrushCache.Count >= 24 && _featherCacheOrder.Count > 0)
+                {
+                    string oldest = _featherCacheOrder.Dequeue();
+                    _featherBrushCache.Remove(oldest);
+                }
+                _featherBrushCache[cacheKey] = brush;
+                _featherCacheOrder.Enqueue(cacheKey);
+            }
             return brush;
         }
 
@@ -1616,7 +2176,7 @@ namespace GlassDesk
             int pct = Math.Max(0, Math.Min(100, opacityPercent));
             if (pct <= 0)
             {
-                return new SolidColorBrush(MediaColor.FromArgb(1, 128, 128, 128));
+                return HitTestTransparentBrush;
             }
 
             byte baseAlpha = (byte)Math.Max(1, Math.Min(255, Math.Round(pct * 2.55)));
@@ -1641,6 +2201,7 @@ namespace GlassDesk
                 rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(centerA, hiR, hiG, hiB), 0.0));
                 rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Round((centerA + edgeA) * 0.55), r, g, b), 0.66));
                 rad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(edgeA, r, g, b), 1.0));
+                rad.Freeze();
                 return rad;
             }
 
@@ -1652,7 +2213,603 @@ namespace GlassDesk
             grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Min(230, baseAlpha + 20), hiR, hiG, hiB), 0.0));
             grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(baseAlpha, r, g, b), 0.55));
             grad.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Min(230, baseAlpha + 10), (byte)(r * 0.92), (byte)(g * 0.92), (byte)(b * 0.95)), 1.0));
+            grad.Freeze();
             return grad;
+        }
+
+        /// <summary>
+        /// Renders a frosted-glass open horizontal ribbon ("sideless" border mode):
+        /// two crisp parallel top &amp; bottom glass rims with ZERO left/right vertical walls,
+        /// smoothly fading out into the wallpaper at both horizontal ends.
+        /// </summary>
+        public static MediaBrush BuildSidelessFrostedBrush(
+            double widthDip,
+            double heightDip,
+            byte r,
+            byte g,
+            byte b,
+            int opacityPercent,
+            int featherBlend,
+            bool isDark,
+            bool fastDraft)
+        {
+            int pct = Math.Max(0, Math.Min(100, opacityPercent));
+            if (pct <= 0) return HitTestTransparentBrush;
+
+            double wDip = Math.Max(40.0, widthDip);
+            double hDip = Math.Max(24.0, heightDip);
+            int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
+            double resScale = (fastDraft || RenderPerformance.SmoothMode) ? 0.34 : 0.70;
+            int bw = Math.Max(36, Math.Min(1100, (int)Math.Round(wDip * resScale)));
+            int bh = Math.Max(24, Math.Min(680, (int)Math.Round(hDip * resScale)));
+
+            string cacheKey = string.Concat(
+                "SF|", bw.ToString(), "x", bh.ToString(), "|",
+                r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
+                pct.ToString(), "|", clampedBlend.ToString(), "|", isDark ? "1" : "0");
+
+            MediaBrush cached;
+            if (_featherBrushCache.TryGetValue(cacheKey, out cached)) return cached;
+
+            double opFrac = pct / 100.0;
+            double baseAlpha = Math.Min(235.0, Math.Round(pct * 2.48));
+            double fadeDip = Math.Max(14.0, wDip * GetSidelessFadeFraction(clampedBlend));
+            double scaleX = bw / wDip;
+            double scaleY = bh / hDip;
+            double fadePx = Math.Max(4.0, fadeDip * scaleX);
+            double invFadePx = 1.0 / fadePx;
+            double rimTopPx = Math.Max(2.35, 2.55 * scaleY);
+            double rimBotPx = Math.Max(2.15, 2.30 * scaleY);
+            double padY = 1.0; // strict 0-alpha top/bottom outermost pixel ring for silky AA
+            bool addGrain = !fastDraft && !RenderPerformance.SmoothMode;
+
+            // Precompute horizontal smoothstep fade LUT (x=0 and x=bw-1 strictly 0 alpha!)
+            double[] xFade = new double[bw];
+            for (int x = 0; x < bw; x++)
+            {
+                double distEdge = Math.Min(x + 0.5, bw - (x + 0.5)) - 1.0;
+                if (distEdge <= 0.0) { xFade[x] = 0.0; continue; }
+                if (distEdge >= fadePx) { xFade[x] = 1.0; continue; }
+                double t = distEdge * invFadePx;
+                double sm = t * t * (3.0 - 2.0 * t);
+                xFade[x] = sm * Math.Pow(sm, 0.25);
+            }
+
+            double hiR = Math.Min(255.0, r + 30.0);
+            double hiG = Math.Min(255.0, g + 30.0);
+            double hiB = Math.Min(255.0, b + 32.0);
+            double rimBaseA = isDark ? (95.0 + opFrac * 110.0) : (120.0 + opFrac * 115.0);
+
+            byte[] pixels = new byte[bw * bh * 4];
+            int stride = bw * 4;
+            for (int y = 0; y < bh; y++)
+            {
+                double yc = y + 0.5;
+                double dTop = yc - padY;
+                double dBot = (bh - padY) - yc;
+                if (dTop <= 0.0 || dBot <= 0.0) continue;
+
+                double vAA = 1.0;
+                if (dTop < 1.0) vAA = dTop;
+                else if (dBot < 1.0) vAA = dBot;
+
+                double yFrac = dTop / Math.Max(1.0, bh - padY * 2.0);
+                double cr = hiR * (1.0 - yFrac * 0.85) + r * (yFrac * 0.85);
+                double cg = hiG * (1.0 - yFrac * 0.85) + g * (yFrac * 0.85);
+                double cb = hiB * (1.0 - yFrac * 0.85) + b * (yFrac * 0.85);
+                double rowAlpha = baseAlpha * (1.06 - 0.10 * yFrac);
+
+                // Crisp parallel top & bottom glass edge hairlines (zero vertical side borders!)
+                double rimMix = 0.0;
+                double rimAlphaBoost = 0.0;
+                if (dTop < rimTopPx)
+                {
+                    double rt = 1.0 - (dTop / rimTopPx);
+                    rimMix = Math.Sqrt(rt) * 0.84;
+                    rimAlphaBoost = rimBaseA * Math.Sqrt(rt);
+                }
+                else if (dBot < rimBotPx)
+                {
+                    double rb = 1.0 - (dBot / rimBotPx);
+                    rimMix = Math.Sqrt(rb) * 0.68;
+                    rimAlphaBoost = rimBaseA * 0.82 * Math.Sqrt(rb);
+                }
+                // Subtle soft inner reflection band just below top line
+                else if (dTop < rimTopPx * 6.0)
+                {
+                    double gt = 1.0 - ((dTop - rimTopPx) / (rimTopPx * 5.0));
+                    rimMix = gt * gt * 0.16;
+                }
+
+                double rr = cr * (1.0 - rimMix) + 255.0 * rimMix;
+                double gg = cg * (1.0 - rimMix) + 255.0 * rimMix;
+                double bb = cb * (1.0 - rimMix) + 255.0 * rimMix;
+                double ra = Math.Min(250.0, rowAlpha + rimAlphaBoost) * vAA;
+
+                int rowBase = y * stride;
+                for (int x = 0; x < bw; x++)
+                {
+                    double xf = xFade[x];
+                    if (xf <= 0.0) continue;
+
+                    double grain = 0.0;
+                    if (addGrain && rimMix < 0.25)
+                    {
+                        int hash = ((x * 73856093) ^ (y * 19349663)) & 255;
+                        grain = ((hash * (1.0 / 255.0)) - 0.5) * 9.0 * xf;
+                    }
+
+                    double aOut = ra * xf;
+                    double premul = aOut * (1.0 / 255.0);
+                    int bv = (int)((bb + grain) * premul + 0.5);
+                    int gv = (int)((gg + grain) * premul + 0.5);
+                    int rv = (int)((rr + grain) * premul + 0.5);
+                    int av = (int)(aOut + 0.5);
+
+                    int idx = rowBase + x * 4;
+                    pixels[idx]     = (byte)(bv < 0 ? 0 : (bv > 255 ? 255 : bv));
+                    pixels[idx + 1] = (byte)(gv < 0 ? 0 : (gv > 255 ? 255 : gv));
+                    pixels[idx + 2] = (byte)(rv < 0 ? 0 : (rv > 255 ? 255 : rv));
+                    pixels[idx + 3] = (byte)(av < 0 ? 0 : (av > 255 ? 255 : av));
+                }
+            }
+
+            BitmapSource bmp = BitmapSource.Create(bw, bh, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+            bmp.Freeze();
+            ImageBrush brush = new ImageBrush(bmp);
+            brush.Stretch = Stretch.Fill;
+            brush.Freeze();
+
+            if (!fastDraft)
+            {
+                if (_featherBrushCache.Count >= 24 && _featherCacheOrder.Count > 0)
+                {
+                    _featherBrushCache.Remove(_featherCacheOrder.Dequeue());
+                }
+                _featherBrushCache[cacheKey] = brush;
+                _featherCacheOrder.Enqueue(cacheKey);
+            }
+            return brush;
+        }
+
+        /// <summary>
+        /// Synthesizes Apple macOS Tahoe / iOS 26 style "Liquid Glass" (high-clarity crystal lens,
+        /// Fresnel edge brightening, curved top convex meniscus highlight, inner depth shadow,
+        /// and restrained cyan/violet/white prismatic micro-bevel dispersion) in exact DIP space
+        /// with a strict 0-alpha outer pixel ring (zero rectangular corner ghosting!).
+        /// Supports normal, custom, feather, and sideless (parallel top/bottom glass planes) modes.
+        /// </summary>
+        public static MediaBrush BuildLiquidGlassBrush(
+            double widthDip,
+            double heightDip,
+            double cornerRadiusDip,
+            byte r,
+            byte g,
+            byte b,
+            int opacityPercent,
+            string borderMode,
+            int featherBlend,
+            string borderCustomHex,
+            bool fastDraft)
+        {
+            int pct = Math.Max(0, Math.Min(100, opacityPercent));
+            if (pct <= 0)
+            {
+                return HitTestTransparentBrush;
+            }
+
+            double wDip = Math.Max(40.0, widthDip);
+            double hDip = Math.Max(24.0, heightDip);
+            string bMode = string.IsNullOrEmpty(borderMode) ? "normal" : borderMode;
+            bool isFeather = string.Equals(bMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = IsSidelessBorder(bMode);
+            bool isCustom = string.Equals(bMode, "custom", StringComparison.OrdinalIgnoreCase);
+            int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
+            string customHex = isCustom ? (borderCustomHex ?? "#FFFFFF") : "";
+
+            double resScale = (fastDraft || RenderPerformance.SmoothMode) ? 0.32 : ((isFeather || isSideless) ? 0.72 : 0.85);
+            int bw = Math.Max(36, Math.Min(1100, (int)Math.Round(wDip * resScale)));
+            int bh = Math.Max(24, Math.Min(680, (int)Math.Round(hDip * resScale)));
+            int rKey = isSideless ? 0 : (int)Math.Round(cornerRadiusDip * 2.0);
+
+            string cacheKey = string.Concat(
+                "L3|", bw.ToString(), "x", bh.ToString(), "|", rKey.ToString(), "|",
+                r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
+                pct.ToString(), "|", bMode, "|", clampedBlend.ToString(), "|", customHex);
+
+            MediaBrush cached;
+            if (_liquidBrushCache.TryGetValue(cacheKey, out cached))
+            {
+                return cached;
+            }
+
+            byte cbr = 255, cbg = 255, cbb = 255;
+            if (isCustom) TryParseHexRgb(customHex, out cbr, out cbg, out cbb);
+
+            double dipPerPxX = wDip / bw;
+            double dipPerPxY = hDip / bh;
+            double dipPerPxAvg = (dipPerPxX + dipPerPxY) * 0.5;
+            // Strict >=1.25px empty safety margin around the entire bitmap so bilinear filtering NEVER shows a rectangular box!
+            double insetDip = Math.Max(1.25 * dipPerPxAvg, 1.2);
+            double innerHalfW = Math.Max(1.0, wDip * 0.5 - insetDip);
+            double innerHalfH = Math.Max(1.0, hDip * 0.5 - insetDip);
+            double radDip = Math.Max(0.0, Math.Min(Math.Min(innerHalfW, innerHalfH), cornerRadiusDip));
+            double bx = Math.Max(0.0, innerHalfW - radDip);
+            double by = Math.Max(0.0, innerHalfH - radDip);
+
+            double opFrac = pct / 100.0;
+            double coreAlpha = Math.Min(232.0, 8.0 + Math.Pow(opFrac, 1.08) * 168.0);
+            double specStrength = Math.Min(1.08, 0.52 + opFrac * 0.65);
+            double rimBandDip = Math.Max(11.0, Math.Min(26.0, Math.Min(wDip, hDip) * 0.25));
+            double invRimBandDip = 1.0 / rimBandDip;
+
+            double bevelWidthDip = Math.Max(1.4 * dipPerPxAvg, 1.85);
+            double innerSpecDip = Math.Max(2.8 * dipPerPxAvg, 4.4);
+            double prismWidthDip = Math.Max(3.6 * dipPerPxAvg, 6.4);
+            double recessEndDip = Math.Max(6.0 * dipPerPxAvg, 12.0);
+            double aaDip = Math.Max(1.1 * dipPerPxAvg, 1.0);
+
+            double baseR = r * 0.84 + 255.0 * 0.16;
+            double baseG = g * 0.86 + 255.0 * 0.14;
+            double baseB = Math.Min(255.0, b * 0.88 + 255.0 * 0.16);
+            double invBw = 1.0 / Math.Max(1, bw);
+
+            byte[] pixels = new byte[bw * bh * 4];
+            int stride = bw * 4;
+
+            if (isSideless)
+            {
+                // Open parallel double-plane Liquid Glass ribbon: razor-sharp top & bottom crystal rims,
+                // sculpted vertical Fresnel + curved meniscus + delicate prismatic sheen, ZERO vertical side borders!
+                double fadeDip = Math.Max(14.0, wDip * GetSidelessFadeFraction(clampedBlend));
+                double invFadeDip = 1.0 / fadeDip;
+                double[] xFade = new double[bw];
+                for (int x = 0; x < bw; x++)
+                {
+                    double xDip = (x + 0.5) * dipPerPxX;
+                    double distSide = Math.Min(xDip, wDip - xDip) - insetDip;
+                    if (distSide <= 0.0) { xFade[x] = 0.0; continue; }
+                    if (distSide >= fadeDip) { xFade[x] = 1.0; continue; }
+                    double t = distSide * invFadeDip;
+                    double sm = t * t * (3.0 - 2.0 * t);
+                    xFade[x] = sm * Math.Pow(sm, 0.25);
+                }
+
+                double spanH = Math.Max(1.0, hDip - insetDip * 2.0);
+                for (int y = 0; y < bh; y++)
+                {
+                    double yDip = (y + 0.5) * dipPerPxY;
+                    double dTop = yDip - insetDip;
+                    double dBot = (hDip - insetDip) - yDip;
+                    if (dTop <= 0.0 || dBot <= 0.0) continue;
+
+                    double distV = (dTop < dBot) ? dTop : dBot;
+                    double vEdge = (distV >= aaDip) ? 1.0 : (distV / aaDip);
+                    bool nearTop = (dTop <= dBot);
+                    double yFrac = dTop / spanH;
+
+                    double skyLift = (1.0 - yFrac) * (1.0 - yFrac) * 0.24;
+                    double botBounce = (yFrac > 0.74) ? ((yFrac - 0.74) / 0.26) : 0.0;
+                    botBounce = botBounce * botBounce * 0.30;
+
+                    double meniscusY = 0.0;
+                    if (yFrac < 0.36)
+                    {
+                        double mt = 1.0 - (yFrac / 0.36);
+                        meniscusY = mt * mt * mt;
+                    }
+
+                    double fresnel = 0.0;
+                    if (distV < rimBandDip)
+                    {
+                        double ft = 1.0 - (distV * invRimBandDip);
+                        fresnel = ft * ft * ft;
+                    }
+
+                    double rimDir = nearTop ? 1.06 : 0.86;
+                    double recess = 0.0;
+                    if (distV > bevelWidthDip && distV < recessEndDip)
+                    {
+                        double rt = (distV - bevelWidthDip) / Math.Max(0.5, recessEndDip - bevelWidthDip);
+                        double bell = 4.0 * rt * (1.0 - rt);
+                        recess = bell * (nearTop ? 0.09 : 0.21) * specStrength;
+                    }
+
+                    double bevel = 0.0;
+                    double prismMask = 0.0;
+                    if (distV < bevelWidthDip)
+                    {
+                        double bt = 1.0 - (distV / bevelWidthDip);
+                        bevel = Math.Sqrt(bt) * 0.96 * rimDir * specStrength;
+                    }
+                    else if (distV < innerSpecDip)
+                    {
+                        double it = 1.0 - ((distV - bevelWidthDip) / Math.Max(0.5, innerSpecDip - bevelWidthDip));
+                        bevel = it * it * 0.28 * rimDir * specStrength;
+                    }
+                    if (distV < prismWidthDip)
+                    {
+                        double pt = 1.0 - (distV / prismWidthDip);
+                        prismMask = pt * pt * 0.42 * specStrength;
+                    }
+
+                    int rowBase = y * stride;
+                    for (int x = 0; x < bw; x++)
+                    {
+                        double xf = xFade[x];
+                        if (xf <= 0.0) continue;
+
+                        double u = x * invBw;
+                        double diagPos = u * 0.85 + yFrac * 0.45;
+                        double diagBand = 1.0 - Math.Abs(diagPos - 0.36) * 3.8;
+                        double diagSheen = (diagBand > 0.0) ? (diagBand * diagBand * 0.12 * specStrength) : 0.0;
+                        double meniscus = meniscusY * 0.42 * specStrength;
+
+                        // Gentle iridescent cyan <-> soft violet sweep along the two parallel horizontal glass planes
+                        double prismPhase = (nearTop ? 0.48 : -0.44) + (u - 0.5) * 0.85;
+                        double cyanLobe = Math.Max(0.0, Math.Min(1.2, prismPhase));
+                        double violetLobe = Math.Max(0.0, Math.Min(1.2, -prismPhase));
+                        double dispR = (-24.0 * cyanLobe + 40.0 * violetLobe) * prismMask;
+                        double dispG = (26.0 * cyanLobe - 5.0 * violetLobe) * prismMask;
+                        double dispB = (54.0 * cyanLobe + 48.0 * violetLobe) * prismMask;
+
+                        double whiteMix = Math.Min(0.92, meniscus + diagSheen + fresnel * (0.34 + 0.24 * rimDir) * specStrength + botBounce * 0.36 + skyLift * 0.24);
+                        double cr = baseR * (1.0 - whiteMix) + 255.0 * whiteMix;
+                        double cg = baseG * (1.0 - whiteMix) + 255.0 * whiteMix;
+                        double cb = baseB * (1.0 - whiteMix) + 255.0 * whiteMix;
+
+                        cr = cr * (1.0 - recess) + dispR;
+                        cg = cg * (1.0 - recess) + dispG;
+                        cb = cb * (1.0 - recess) + dispB;
+
+                        if (bevel > 0.001)
+                        {
+                            double bMix = Math.Min(0.97, bevel);
+                            cr = cr * (1.0 - bMix) + (255.0 + dispR * 0.45) * bMix;
+                            cg = cg * (1.0 - bMix) + (255.0 + dispG * 0.45) * bMix;
+                            cb = cb * (1.0 - bMix) + (255.0 + dispB * 0.45) * bMix;
+                        }
+
+                        double alphaBoost = fresnel * 78.0 * specStrength + meniscus * 56.0 + diagSheen * 46.0 + bevel * 195.0 + botBounce * 32.0;
+                        double aOut = Math.Min(253.0, coreAlpha + alphaBoost) * vEdge * xf;
+                        double premul = aOut * (1.0 / 255.0);
+
+                        int bv = (int)(cb * premul + 0.5);
+                        int gv = (int)(cg * premul + 0.5);
+                        int rv = (int)(cr * premul + 0.5);
+                        int av = (int)(aOut + 0.5);
+
+                        int idx = rowBase + x * 4;
+                        pixels[idx]     = (byte)(bv < 0 ? 0 : (bv > 255 ? 255 : bv));
+                        pixels[idx + 1] = (byte)(gv < 0 ? 0 : (gv > 255 ? 255 : gv));
+                        pixels[idx + 2] = (byte)(rv < 0 ? 0 : (rv > 255 ? 255 : rv));
+                        pixels[idx + 3] = (byte)(av < 0 ? 0 : (av > 255 ? 255 : av));
+                    }
+                }
+            }
+            else
+            {
+                double featherDip = 1.2;
+                double invFeatherDip = 1.0 / featherDip;
+                double[] featherLut = null;
+                if (isFeather)
+                {
+                    double bFrac = clampedBlend / 100.0;
+                    double halfMin = Math.Min(innerHalfW, innerHalfH);
+                    featherDip = (clampedBlend <= 0) ? 2.2 : Math.Max(3.2, halfMin * (0.05 + 0.60 * bFrac));
+                    invFeatherDip = 1.0 / featherDip;
+                    double falloffPow = 1.0 + 0.42 * bFrac;
+                    featherLut = new double[257];
+                    for (int i = 0; i <= 256; i++)
+                    {
+                        double tt = i / 256.0;
+                        double sm = tt * tt * (3.0 - 2.0 * tt);
+                        featherLut[i] = Math.Pow(sm, falloffPow);
+                    }
+                }
+
+                double[] meniscusXLut = new double[bw];
+                double invInnerHalfW = 1.0 / Math.Max(1.0, innerHalfW);
+                for (int x = 0; x < bw; x++)
+                {
+                    double xNorm = Math.Min(1.0, Math.Abs((x + 0.5) * dipPerPxX - wDip * 0.5) * invInnerHalfW);
+                    double x2 = xNorm * xNorm;
+                    meniscusXLut[x] = Math.Max(0.0, 1.0 - x2 * x2 * 0.58);
+                }
+
+                double halfWDip = wDip * 0.5;
+                double halfHDip = hDip * 0.5;
+                for (int y = 0; y < bh; y++)
+                {
+                    double sy = (y + 0.5) * dipPerPxY - halfHDip;
+                    double py = Math.Abs(sy);
+                    double dy = py - by;
+                    double qy = (dy > 0.0) ? dy : 0.0;
+                    double qySq = qy * qy;
+                    double signY = (sy < 0.0) ? -1.0 : 1.0;
+
+                    double yFrac = Math.Max(0.0, Math.Min(1.0, ((y + 0.5) * dipPerPxY - insetDip) / Math.Max(1.0, hDip - insetDip * 2.0)));
+                    double skyLift = (1.0 - yFrac) * (1.0 - yFrac) * 0.24;
+                    double botBounce = (yFrac > 0.76) ? ((yFrac - 0.76) / 0.24) : 0.0;
+                    botBounce = botBounce * botBounce * 0.28;
+
+                    double meniscusY = 0.0;
+                    if (yFrac < 0.34)
+                    {
+                        double mt = 1.0 - (yFrac / 0.34);
+                        meniscusY = mt * mt * mt;
+                    }
+
+                    int rowBase = y * stride;
+                    for (int x = 0; x < bw; x++)
+                    {
+                        double sx = (x + 0.5) * dipPerPxX - halfWDip;
+                        double px = Math.Abs(sx);
+                        double dx = px - bx;
+                        double signX = (sx < 0.0) ? -1.0 : 1.0;
+
+                        double sdf;
+                        double nx, ny;
+                        bool isCorner = (dx > 0.0 && qy > 0.0);
+                        if (isCorner)
+                        {
+                            double len = Math.Sqrt(dx * dx + qySq);
+                            sdf = len - radDip;
+                            double invLen = (len > 1e-5) ? (1.0 / len) : 0.0;
+                            nx = signX * dx * invLen;
+                            ny = signY * qy * invLen;
+                        }
+                        else if (dx > dy)
+                        {
+                            sdf = dx - radDip;
+                            nx = signX;
+                            ny = 0.0;
+                        }
+                        else
+                        {
+                            sdf = dy - radDip;
+                            nx = 0.0;
+                            ny = signY;
+                        }
+
+                        double distInside = -sdf;
+                        if (distInside <= 0.0) continue;
+
+                        double edgeMask;
+                        if (isFeather)
+                        {
+                            if (distInside >= featherDip) edgeMask = 1.0;
+                            else
+                            {
+                                int li = (int)(distInside * invFeatherDip * 256.0);
+                                if (li < 0) li = 0; else if (li > 256) li = 256;
+                                edgeMask = featherLut[li];
+                            }
+                        }
+                        else
+                        {
+                            edgeMask = (distInside >= aaDip) ? 1.0 : (distInside / aaDip);
+                        }
+
+                        double fresnel = 0.0;
+                        if (distInside < rimBandDip)
+                        {
+                            double ft = 1.0 - (distInside * invRimBandDip);
+                            fresnel = ft * ft * ft;
+                        }
+
+                        double meniscus = meniscusY * meniscusXLut[x] * 0.44 * specStrength;
+                        double diagPos = (x * invBw) * 0.85 + yFrac * 0.45;
+                        double diagBand = 1.0 - Math.Abs(diagPos - 0.34) * 3.8;
+                        double diagSheen = (diagBand > 0.0) ? (diagBand * diagBand * 0.11 * specStrength) : 0.0;
+
+                        double keyLight = Math.Max(0.0, -nx * 0.52 - ny * 0.85);
+                        double exitCaustic = Math.Max(0.0, nx * 0.48 + ny * 0.88);
+                        double cornerGlint = isCorner ? (Math.Max(keyLight * keyLight, exitCaustic * exitCaustic) * 0.45) : 0.0;
+                        double rimDir = 0.30 + 0.78 * keyLight + 0.56 * exitCaustic + cornerGlint;
+
+                        double recess = 0.0;
+                        if (distInside > bevelWidthDip && distInside < recessEndDip)
+                        {
+                            double rt = (distInside - bevelWidthDip) / Math.Max(0.5, recessEndDip - bevelWidthDip);
+                            double bell = 4.0 * rt * (1.0 - rt);
+                            recess = bell * (0.10 + 0.14 * Math.Max(0.0, ny * 0.65 + nx * 0.35)) * specStrength;
+                        }
+
+                        double bevel = 0.0;
+                        double prismMask = 0.0;
+                        if (isFeather)
+                        {
+                            double haloCenter = Math.Min(rimBandDip * 0.62, Math.Max(bevelWidthDip * 1.1, featherDip * 0.52));
+                            double haloDist = Math.Abs(distInside - haloCenter) / Math.Max(1.8, rimBandDip * 0.28);
+                            if (haloDist < 1.0)
+                            {
+                                double h = 1.0 - haloDist;
+                                bevel = h * h * 0.76 * rimDir * specStrength;
+                                prismMask = h * h * 0.44 * specStrength;
+                            }
+                        }
+                        else
+                        {
+                            if (distInside < bevelWidthDip)
+                            {
+                                double bt = 1.0 - (distInside / bevelWidthDip);
+                                bevel = Math.Sqrt(bt) * 0.96 * rimDir * specStrength;
+                            }
+                            else if (distInside < innerSpecDip)
+                            {
+                                double it = 1.0 - ((distInside - bevelWidthDip) / Math.Max(0.5, innerSpecDip - bevelWidthDip));
+                                bevel = it * it * 0.26 * rimDir * specStrength;
+                            }
+                            if (distInside < prismWidthDip)
+                            {
+                                double pt = 1.0 - (distInside / prismWidthDip);
+                                prismMask = pt * pt * (isCorner ? 0.62 : 0.36) * specStrength;
+                            }
+                        }
+
+                        double prismPhase = nx * 0.78 - ny * 0.48 + ((x * invBw) - 0.5) * 0.35;
+                        double cyanLobe = Math.Max(0.0, Math.Min(1.2, prismPhase));
+                        double violetLobe = Math.Max(0.0, Math.Min(1.2, -prismPhase));
+                        double dispR = (-26.0 * cyanLobe + 42.0 * violetLobe) * prismMask;
+                        double dispG = (28.0 * cyanLobe - 6.0 * violetLobe) * prismMask;
+                        double dispB = (56.0 * cyanLobe + 50.0 * violetLobe) * prismMask;
+
+                        double whiteMix = Math.Min(0.92, meniscus + diagSheen + fresnel * (0.34 + 0.26 * rimDir) * specStrength + botBounce * 0.36 + skyLift * 0.24);
+                        double cr = baseR * (1.0 - whiteMix) + 255.0 * whiteMix;
+                        double cg = baseG * (1.0 - whiteMix) + 255.0 * whiteMix;
+                        double cb = baseB * (1.0 - whiteMix) + 255.0 * whiteMix;
+
+                        cr = cr * (1.0 - recess) + dispR;
+                        cg = cg * (1.0 - recess) + dispG;
+                        cb = cb * (1.0 - recess) + dispB;
+
+                        if (bevel > 0.001)
+                        {
+                            double rimR = isCustom ? (cbr * 0.62 + 255.0 * 0.38) : 255.0;
+                            double rimG = isCustom ? (cbg * 0.62 + 255.0 * 0.38) : 255.0;
+                            double rimB = isCustom ? (cbb * 0.62 + 255.0 * 0.38) : 255.0;
+                            double bMix = Math.Min(0.97, bevel);
+                            cr = cr * (1.0 - bMix) + (rimR + dispR * 0.45) * bMix;
+                            cg = cg * (1.0 - bMix) + (rimG + dispG * 0.45) * bMix;
+                            cb = cb * (1.0 - bMix) + (rimB + dispB * 0.45) * bMix;
+                        }
+
+                        double alphaBoost = fresnel * 78.0 * specStrength + meniscus * 58.0 + diagSheen * 48.0 + bevel * 195.0 + botBounce * 32.0;
+                        double aOut = Math.Min(253.0, coreAlpha + alphaBoost) * edgeMask;
+                        double premul = aOut * (1.0 / 255.0);
+
+                        int bv = (int)(cb * premul + 0.5);
+                        int gv = (int)(cg * premul + 0.5);
+                        int rv = (int)(cr * premul + 0.5);
+                        int av = (int)(aOut + 0.5);
+
+                        int idx = rowBase + x * 4;
+                        pixels[idx]     = (byte)(bv < 0 ? 0 : (bv > 255 ? 255 : bv));
+                        pixels[idx + 1] = (byte)(gv < 0 ? 0 : (gv > 255 ? 255 : gv));
+                        pixels[idx + 2] = (byte)(rv < 0 ? 0 : (rv > 255 ? 255 : rv));
+                        pixels[idx + 3] = (byte)(av < 0 ? 0 : (av > 255 ? 255 : av));
+                    }
+                }
+            }
+
+            BitmapSource bmp = BitmapSource.Create(bw, bh, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+            bmp.Freeze();
+            ImageBrush brush = new ImageBrush(bmp);
+            brush.Stretch = Stretch.Fill;
+            brush.Freeze();
+
+            if (!fastDraft)
+            {
+                if (_liquidBrushCache.Count >= 24 && _liquidCacheOrder.Count > 0)
+                {
+                    string oldest = _liquidCacheOrder.Dequeue();
+                    _liquidBrushCache.Remove(oldest);
+                }
+                _liquidBrushCache[cacheKey] = brush;
+                _liquidCacheOrder.Enqueue(cacheKey);
+            }
+            return brush;
         }
 
         private static UIElement CreateSwatchIcon(byte r, byte g, byte b)
@@ -1776,6 +2933,12 @@ namespace GlassDesk
         [DllImport("user32.dll")]
         public static extern bool IsWindowVisible(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool DestroyIcon(IntPtr hIcon);
+
         [StructLayout(LayoutKind.Sequential)]
         public struct WIN32_POINT
         {
@@ -1853,14 +3016,33 @@ namespace GlassDesk
         [DllImport("user32.dll")]
         public static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
 
+        private static readonly Dictionary<IntPtr, string> _lastCornerRgnKey = new Dictionary<IntPtr, string>();
+        private static readonly Dictionary<IntPtr, ulong> _lastBlurKey = new Dictionary<IntPtr, ulong>();
+        private static IntPtr _cachedDefViewHost = IntPtr.Zero;
+        private static double _cachedDefViewAt = -100.0;
+
+        public static void InvalidateWindowCache(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            _lastCornerRgnKey.Remove(hwnd);
+            _lastBlurKey.Remove(hwnd);
+        }
+
         public static void ApplyWindowCornerRadius(IntPtr hwnd, double radiusDip, double widthDip, double heightDip, double dpiScaleX, double dpiScaleY, bool useDwmBackdrop)
         {
             if (hwnd == IntPtr.Zero) return;
             double maxR = Math.Min(widthDip, heightDip) * 0.5;
             double r = Math.Max(0.0, Math.Min(maxR, radiusDip));
+            bool effectiveBackdrop = useDwmBackdrop && !RenderPerformance.SmoothMode && r > 0.5;
 
-            if (!useDwmBackdrop || r <= 0.5)
+            if (!effectiveBackdrop)
             {
+                string prev;
+                if (_lastCornerRgnKey.TryGetValue(hwnd, out prev) && string.Equals(prev, "none", StringComparison.Ordinal))
+                {
+                    return;
+                }
+                _lastCornerRgnKey[hwnd] = "none";
                 try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch { }
                 return;
             }
@@ -1871,12 +3053,22 @@ namespace GlassDesk
                 int hPx = Math.Max(1, (int)Math.Round(heightDip * dpiScaleY));
                 int diamX = Math.Max(2, (int)Math.Round(r * 2.0 * dpiScaleX));
                 int diamY = Math.Max(2, (int)Math.Round(r * 2.0 * dpiScaleY));
+                string key = string.Concat(wPx.ToString(), "x", hPx.ToString(), ":", diamX.ToString(), "x", diamY.ToString());
+                string prev;
+                if (_lastCornerRgnKey.TryGetValue(hwnd, out prev) && string.Equals(prev, key, StringComparison.Ordinal))
+                {
+                    return;
+                }
                 IntPtr rgn = CreateRoundRectRgn(0, 0, wPx + 1, hPx + 1, diamX, diamY);
                 if (rgn != IntPtr.Zero)
                 {
                     if (SetWindowRgn(hwnd, rgn, true) == 0)
                     {
                         DeleteObject(rgn);
+                    }
+                    else
+                    {
+                        _lastCornerRgnKey[hwnd] = key;
                     }
                 }
             }
@@ -1921,6 +3113,16 @@ namespace GlassDesk
 
         public static IntPtr GetDesktopDefViewHost()
         {
+            double now = RenderPerformance.NowSeconds;
+            if (_cachedDefViewHost != IntPtr.Zero && (now - _cachedDefViewAt) < 2.0)
+            {
+                if (IsWindow(_cachedDefViewHost) &&
+                    FindWindowEx(_cachedDefViewHost, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+                {
+                    return _cachedDefViewHost;
+                }
+            }
+
             IntPtr defViewHost = IntPtr.Zero;
             EnumWindows(delegate(IntPtr topHwnd, IntPtr lParam)
             {
@@ -1932,6 +3134,8 @@ namespace GlassDesk
                 }
                 return true;
             }, IntPtr.Zero);
+            _cachedDefViewHost = defViewHost;
+            _cachedDefViewAt = now;
             return defViewHost;
         }
 
@@ -1979,6 +3183,18 @@ namespace GlassDesk
         {
             if (hwnd == IntPtr.Zero) return;
 
+            AccentState effectiveState = (RenderPerformance.SmoothMode && state != AccentState.ACCENT_DISABLED)
+                ? AccentState.ACCENT_DISABLED
+                : state;
+            uint effectiveColor = (effectiveState == AccentState.ACCENT_DISABLED) ? 0x00000000u : abgrColor;
+            ulong key = ((ulong)(uint)effectiveState << 32) | effectiveColor;
+            ulong prevKey;
+            if (_lastBlurKey.TryGetValue(hwnd, out prevKey) && prevKey == key)
+            {
+                return;
+            }
+            _lastBlurKey[hwnd] = key;
+
             int size = Marshal.SizeOf(typeof(AccentPolicy));
             IntPtr ptr = Marshal.AllocHGlobal(size);
             try
@@ -1992,11 +3208,24 @@ namespace GlassDesk
                 // ACCENT_DISABLED directly without ACCENT_ENABLE_TRANSPARENTGRADIENT / SWP_FRAMECHANGED
                 // so Windows 11 DWM never drops per-pixel alpha or flashes black.
                 AccentPolicy accent = new AccentPolicy();
-                accent.AccentState = state;
-                accent.AccentFlags = (state == AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND) ? 2 : 0;
-                accent.GradientColor = (state == AccentState.ACCENT_DISABLED) ? 0x00000000u : abgrColor;
+                accent.AccentState = effectiveState;
+                accent.AccentFlags = (effectiveState == AccentState.ACCENT_ENABLE_ACRYLICBLURBEHIND) ? 2 : 0;
+                accent.GradientColor = effectiveColor;
                 Marshal.StructureToPtr(accent, ptr, false);
                 SetWindowCompositionAttribute(hwnd, ref data);
+
+                // Suppress Windows 11 automatic 1px rectangular DWM window border whenever blur-behind is off
+                if (effectiveState == AccentState.ACCENT_DISABLED)
+                {
+                    try
+                    {
+                        uint noBorder = DWMWA_COLOR_NONE;
+                        DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(uint));
+                        int noRound = DWMWCP_DONOTROUND;
+                        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref noRound, sizeof(int));
+                    }
+                    catch { }
+                }
             }
             finally
             {
@@ -2487,6 +3716,16 @@ namespace GlassDesk
         }
 
         public static void RestorePositionsOnDesktop(List<DockItemConfig> restoredItems)
+        {
+            RestorePositionsOnDesktop(restoredItems, null);
+        }
+
+        public static void RestorePositionsOnDesktop(List<DockItemConfig> restoredItems, List<string> actualRestoredPaths)
+        {
+            DesktopLayoutManager.RestoreDesktopLayoutStrict(restoredItems, actualRestoredPaths);
+        }
+
+        private static void LegacyRestorePositionsUnused(List<DockItemConfig> restoredItems)
         {
             if (restoredItems == null || restoredItems.Count == 0) return;
 

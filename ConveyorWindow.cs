@@ -38,10 +38,58 @@ namespace GlassDesk
 
     public class ConveyorWindow : Window
     {
-        private const double SlotPitch = 78.0;
         private const double BaseDockHeight = 92.0;
         private const double ReflectionDockHeight = 104.0;
         private const double ReflectionVisualHeight = 14.0;
+
+        private double SlotPitch
+        {
+            get { return (_dockCfg != null && _dockCfg.HideAppNames) ? 66.0 : 78.0; }
+        }
+
+        private static readonly SolidColorBrush SlotRestBg = CreateFrozenBrush(0, 255, 255, 255);
+        private static readonly SolidColorBrush SlotHoverBg = CreateFrozenBrush(88, 255, 255, 255);
+        private static readonly SolidColorBrush SlotHoverBorder = CreateFrozenBrush(145, 255, 255, 255);
+        private static readonly SolidColorBrush SlotDragBg = CreateFrozenBrush(135, 255, 255, 255);
+        private static readonly SolidColorBrush SlotDragBorder = CreateFrozenBrush(220, 255, 255, 255);
+        private static readonly SolidColorBrush BtnHoverBg = CreateFrozenBrush(195, 255, 255, 255);
+        private static readonly SolidColorBrush BtnHoverBorder = CreateFrozenBrush(230, 255, 255, 255);
+        private static readonly SolidColorBrush SettingsHoverBg = CreateFrozenBrush(205, 255, 255, 255);
+        private static readonly SolidColorBrush SettingsHoverBorder = CreateFrozenBrush(230, 126, 86, 212);
+        private static readonly SolidColorBrush NineDotActiveBg = CreateFrozenBrush(215, 138, 102, 226);
+        private static readonly SolidColorBrush NineDotActiveBorder = CreateFrozenBrush(240, 255, 255, 255);
+        // 1/255 alpha with zero RGB (premultiplied 0x01000000): 100% hit-testable yet casts zero brightness on dark/OLED wallpapers
+        private static readonly SolidColorBrush EdgeHitBrush = CreateFrozenBrush(1, 0, 0, 0);
+        private static readonly LinearGradientBrush SharedWaterLineBrush = CreateFrozenWaterLineBrush();
+        private static readonly CubicEase SharedEaseOut = CreateFrozenEase();
+
+        private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+        {
+            SolidColorBrush br = new SolidColorBrush(MediaColor.FromArgb(a, r, g, b));
+            br.Freeze();
+            return br;
+        }
+
+        private static LinearGradientBrush CreateFrozenWaterLineBrush()
+        {
+            LinearGradientBrush lb = new LinearGradientBrush
+            {
+                StartPoint = new MediaPoint(0, 0.5),
+                EndPoint = new MediaPoint(1, 0.5)
+            };
+            lb.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 0.0));
+            lb.GradientStops.Add(new GradientStop(MediaColor.FromArgb(95, 255, 255, 255), 0.5));
+            lb.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+            lb.Freeze();
+            return lb;
+        }
+
+        private static CubicEase CreateFrozenEase()
+        {
+            CubicEase e = new CubicEase { EasingMode = EasingMode.EaseOut };
+            e.Freeze();
+            return e;
+        }
 
         private GlassDeskHost _host;
         private GlassDeskConfig _config;
@@ -51,6 +99,16 @@ namespace GlassDesk
 
         private Border _outerGlassBorder;
         private Border _noiseLayer;
+        private Canvas _liquidGlintCanvas;
+        private Border _liquidGlintSpot;
+        private TranslateTransform _liquidGlintTf;
+        private Border _liquidTopCaustic;
+        private TranslateTransform _liquidCausticTf;
+        private bool _liquidGlintActive = false;
+        private double _glintCurX = 0, _glintCurY = 0;
+        private double _glintTargetX = 0, _glintTargetY = 0;
+        private double _glintOpacity = 0.0;
+        private double _glintTargetOpacity = 0.0;
         private FestivalVisualLayer _festivalLayer = new FestivalVisualLayer();
         private Grid _mainGrid;
         private ColumnDefinition _leftGripCol;
@@ -58,7 +116,14 @@ namespace GlassDesk
         private ColumnDefinition _nextBtnCol;
         private ColumnDefinition _rightPadCol;
         private Border _dragGrip;
-        private Grid _dragDots;
+        private Border _nineDotBtn;
+        private readonly Border[] _nineDotCells = new Border[9];
+        private bool _gripPointerDown = false;
+        private bool _gripDraggedWindow = false;
+        private bool _suppressNextNineDotClick = false;
+        private NativeMethods.WIN32_POINT _gripDownCursorPx;
+        private bool _isAllIconsPopupOpen = false;
+        private AllIconsPopupWindow _allIconsPopup;
         private Border _collapseDrawerBtn;
         private TextBlock _collapseDrawerText;
         private Border _settingsBtn;
@@ -97,7 +162,11 @@ namespace GlassDesk
         private bool _isContextMenuOpen = false;
         private Stopwatch _stopwatch = new Stopwatch();
         private double _lastFrameTime = 0;
+        private double _lastHighWaveUpdate = 0;
         private double _lastMediumWaveUpdate = 0;
+        private bool _isDraggingWindow = false;
+        private bool _themeDirtyWhileHidden = false;
+        private MediaBrush _currentPrimaryTextBrush = MediaBrushes.White;
 
         // Direct drag-to-reorder state
         private ConveyorSlot _reorderSlot = null;
@@ -148,9 +217,35 @@ namespace GlassDesk
         private MediaBrush _btnRestBg = new SolidColorBrush(MediaColor.FromArgb(115, 255, 255, 255));
         private MediaBrush _btnRestBorder = new SolidColorBrush(MediaColor.FromArgb(165, 255, 255, 255));
 
+        public double CurrentDockHeightPublic
+        {
+            get { return CurrentDockHeight; }
+        }
+
         private double CurrentDockHeight
         {
-            get { return _dockCfg.WaterReflection ? ReflectionDockHeight : BaseDockHeight; }
+            get
+            {
+                if (_dockCfg != null && _dockCfg.HideAppNames)
+                {
+                    return _dockCfg.WaterReflection ? 88.0 : 74.0;
+                }
+                return _dockCfg.WaterReflection ? ReflectionDockHeight : BaseDockHeight;
+            }
+        }
+
+        public void SetHideAppNames(bool hide)
+        {
+            if (_dockCfg.HideAppNames == hide) return;
+            _dockCfg.HideAppNames = hide;
+            AppDataStore.SaveDeferred(_config, 200);
+            Height = CurrentDockHeight;
+            RebuildTrackPreservingScroll();
+            ApplyTheme(false);
+            if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
+            {
+                _allIconsPopup.RefreshIfOpen();
+            }
         }
 
         private bool IsPagedMode
@@ -184,6 +279,7 @@ namespace GlassDesk
             Deactivated += OnWindowDeactivated;
             MouseEnter += OnDockMouseEnter;
             MouseLeave += OnDockMouseLeave;
+            PreviewMouseMove += OnDockPreviewMouseMove;
             PreviewMouseWheel += OnDockMouseWheel;
             PreviewDragEnter += OnDockDragEnter;
             PreviewDragOver += OnDockDragOver;
@@ -191,12 +287,30 @@ namespace GlassDesk
             PreviewDrop += OnDockDrop;
             MouseRightButtonUp += OnDockRightClick;
             LocationChanged += OnDockLocationChanged;
-            SizeChanged += delegate { ApplyCornerRadius(); SyncFrameDecor(); };
+            SizeChanged += delegate
+            {
+                if (_isResizingWidth) return;
+                ApplyCornerRadius();
+                SyncFrameDecor();
+            };
+            RenderPerformance.SettingsChanged += OnPerformanceSettingsChanged;
+        }
+
+        private void OnPerformanceSettingsChanged()
+        {
+            ApplyTheme(false);
+            UpdateRenderingLoopState();
         }
 
         public void ForceClose()
         {
             _allowClose = true;
+            RenderPerformance.SettingsChanged -= OnPerformanceSettingsChanged;
+            if (_allIconsPopup != null)
+            {
+                _allIconsPopup.ForceClose();
+                _allIconsPopup = null;
+            }
             if (_edgeMonitorTimer != null)
             {
                 _edgeMonitorTimer.Stop();
@@ -232,7 +346,7 @@ namespace GlassDesk
             _outerGlassBorder.ClipToBounds = true;
 
             _mainGrid = new Grid();
-            _leftGripCol = new ColumnDefinition { Width = new GridLength(22) };
+            _leftGripCol = new ColumnDefinition { Width = new GridLength(32) };
             _prevBtnCol = new ColumnDefinition { Width = new GridLength(0) };
             _nextBtnCol = new ColumnDefinition { Width = new GridLength(0) };
             _rightPadCol = new ColumnDefinition { Width = new GridLength(10) };
@@ -242,76 +356,77 @@ namespace GlassDesk
             _mainGrid.ColumnDefinitions.Add(_nextBtnCol);
             _mainGrid.ColumnDefinitions.Add(_rightPadCol);
 
+            // Left functional 3x3 nine-dot button:
+            //   - Single click: toggle same-style all-icons popup window
+            //   - Hold & drag (>6px when unlocked & floating): drag conveyor position
             _dragGrip = new Border();
             _dragGrip.Background = MediaBrushes.Transparent;
-            _dragGrip.Cursor = (_dockCfg.Locked || _dockCfg.DrawerMode) ? Cursors.Arrow : Cursors.SizeAll;
-            _dragGrip.ToolTip = "按住拖动位置（右键可换色、调速度或隐藏）";
+            _dragGrip.Cursor = Cursors.Hand;
+            _dragGrip.ToolTip = L.T("dock_grip_tip");
             _dragGrip.MouseLeftButtonDown += OnGripMouseDown;
-
-            Grid gripHost = new Grid();
-
-            _dragDots = new Grid();
-            _dragDots.Width = 10;
-            _dragDots.Height = 26;
-            _dragDots.HorizontalAlignment = HorizontalAlignment.Center;
-            _dragDots.VerticalAlignment = VerticalAlignment.Center;
-            for (int r = 0; r < 3; r++)
+            _dragGrip.MouseMove += OnGripMouseMove;
+            _dragGrip.MouseLeftButtonUp += OnGripMouseUp;
+            _dragGrip.LostMouseCapture += delegate
             {
-                for (int c = 0; c < 2; c++)
-                {
-                    Border dot = new Border();
-                    dot.Width = 3;
-                    dot.Height = 3;
-                    dot.CornerRadius = new CornerRadius(1.5);
-                    dot.Background = new SolidColorBrush(MediaColor.FromArgb(225, 255, 255, 255));
-                    dot.Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, ShadowDepth = 0, BlurRadius = 3, Opacity = 0.65 };
-                    dot.HorizontalAlignment = HorizontalAlignment.Left;
-                    dot.VerticalAlignment = VerticalAlignment.Top;
-                    dot.Margin = new Thickness(c * 6 + 1, r * 9 + 2, 0, 0);
-                    _dragDots.Children.Add(dot);
-                }
-            }
-            gripHost.Children.Add(_dragDots);
+                _gripPointerDown = false;
+            };
 
-            _collapseDrawerBtn = new Border
+            _nineDotBtn = new Border
             {
-                Width = 19,
+                Width = 24,
                 Height = 28,
-                CornerRadius = new CornerRadius(7),
+                CornerRadius = new CornerRadius(8),
                 Background = _btnRestBg,
                 BorderBrush = _btnRestBorder,
                 BorderThickness = new Thickness(1.0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Cursor = Cursors.Hand,
-                ToolTip = L.T("dock_btn_collapse"),
-                Visibility = Visibility.Collapsed
+                Margin = new Thickness(4, 0, 0, 0),
+                Cursor = Cursors.Hand
             };
-            _collapseDrawerText = new TextBlock
+
+            Grid nineGrid = new Grid
             {
-                Text = "⌃",
-                FontSize = 13.5,
-                FontWeight = FontWeights.Bold,
-                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Symbol"),
+                Width = 13,
+                Height = 13,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 1, 0, 0)
+                IsHitTestVisible = false
             };
-            _collapseDrawerBtn.Child = _collapseDrawerText;
-            _collapseDrawerBtn.MouseEnter += delegate
+            int dotIdx = 0;
+            for (int r = 0; r < 3; r++)
             {
-                _collapseDrawerBtn.Background = new SolidColorBrush(MediaColor.FromArgb(185, 255, 255, 255));
-            };
-            _collapseDrawerBtn.MouseLeave += delegate
+                for (int c = 0; c < 3; c++)
+                {
+                    Border dot = new Border
+                    {
+                        Width = 2.8,
+                        Height = 2.8,
+                        CornerRadius = new CornerRadius(1.4),
+                        Background = _currentPrimaryTextBrush,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(c * 5.0 + 0.1, r * 5.0 + 0.1, 0, 0)
+                    };
+                    _nineDotCells[dotIdx++] = dot;
+                    nineGrid.Children.Add(dot);
+                }
+            }
+            _nineDotBtn.Child = nineGrid;
+            _dragGrip.MouseEnter += delegate
             {
-                _collapseDrawerBtn.Background = _btnRestBg;
+                if (!_isAllIconsPopupOpen)
+                {
+                    _nineDotBtn.Background = BtnHoverBg;
+                    _nineDotBtn.BorderBrush = SettingsHoverBorder;
+                }
             };
-            _collapseDrawerBtn.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
-            _collapseDrawerBtn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; CollapseDrawer(); };
-            gripHost.Children.Add(_collapseDrawerBtn);
+            _dragGrip.MouseLeave += delegate
+            {
+                UpdateNineDotVisualState();
+            };
 
-            _dragGrip.Child = gripHost;
-            UpdateLeftGripModeVisual();
+            _dragGrip.Child = _nineDotBtn;
             Grid.SetColumn(_dragGrip, 0);
             _mainGrid.Children.Add(_dragGrip);
 
@@ -399,10 +514,93 @@ namespace GlassDesk
                 Visibility = Visibility.Collapsed
             };
             outerStack.Children.Add(_noiseLayer);
+
+            // Interactive Liquid Glass specular cursor glint (zero-cost & hidden in Frosted or Smooth mode; sleeps when idle!)
+            _liquidGlintCanvas = new Canvas { IsHitTestVisible = false, ClipToBounds = true, Visibility = Visibility.Collapsed };
+            _liquidGlintTf = new TranslateTransform(0, 0);
+            _liquidGlintSpot = new Border
+            {
+                Width = 220,
+                Height = 128,
+                IsHitTestVisible = false,
+                Opacity = 0.0,
+                RenderTransform = _liquidGlintTf
+            };
+            _liquidGlintCanvas.Children.Add(_liquidGlintSpot);
+
+            LinearGradientBrush causticBrush = new LinearGradientBrush
+            {
+                StartPoint = new MediaPoint(0, 0.5),
+                EndPoint = new MediaPoint(1, 0.5)
+            };
+            causticBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 0.0));
+            causticBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(140, 210, 245, 255), 0.28));
+            causticBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(245, 255, 255, 255), 0.50));
+            causticBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(135, 236, 218, 255), 0.72));
+            causticBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+            causticBrush.Freeze();
+            _liquidCausticTf = new TranslateTransform(0, 0.5);
+            _liquidTopCaustic = new Border
+            {
+                Width = 136,
+                Height = 2.0,
+                CornerRadius = new CornerRadius(1.0),
+                Background = causticBrush,
+                IsHitTestVisible = false,
+                Opacity = 0.0,
+                RenderTransform = _liquidCausticTf
+            };
+            _liquidGlintCanvas.Children.Add(_liquidTopCaustic);
+            outerStack.Children.Add(_liquidGlintCanvas);
+
             outerStack.Children.Add(_festivalLayer.BgCanvas);
             outerStack.Children.Add(_mainGrid);
             outerStack.Children.Add(_festivalLayer.FgCanvas);
             outerStack.Children.Add(_festivalLayer.InteractiveCanvas);
+
+            // Top-right drawer collapse button ⌃ (sits cleanly beside ⚙ in Drawer Mode so left 9-dot button is always free)
+            _collapseDrawerBtn = new Border
+            {
+                Width = 23,
+                Height = 23,
+                CornerRadius = new CornerRadius(11.5),
+                Background = _btnRestBg,
+                BorderBrush = _btnRestBorder,
+                BorderThickness = new Thickness(1.0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 5, 34, 0),
+                Opacity = 0.90,
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("dock_btn_collapse"),
+                Visibility = Visibility.Collapsed
+            };
+            _collapseDrawerText = new TextBlock
+            {
+                Text = "⌃",
+                FontSize = 13,
+                FontWeight = FontWeights.Bold,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Symbol"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+            _collapseDrawerBtn.Child = _collapseDrawerText;
+            _collapseDrawerBtn.MouseEnter += delegate
+            {
+                _collapseDrawerBtn.Opacity = 1.0;
+                _collapseDrawerBtn.Background = SettingsHoverBg;
+                _collapseDrawerBtn.BorderBrush = SettingsHoverBorder;
+            };
+            _collapseDrawerBtn.MouseLeave += delegate
+            {
+                _collapseDrawerBtn.Opacity = 0.90;
+                _collapseDrawerBtn.Background = _btnRestBg;
+                _collapseDrawerBtn.BorderBrush = _btnRestBorder;
+            };
+            _collapseDrawerBtn.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            _collapseDrawerBtn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; CollapseDrawer(); };
+            outerStack.Children.Add(_collapseDrawerBtn);
 
             // Crisp gear settings button at top-right (clearly visible at any opacity, brightens on hover)
             _settingsBtn = new Border
@@ -434,8 +632,8 @@ namespace GlassDesk
             _settingsBtn.MouseEnter += delegate
             {
                 _settingsBtn.Opacity = 1.0;
-                _settingsBtn.Background = new SolidColorBrush(MediaColor.FromArgb(205, 255, 255, 255));
-                _settingsBtn.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(230, 126, 86, 212));
+                _settingsBtn.Background = SettingsHoverBg;
+                _settingsBtn.BorderBrush = SettingsHoverBorder;
             };
             _settingsBtn.MouseLeave += delegate
             {
@@ -447,11 +645,13 @@ namespace GlassDesk
             _settingsBtn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
             {
                 ev.Handled = true;
+                DismissAllIconsPopup(false);
                 _host.OpenSettingsWindow(1, _dockCfg.Id);
             };
             outerStack.Children.Add(_settingsBtn);
+            UpdateLeftGripModeVisual();
 
-            // Minimalist top-left glass nameplate pill (toggleable per conveyor, double-click to rename)
+            // Minimalist top-left glass nameplate pill (toggleable per conveyor, double-click to rename, drag to move when unlocked)
             _nameBadgeBorder = new Border
             {
                 Height = 18,
@@ -462,7 +662,7 @@ namespace GlassDesk
                 BorderThickness = new Thickness(0.9),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(24, 4, 0, 0),
+                Margin = new Thickness(35, 4, 0, 0),
                 Cursor = Cursors.Hand,
                 ToolTip = L.T("dock_badge_tip"),
                 Visibility = _dockCfg.ShowNameBadge ? Visibility.Visible : Visibility.Collapsed
@@ -485,6 +685,11 @@ namespace GlassDesk
                     ev.Handled = true;
                     _host.PromptRenameConveyor(this);
                 }
+                else if (!_dockCfg.Locked && !_dockCfg.DrawerMode)
+                {
+                    ev.Handled = true;
+                    StartWindowDrag();
+                }
             };
             outerStack.Children.Add(_nameBadgeBorder);
 
@@ -503,7 +708,7 @@ namespace GlassDesk
             Border edge = new Border
             {
                 Width = 9,
-                Background = new SolidColorBrush(MediaColor.FromArgb(1, 255, 255, 255)),
+                Background = EdgeHitBrush,
                 HorizontalAlignment = isLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 Cursor = Cursors.SizeWE,
@@ -513,6 +718,7 @@ namespace GlassDesk
             {
                 NativeMethods.WIN32_POINT pt;
                 if (!NativeMethods.GetCursorPos(out pt)) return;
+                DismissAllIconsPopup(false);
                 double dpiX, dpiY;
                 GetMonitorDpi(out dpiX, out dpiY);
                 _isResizingWidth = true;
@@ -520,6 +726,11 @@ namespace GlassDesk
                 _resizeStartDipX = pt.X / dpiX;
                 _resizeOrigLeft = Left;
                 _resizeOrigWidth = Width;
+                // Temporarily disable DWM rectangular blur-behind during resize to prevent Win11 rubber-band lag
+                if (_hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
+                }
                 edge.CaptureMouse();
                 ev.Handled = true;
             };
@@ -562,37 +773,34 @@ namespace GlassDesk
                     Width = newW;
                     Left = newL;
                     LayoutSlots();
-                    ApplyCornerRadius();
-                    SyncFrameDecor();
+                    // Existing frozen brush GPU-stretches smoothly during drag; full SDF/DWM crisp rebuild runs on release!
+                    if (_frameDecor != null && _frameDecor.IsVisible)
+                    {
+                        _frameDecor.SyncPositionOnly(Left, Top, IsVisible, Opacity);
+                    }
                 }
                 ev.Handled = true;
             };
-            MouseButtonEventHandler finishResize = delegate(object s, MouseButtonEventArgs ev)
+            Action completeResize = delegate
             {
                 if (!_isResizingWidth) return;
                 _isResizingWidth = false;
-                if (edge.IsMouseCaptured) edge.ReleaseMouseCapture();
                 _dockCfg.Width = Math.Round(Width);
                 if (!_dockCfg.DrawerMode) _dockCfg.Left = Left;
-                AppDataStore.Save(_config);
+                AppDataStore.SaveDeferred(_config, 150);
                 RebuildTrack();
-                ApplyTheme();
+                ApplyTheme(false);
                 _host.NotifySettingsChanged();
+            };
+            edge.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                if (edge.IsMouseCaptured) edge.ReleaseMouseCapture();
+                completeResize();
                 ev.Handled = true;
             };
-            edge.MouseLeftButtonUp += finishResize;
             edge.LostMouseCapture += delegate
             {
-                if (_isResizingWidth)
-                {
-                    _isResizingWidth = false;
-                    _dockCfg.Width = Math.Round(Width);
-                    if (!_dockCfg.DrawerMode) _dockCfg.Left = Left;
-                    AppDataStore.Save(_config);
-                    RebuildTrack();
-                    ApplyTheme();
-                    _host.NotifySettingsChanged();
-                }
+                completeResize();
             };
             return edge;
         }
@@ -643,8 +851,8 @@ namespace GlassDesk
 
             btn.MouseEnter += delegate
             {
-                btn.Background = new SolidColorBrush(MediaColor.FromArgb(185, 255, 255, 255));
-                btn.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(225, 255, 255, 255));
+                btn.Background = BtnHoverBg;
+                btn.BorderBrush = BtnHoverBorder;
             };
             btn.MouseLeave += delegate
             {
@@ -693,9 +901,222 @@ namespace GlassDesk
 
         private void UpdateLeftGripModeVisual()
         {
-            if (_dragDots != null) _dragDots.Visibility = _dockCfg.DrawerMode ? Visibility.Collapsed : Visibility.Visible;
             if (_collapseDrawerBtn != null) _collapseDrawerBtn.Visibility = _dockCfg.DrawerMode ? Visibility.Visible : Visibility.Collapsed;
-            if (_dragGrip != null) _dragGrip.Cursor = (_dockCfg.DrawerMode || _dockCfg.Locked) ? Cursors.Arrow : Cursors.SizeAll;
+            if (_dragGrip != null)
+            {
+                _dragGrip.Cursor = Cursors.Hand;
+                _dragGrip.ToolTip = (_dockCfg.DrawerMode || _dockCfg.Locked)
+                    ? L.T("dock_grip_tip_locked")
+                    : L.T("dock_grip_tip");
+            }
+            UpdateNineDotVisualState();
+        }
+
+        private void UpdateNineDotVisualState()
+        {
+            if (_nineDotBtn == null) return;
+            if (_isAllIconsPopupOpen)
+            {
+                _nineDotBtn.Background = NineDotActiveBg;
+                _nineDotBtn.BorderBrush = NineDotActiveBorder;
+                for (int i = 0; i < _nineDotCells.Length; i++)
+                {
+                    if (_nineDotCells[i] != null) _nineDotCells[i].Background = MediaBrushes.White;
+                }
+            }
+            else
+            {
+                _nineDotBtn.Background = _btnRestBg;
+                _nineDotBtn.BorderBrush = _btnRestBorder;
+                for (int i = 0; i < _nineDotCells.Length; i++)
+                {
+                    if (_nineDotCells[i] != null) _nineDotCells[i].Background = _currentPrimaryTextBrush;
+                }
+            }
+        }
+
+        public void ToggleAllIconsPopup()
+        {
+            if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
+            {
+                _allIconsPopup.Dismiss(true);
+                return;
+            }
+            if (_allIconsPopup == null)
+            {
+                _allIconsPopup = new AllIconsPopupWindow(this);
+            }
+            _allIconsPopup.OpenForDock();
+        }
+
+        public void DismissAllIconsPopup(bool animated)
+        {
+            if (_allIconsPopup != null && (_allIconsPopup.IsPopupOpenOrOpening || _allIconsPopup.IsVisible))
+            {
+                _allIconsPopup.Dismiss(animated);
+            }
+        }
+
+        internal ThemeSettings GetActiveThemeForPopup()
+        {
+            return ActiveTheme;
+        }
+
+        internal bool FollowsFestivalForPopup
+        {
+            get { return FollowsFestival; }
+        }
+
+        internal void GetMonitorDpiPublic(out double dpiX, out double dpiY)
+        {
+            GetMonitorDpi(out dpiX, out dpiY);
+        }
+
+        internal BitmapSource GetCachedIconPublic(string path)
+        {
+            return GetCachedIcon(path);
+        }
+
+        internal void OnAllIconsPopupStateChanged(bool isOpen)
+        {
+            _isAllIconsPopupOpen = isOpen;
+            UpdateNineDotVisualState();
+        }
+
+        internal void LaunchItemFromPopup(DockItemConfig item)
+        {
+            LaunchItem(item);
+        }
+
+        internal void RestoreSingleItemFromPopup(DockItemConfig item)
+        {
+            if (item == null) return;
+            string actualPath;
+            if (AppDataStore.RestoreShortcutToDesktop(item, out actualPath))
+            {
+                AppDataStore.Save(_config);
+                DesktopIconPositioner.RestorePositionsOnDesktop(
+                    new List<DockItemConfig> { item },
+                    new List<string> { actualPath });
+            }
+        }
+
+        internal void RemoveSingleItemFromPopup(DockItemConfig item)
+        {
+            if (item == null) return;
+            if (item.RemovedFromDesktop)
+            {
+                string actualPath;
+                if (AppDataStore.RestoreShortcutToDesktop(item, out actualPath))
+                {
+                    DesktopIconPositioner.RestorePositionsOnDesktop(
+                        new List<DockItemConfig> { item },
+                        new List<string> { actualPath });
+                }
+            }
+            if (!_dockCfg.ExcludedShortcutNames.Contains(item.Name))
+            {
+                _dockCfg.ExcludedShortcutNames.Add(item.Name);
+            }
+            _dockCfg.Items.Remove(item);
+            AppDataStore.Save(_config);
+            RebuildTrackPreservingScroll();
+        }
+
+        internal void BrowseAndAddItemFromPopup()
+        {
+            BrowseAndAddItem();
+        }
+
+        internal void OnItemsReorderedFromPopup()
+        {
+            AppDataStore.SaveDeferred(_config, 200);
+            RebuildTrackPreservingScroll();
+        }
+
+        internal void AddDroppedFilesFromPopup(string[] files)
+        {
+            if (files == null || files.Length == 0) return;
+            bool addedAny = false;
+            for (int i = 0; i < files.Length; i++)
+            {
+                string f = files[i];
+                if (string.IsNullOrEmpty(f)) continue;
+                string managedPath = AppDataStore.ImportIfShortcut(f);
+                bool exists = false;
+                for (int j = 0; j < _dockCfg.Items.Count; j++)
+                {
+                    if (string.Equals(_dockCfg.Items[j].Path, managedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (exists) continue;
+                _dockCfg.Items.Add(new DockItemConfig { Path = managedPath, Name = AppDataStore.CleanDisplayName(f) });
+                addedAny = true;
+            }
+            if (addedAny)
+            {
+                AppDataStore.Save(_config);
+                RebuildTrackPreservingScroll();
+            }
+        }
+
+        private bool NeedsRenderingLoop()
+        {
+            if (_drawerAnimating) return true;
+            if (!IsVisible) return false;
+            if (_festivalLayer != null && _festivalLayer.IsActive) return true;
+            if (_frameDecor != null && _frameDecor.IsVisible) return true;
+            if (_liquidGlintActive &&
+                (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
+                 (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4))))
+            {
+                return true;
+            }
+            if (_totalTrackWidth <= 0 || _slots.Count == 0) return false;
+
+            if (_dockCfg.LoopScrolling)
+            {
+                bool activeScroll = !_dockCfg.Paused && !_isMouseOverDock && !_isContextMenuOpen && !_isReorderingIcon && !_isAllIconsPopupOpen;
+                if (activeScroll || Math.Abs(_currentSpeed) > 0.05 || Math.Abs(_wheelBoost) > 0.2) return true;
+            }
+            else if (IsPagedMode)
+            {
+                if (Math.Abs(_pageSlideOffset) > 0.25 || _pageFadeProgress < 0.999) return true;
+            }
+            else
+            {
+                if (Math.Abs(_wheelBoost) > 0.2) return true;
+            }
+
+            if (_dockCfg.WaterReflection && !RenderPerformance.SmoothMode)
+            {
+                string q = _dockCfg.ReflectionQuality ?? "medium";
+                if (!string.Equals(q, "low", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void UpdateRenderingLoopState()
+        {
+            bool need = NeedsRenderingLoop();
+            if (need && !_renderingHooked)
+            {
+                if (!_stopwatch.IsRunning) _stopwatch.Start();
+                _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
+                CompositionTarget.Rendering += OnCompositionRendering;
+                _renderingHooked = true;
+            }
+            else if (!need && _renderingHooked)
+            {
+                CompositionTarget.Rendering -= OnCompositionRendering;
+                _renderingHooked = false;
+            }
         }
 
         private double GetDrawerExpandedTop(Rect wa)
@@ -737,11 +1158,6 @@ namespace GlassDesk
                 _stopwatch.Start();
                 _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
             }
-            if (!_renderingHooked)
-            {
-                CompositionTarget.Rendering += OnCompositionRendering;
-                _renderingHooked = true;
-            }
             if (_drawerHandle == null)
             {
                 _drawerHandle = new ConveyorDrawerHandleWindow(this);
@@ -779,12 +1195,15 @@ namespace GlassDesk
             _drawerHandle.ApplyPinMode(_dockCfg.PinToDesktop);
             _drawerHandle.HideImmediately();
             if (_frameDecor != null) _frameDecor.HideDecor();
+            DismissAllIconsPopup(false);
             UpdateLeftGripModeVisual();
+            UpdateRenderingLoopState();
             _edgeMonitorTimer.Start();
         }
 
         public void SetDrawerMode(bool enableDrawer, bool expandNow)
         {
+            DismissAllIconsPopup(false);
             _dockCfg.DrawerMode = enableDrawer;
             AppDataStore.Save(_config);
             UpdateLeftGripModeVisual();
@@ -846,6 +1265,7 @@ namespace GlassDesk
                     ApplyTheme();
                     ApplyPinMode();
                 }
+                UpdateRenderingLoopState();
             }
         }
 
@@ -863,10 +1283,12 @@ namespace GlassDesk
                     Show();
                     ApplyTheme();
                     ApplyPinMode();
+                    UpdateRenderingLoopState();
                 }
             }
             else
             {
+                DismissAllIconsPopup(false);
                 if (_edgeMonitorTimer != null) _edgeMonitorTimer.Stop();
                 if (_drawerHandle != null) _drawerHandle.HideImmediately();
                 _drawerExpanded = false;
@@ -874,6 +1296,7 @@ namespace GlassDesk
                 _openedByFileDrag = false;
                 Hide();
                 if (_frameDecor != null) _frameDecor.HideDecor();
+                UpdateRenderingLoopState();
             }
         }
 
@@ -913,6 +1336,7 @@ namespace GlassDesk
             _drawerSlideTarget = 1.0;
             _drawerAnimating = true;
             _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
+            UpdateRenderingLoopState();
 
             if (activateWindow)
             {
@@ -922,6 +1346,7 @@ namespace GlassDesk
 
         public void CollapseDrawer()
         {
+            DismissAllIconsPopup(false);
             if (!_dockCfg.DrawerMode) return;
             if (!_drawerExpanded && !_drawerAnimating) return;
             _drawerExpanded = false;
@@ -929,6 +1354,7 @@ namespace GlassDesk
             _drawerSlideTarget = 0.0;
             _drawerAnimating = true;
             _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
+            UpdateRenderingLoopState();
         }
 
         public void ShowContextMenuFromHandle()
@@ -939,7 +1365,8 @@ namespace GlassDesk
         private void OnWindowDeactivated(object sender, EventArgs e)
         {
             if (!_dockCfg.DrawerMode || !_drawerExpanded) return;
-            if (_isContextMenuOpen || _isModalDialogOpen || _isReorderingIcon || _isResizingWidth || _inLivePreview || _inLiveBorderPreview) return;
+            if (_isContextMenuOpen || _isModalDialogOpen || _isReorderingIcon || _isResizingWidth || _inLivePreview || _inLiveBorderPreview || _isAllIconsPopupOpen) return;
+            if (_allIconsPopup != null && (_allIconsPopup.IsPopupOpenOrOpening || (RenderPerformance.NowSeconds - _allIconsPopup.LastClosedAtSeconds) < 0.2)) return;
             if ((_stopwatch.Elapsed.TotalSeconds - _drawerOpenedAt) < 0.25) return;
             CollapseDrawer();
         }
@@ -962,10 +1389,11 @@ namespace GlassDesk
 
             if (_drawerExpanded)
             {
-                bool outside = (dipX < Left || dipX > Left + Width || dipY < Top - 38.0 || dipY > Top + Height);
+                bool inPopup = (_allIconsPopup != null && _allIconsPopup.ContainsDipPoint(dipX, dipY));
+                bool outside = !inPopup && (dipX < Left || dipX > Left + Width || dipY < Top - 38.0 || dipY > Top + Height);
                 bool anyBtn = lmbDown || rmbDown;
 
-                if (!_isContextMenuOpen && !_isModalDialogOpen && !_isReorderingIcon && !_isResizingWidth && !_inLivePreview && !_inLiveBorderPreview &&
+                if (!_isContextMenuOpen && !_isModalDialogOpen && !_isReorderingIcon && !_isResizingWidth && !_inLivePreview && !_inLiveBorderPreview && !_isAllIconsPopupOpen &&
                     (_stopwatch.Elapsed.TotalSeconds - _drawerOpenedAt) > 0.25)
                 {
                     if (outside && anyBtn && !_wasMouseBtnDownOutside)
@@ -1066,11 +1494,7 @@ namespace GlassDesk
 
             _stopwatch.Start();
             _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
-            if (!_renderingHooked)
-            {
-                CompositionTarget.Rendering += OnCompositionRendering;
-                _renderingHooked = true;
-            }
+            UpdateRenderingLoopState();
 
             _zOrderTimer = new DispatcherTimer();
             _zOrderTimer.Interval = TimeSpan.FromMilliseconds(900);
@@ -1129,6 +1553,10 @@ namespace GlassDesk
                 CompositionTarget.Rendering -= OnCompositionRendering;
                 _renderingHooked = false;
             }
+            if (_hwnd != IntPtr.Zero)
+            {
+                NativeMethods.InvalidateWindowCache(_hwnd);
+            }
             if (!_dockCfg.DrawerMode)
             {
                 _dockCfg.Left = Left;
@@ -1169,11 +1597,24 @@ namespace GlassDesk
 
         public void ApplyTheme()
         {
+            ApplyTheme(false);
+        }
+
+        public void ApplyTheme(bool fastDraft)
+        {
+            if (fastDraft && !IsVisible && !_drawerAnimating)
+            {
+                _themeDirtyWhileHidden = true;
+                return;
+            }
+            _themeDirtyWhileHidden = false;
+
             ThemeSettings active = ActiveTheme;
             ResolvedGlassStyle style = ThemeEngine.Resolve(active, FollowsFestival);
             double maxR = CurrentDockHeight * 0.5;
             double r = Math.Max(0.0, Math.Min(maxR, _dockCfg.CornerRadius));
             bool isFeather = string.Equals(active.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = ThemeEngine.IsSidelessBorder(active);
             bool useCustomCapsuleEngine = (r > 10.5);
 
             _outerGlassBorder.BorderBrush = style.OuterBorderBrush;
@@ -1182,11 +1623,40 @@ namespace GlassDesk
             _emptyHint.Foreground = style.PrimaryTextBrush;
 
             int opPct = ThemeEngine.GetEffectiveOpacityPercent(active);
-            if (isFeather)
+            bool isLiquid = ThemeEngine.IsLiquidMaterial(active);
+            if (isLiquid)
+            {
+                // Apple macOS Tahoe / iOS 26 style crystal Liquid Glass (specular bevel baked into DIP-exact SDF).
+                // Always keep DWM blur-behind DISABLED so Win11 never renders a faint rectangular frame around rounded corners!
+                _outerGlassBorder.BorderThickness = new Thickness(0);
+                _outerGlassBorder.BorderBrush = MediaBrushes.Transparent;
+                _outerGlassBorder.Background = ThemeEngine.BuildLiquidGlassBrush(
+                    Width, CurrentDockHeight, r, style.R, style.G, style.B, opPct,
+                    active.BorderMode, active.FeatherBlend, active.BorderCustomHex, fastDraft);
+                if (_noiseLayer != null) _noiseLayer.Visibility = Visibility.Collapsed;
+                if (_hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
+                }
+            }
+            else if (isSideless)
+            {
+                // Frosted open horizontal ribbon: crisp parallel top & bottom glass rims, zero vertical left/right borders
+                _outerGlassBorder.BorderThickness = new Thickness(0);
+                _outerGlassBorder.BorderBrush = MediaBrushes.Transparent;
+                _outerGlassBorder.Background = ThemeEngine.BuildSidelessFrostedBrush(
+                    Width, CurrentDockHeight, style.R, style.G, style.B, opPct, active.FeatherBlend, style.IsDarkBackground, fastDraft);
+                if (_noiseLayer != null) _noiseLayer.Visibility = Visibility.Collapsed;
+                if (_hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
+                }
+            }
+            else if (isFeather)
             {
                 // True inside-out SDF feathered gradient fading smoothly down to 0% at all edges & corners
                 _outerGlassBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
-                    Width, CurrentDockHeight, r, style.R, style.G, style.B, opPct, active.FeatherBlend);
+                    Width, CurrentDockHeight, r, style.R, style.G, style.B, opPct, active.FeatherBlend, fastDraft);
                 if (_noiseLayer != null) _noiseLayer.Visibility = Visibility.Collapsed;
                 if (_hwnd != IntPtr.Zero)
                 {
@@ -1200,7 +1670,7 @@ namespace GlassDesk
                     style.R, style.G, style.B, opPct, active.BorderMode, active.FeatherBlend);
                 if (_noiseLayer != null)
                 {
-                    bool showNoise = (opPct > 0);
+                    bool showNoise = (opPct > 0) && !RenderPerformance.SmoothMode;
                     _noiseLayer.Visibility = showNoise ? Visibility.Visible : Visibility.Collapsed;
                 }
                 if (_hwnd != IntPtr.Zero)
@@ -1225,8 +1695,32 @@ namespace GlassDesk
                 }
             }
 
+            _liquidGlintActive = isLiquid && opPct > 0 && !RenderPerformance.SmoothMode;
+            if (_liquidGlintCanvas != null)
+            {
+                _liquidGlintCanvas.Visibility = _liquidGlintActive ? Visibility.Visible : Visibility.Collapsed;
+                if (_liquidGlintActive && _liquidGlintSpot != null)
+                {
+                    _liquidGlintSpot.Background = ThemeEngine.GetLiquidGlintBrush(style.IsDarkBackground);
+                    if (_liquidTopCaustic != null)
+                    {
+                        _liquidTopCaustic.Visibility = isFeather ? Visibility.Collapsed : Visibility.Visible;
+                    }
+                }
+                else
+                {
+                    _glintOpacity = 0.0;
+                    _glintTargetOpacity = 0.0;
+                    if (_liquidGlintSpot != null) _liquidGlintSpot.Opacity = 0.0;
+                    if (_liquidTopCaustic != null) _liquidTopCaustic.Opacity = 0.0;
+                }
+            }
+
             _btnRestBg = style.ButtonRestBgBrush;
             _btnRestBorder = style.ButtonRestBorderBrush;
+            _currentPrimaryTextBrush = style.PrimaryTextBrush;
+            UpdateNineDotVisualState();
+
             for (int i = 0; i < _slots.Count; i++)
             {
                 _slots[i].Label.Foreground = style.PrimaryTextBrush;
@@ -1244,15 +1738,18 @@ namespace GlassDesk
             if (_settingsBtnText != null) { _settingsBtnText.Foreground = style.PrimaryTextBrush; _settingsBtnText.Effect = style.TextShadowEffect; }
             if (_nameBadgeBorder != null) { _nameBadgeBorder.Background = _btnRestBg; _nameBadgeBorder.BorderBrush = _btnRestBorder; }
             if (_nameBadgeText != null) { _nameBadgeText.Foreground = style.PrimaryTextBrush; _nameBadgeText.Effect = style.TextShadowEffect; }
-            if (_drawerHandle != null) _drawerHandle.ApplyTheme(style);
+            if (_drawerHandle != null && !fastDraft) _drawerHandle.ApplyTheme(style);
 
-            _festivalLayer.Configure(
-                FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none",
-                opPct,
-                Width,
-                CurrentDockHeight,
-                r,
-                isFeather);
+            if (!fastDraft)
+            {
+                _festivalLayer.Configure(
+                    FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none",
+                    opPct,
+                    Width,
+                    CurrentDockHeight,
+                    r,
+                    isFeather);
+            }
 
             if (_dockCfg.DrawerMode && _drawerExpanded && !_drawerAnimating && IsVisible)
             {
@@ -1262,8 +1759,13 @@ namespace GlassDesk
             }
 
             ApplyCornerRadius();
-            SyncFrameDecor();
+            if (!fastDraft) SyncFrameDecor();
+            if (_allIconsPopup != null && _allIconsPopup.IsVisible)
+            {
+                _allIconsPopup.ApplyTheme(fastDraft);
+            }
             if (IsPagedMode) LayoutSlots();
+            UpdateRenderingLoopState();
         }
 
         private void SyncFrameDecor()
@@ -1293,10 +1795,19 @@ namespace GlassDesk
 
         public void SetCornerRadius(double radius, bool persist)
         {
+            SetCornerRadius(radius, persist, false);
+        }
+
+        public void SetCornerRadius(double radius, bool persist, bool fastDraft)
+        {
             double maxR = CurrentDockHeight * 0.5;
             _dockCfg.CornerRadius = Math.Max(0.0, Math.Min(maxR, radius));
-            if (persist) AppDataStore.Save(_config);
-            ApplyTheme();
+            if (persist)
+            {
+                if (fastDraft) AppDataStore.SaveDeferred(_config, 300);
+                else AppDataStore.Save(_config);
+            }
+            ApplyTheme(fastDraft);
             LayoutSlots();
         }
 
@@ -1304,32 +1815,83 @@ namespace GlassDesk
         {
             double maxR = CurrentDockHeight * 0.5;
             double r = Math.Max(0.0, Math.Min(maxR, _dockCfg.CornerRadius));
+            ThemeSettings activeT = ActiveTheme;
+            bool isFeather = string.Equals(activeT.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = ThemeEngine.IsSidelessBorder(activeT);
+            bool isLiquid = ThemeEngine.IsLiquidMaterial(activeT);
+            double visualR = isSideless ? 0.0 : r;
 
             if (_outerGlassBorder != null)
             {
-                _outerGlassBorder.CornerRadius = new CornerRadius(r);
+                _outerGlassBorder.CornerRadius = new CornerRadius(visualR);
+                // Clip outer border cleanly to exact rounded geometry (normal/custom/feather) so zero child pixels
+                // (e.g. edge resize hit strips or bilinear halo) can EVER leak into the rectangular window corners!
+                if (!isSideless && visualR > 0.5 && Width > 2.0 && CurrentDockHeight > 2.0)
+                {
+                    RectangleGeometry outerClip = new RectangleGeometry(new Rect(0, 0, Width, CurrentDockHeight), visualR, visualR);
+                    outerClip.Freeze();
+                    _outerGlassBorder.Clip = outerClip;
+                }
+                else
+                {
+                    _outerGlassBorder.Clip = null;
+                }
+            }
+            if (_liquidGlintCanvas != null && Width > 4.0 && CurrentDockHeight > 4.0)
+            {
+                double inset = 1.4;
+                double gw = Math.Max(1.0, Width - inset * 2.0);
+                double gh = Math.Max(1.0, CurrentDockHeight - inset * 2.0);
+                if (isSideless)
+                {
+                    RectangleGeometry sc = new RectangleGeometry(new Rect(0, inset, Width, gh));
+                    sc.Freeze();
+                    _liquidGlintCanvas.Clip = sc;
+                    _liquidGlintCanvas.OpacityMask = ThemeEngine.BuildSidelessHorizontalFadeMask(activeT.FeatherBlend);
+                }
+                else
+                {
+                    double gr = Math.Max(0.0, Math.Min(Math.Min(gw, gh) * 0.5, visualR));
+                    RectangleGeometry rc = new RectangleGeometry(new Rect(inset, inset, gw, gh), gr, gr);
+                    rc.Freeze();
+                    _liquidGlintCanvas.Clip = rc;
+                    _liquidGlintCanvas.OpacityMask = null;
+                }
+                if (_liquidCausticTf != null)
+                {
+                    _liquidCausticTf.Y = inset + 0.2;
+                }
             }
             if (_noiseLayer != null)
             {
-                _noiseLayer.CornerRadius = new CornerRadius(r);
+                _noiseLayer.CornerRadius = new CornerRadius(visualR);
             }
             if (_dropOverlay != null)
             {
-                _dropOverlay.CornerRadius = new CornerRadius(Math.Max(0.0, r - 3.0));
+                _dropOverlay.CornerRadius = new CornerRadius(Math.Max(0.0, visualR - 3.0));
             }
             if (_leftGripCol != null && _rightPadCol != null)
             {
-                // Auto-expand subtle end padding for large capsule corners so icons/grip never get clipped
-                _leftGripCol.Width = new GridLength(Math.Max(22.0, Math.Round(14.0 + r * 0.45)));
-                _rightPadCol.Width = new GridLength(Math.Max(10.0, Math.Round(6.0 + r * 0.40)));
+                // Auto-expand subtle end padding for large capsule corners so icons & 9-dot button never get clipped
+                _leftGripCol.Width = isSideless
+                    ? new GridLength(36.0)
+                    : new GridLength(Math.Max(32.0, Math.Round(20.0 + visualR * 0.45)));
+                _rightPadCol.Width = isSideless
+                    ? new GridLength(14.0)
+                    : new GridLength(Math.Max(10.0, Math.Round(6.0 + visualR * 0.40)));
             }
+            double rightBtnMargin = isSideless ? 12.0 : Math.Max(7.0, Math.Round(4.0 + visualR * 0.42));
             if (_settingsBtn != null)
             {
-                _settingsBtn.Margin = new Thickness(0, 5, Math.Max(7.0, Math.Round(4.0 + r * 0.42)), 0);
+                _settingsBtn.Margin = new Thickness(0, 5, rightBtnMargin, 0);
+            }
+            if (_collapseDrawerBtn != null)
+            {
+                _collapseDrawerBtn.Margin = new Thickness(0, 5, rightBtnMargin + 27.0, 0);
             }
             if (_nameBadgeBorder != null)
             {
-                _nameBadgeBorder.Margin = new Thickness(Math.Max(24.0, Math.Round(16.0 + r * 0.48)), 4, 0, 0);
+                _nameBadgeBorder.Margin = new Thickness(isSideless ? 39.0 : Math.Max(35.0, Math.Round(23.0 + visualR * 0.48)), 4, 0, 0);
             }
 
             if (_hwnd != IntPtr.Zero)
@@ -1341,10 +1903,9 @@ namespace GlassDesk
                     dpiX = src.CompositionTarget.TransformToDevice.M11;
                     dpiY = src.CompositionTarget.TransformToDevice.M22;
                 }
-                ThemeSettings activeT = ActiveTheme;
                 ResolvedGlassStyle style = ThemeEngine.Resolve(activeT, FollowsFestival);
-                bool isFeather = string.Equals(activeT.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
-                NativeMethods.ApplyWindowCornerRadius(_hwnd, r, Width, CurrentDockHeight, dpiX, dpiY, !isFeather && !style.IsTransparentMode && r <= 10.5);
+                bool useDwm = !isFeather && !isSideless && !isLiquid && !style.IsTransparentMode && visualR <= 10.5;
+                NativeMethods.ApplyWindowCornerRadius(_hwnd, visualR, Width, CurrentDockHeight, dpiX, dpiY, useDwm);
             }
         }
 
@@ -1407,7 +1968,7 @@ namespace GlassDesk
             {
                 double v = Math.Round(ev.NewValue);
                 valText.Text = (v >= maxR - 0.5) ? string.Format("{0:0} px ({1})", v, L.T("pill_tag")) : string.Format("{0:0} px", v);
-                SetCornerRadius(v, false);
+                SetCornerRadius(v, false, true);
             };
             root.Children.Add(slider);
 
@@ -1532,13 +2093,15 @@ namespace GlassDesk
             ThemeSettings t = ActiveTheme;
             bool isNone = (ThemeEngine.GetEffectiveOpacityPercent(t) <= 0);
             bool isFeather = string.Equals(t.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = ThemeEngine.IsSidelessBorder(t);
+            bool isLiquid = ThemeEngine.IsLiquidMaterial(t);
             bool useCustomCapsule = (_dockCfg.CornerRadius > 10.5);
-            if (!isNone && !isFeather && !useCustomCapsule && _hwnd != IntPtr.Zero)
+            if (!isNone && !isFeather && !isSideless && !isLiquid && !useCustomCapsule && _hwnd != IntPtr.Zero)
             {
                 // Call DWM only ONCE for neutral blur (zero dark fallback at low alpha); all color frames happen pure-GPU in WPF!
                 NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, 0x00000000, true, 0x00E4DCE8);
             }
-            if (!isFeather)
+            if (!isFeather && !isSideless && !isLiquid)
             {
                 if (_livePreviewBgBrush == null)
                 {
@@ -1555,12 +2118,27 @@ namespace GlassDesk
             if (!_inLivePreview) BeginLiveColorPreview();
             ThemeSettings t = ActiveTheme;
             bool isFeather = string.Equals(t.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
-            if (isFeather)
+            bool isSideless = ThemeEngine.IsSidelessBorder(t);
+            bool isLiquid = ThemeEngine.IsLiquidMaterial(t);
+            if (isLiquid)
+            {
+                double maxR = CurrentDockHeight * 0.5;
+                double rad = Math.Max(0.0, Math.Min(maxR, _dockCfg.CornerRadius));
+                _outerGlassBorder.Background = ThemeEngine.BuildLiquidGlassBrush(
+                    Width, CurrentDockHeight, rad, r, g, b, ThemeEngine.GetEffectiveOpacityPercent(t),
+                    t.BorderMode, t.FeatherBlend, t.BorderCustomHex, true);
+            }
+            else if (isSideless)
+            {
+                _outerGlassBorder.Background = ThemeEngine.BuildSidelessFrostedBrush(
+                    Width, CurrentDockHeight, r, g, b, ThemeEngine.GetEffectiveOpacityPercent(t), t.FeatherBlend, isDark, true);
+            }
+            else if (isFeather)
             {
                 double maxR = CurrentDockHeight * 0.5;
                 double rad = Math.Max(0.0, Math.Min(maxR, _dockCfg.CornerRadius));
                 _outerGlassBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
-                    Width, CurrentDockHeight, rad, r, g, b, ThemeEngine.GetEffectiveOpacityPercent(t), t.FeatherBlend);
+                    Width, CurrentDockHeight, rad, r, g, b, ThemeEngine.GetEffectiveOpacityPercent(t), t.FeatherBlend, true);
             }
             else
             {
@@ -1635,7 +2213,7 @@ namespace GlassDesk
         public void ApplyLanguage()
         {
             Title = L.T("dock_title");
-            if (_dragGrip != null) _dragGrip.ToolTip = L.T("dock_grip_tip");
+            UpdateLeftGripModeVisual();
             if (_emptyHint != null) _emptyHint.Text = L.T("dock_empty");
             if (_dropOverlayText != null) _dropOverlayText.Text = L.T("dock_drop_hint");
             if (_prevPageBtn != null) _prevPageBtn.ToolTip = L.T("page_prev_tip");
@@ -1647,6 +2225,7 @@ namespace GlassDesk
             if (_leftResizeEdge != null) _leftResizeEdge.ToolTip = L.T("dock_resize_tip");
             if (_rightResizeEdge != null) _rightResizeEdge.ToolTip = L.T("dock_resize_tip");
             if (_drawerHandle != null) _drawerHandle.ApplyLanguage();
+            if (_allIconsPopup != null) _allIconsPopup.ApplyLanguage();
             for (int i = 0; i < _slots.Count; i++)
             {
                 _slots[i].Root.ToolTip = L.F("dock_icon_tip", _slots[i].Item.Name);
@@ -1731,6 +2310,7 @@ namespace GlassDesk
             _pageFadeProgress = 0.0;
             UpdatePageControlsUI();
             LayoutSlots();
+            UpdateRenderingLoopState();
         }
 
         public void GoToPrevPage()
@@ -1743,6 +2323,7 @@ namespace GlassDesk
             _pageFadeProgress = 0.0;
             UpdatePageControlsUI();
             LayoutSlots();
+            UpdateRenderingLoopState();
         }
 
         public void OpenOrderManager()
@@ -1865,15 +2446,20 @@ namespace GlassDesk
             for (int i = 0; i < totalSlots; i++)
             {
                 DockItemConfig item = _dockCfg.Items[i % baseCount];
-                ConveyorSlot slot = CreateSlotVisual(item, i, i * SlotPitch, curStyle.PrimaryTextBrush);
+                ConveyorSlot slot = CreateSlotVisual(item, i, i * SlotPitch, curStyle);
                 _slots.Add(slot);
                 _trackCanvas.Children.Add(slot.Root);
             }
 
             LayoutSlots();
+            UpdateRenderingLoopState();
+            if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
+            {
+                _allIconsPopup.RefreshIfOpen();
+            }
         }
 
-        private ConveyorSlot CreateSlotVisual(DockItemConfig item, int slotIndex, double baseX, MediaBrush labelBrush)
+        private ConveyorSlot CreateSlotVisual(DockItemConfig item, int slotIndex, double baseX, ResolvedGlassStyle curStyle)
         {
             ConveyorSlot slot = new ConveyorSlot { SlotIndex = slotIndex, Item = item, BaseX = baseX };
             bool showRefl = _dockCfg.WaterReflection;
@@ -1896,8 +2482,8 @@ namespace GlassDesk
             Border highlight = new Border
             {
                 CornerRadius = new CornerRadius(12),
-                Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)),
-                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)),
+                Background = SlotRestBg,
+                BorderBrush = SlotRestBg,
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(1, 2, 1, 2)
             };
@@ -1910,11 +2496,15 @@ namespace GlassDesk
                 VerticalAlignment = VerticalAlignment.Center
             };
 
+            bool hideNames = _dockCfg.HideAppNames;
+            double iconPx = hideNames ? 46.0 : 40.0;
             MediaImage img = new MediaImage
             {
-                Width = 40,
-                Height = 40,
-                Margin = showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0, 4, 0, 3),
+                Width = iconPx,
+                Height = iconPx,
+                Margin = hideNames
+                    ? (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0))
+                    : (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0, 4, 0, 3)),
                 Source = GetCachedIcon(item.Path),
                 RenderTransformOrigin = new MediaPoint(0.5, 0.5)
             };
@@ -1930,29 +2520,21 @@ namespace GlassDesk
                 {
                     Grid reflBox = new Grid
                     {
-                        Width = 44,
+                        Width = iconPx + 4.0,
                         Height = ReflectionVisualHeight,
-                        Margin = new Thickness(0, -1, 0, 1),
+                        Margin = hideNames ? new Thickness(0, -1, 0, 0) : new Thickness(0, -1, 0, 1),
                         ClipToBounds = true,
                         IsHitTestVisible = false
                     };
 
-                    // Subtle glassy waterline shimmer
-                    LinearGradientBrush lineBrush = new LinearGradientBrush
-                    {
-                        StartPoint = new MediaPoint(0, 0.5),
-                        EndPoint = new MediaPoint(1, 0.5)
-                    };
-                    lineBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 0.0));
-                    lineBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(95, 255, 255, 255), 0.5));
-                    lineBrush.GradientStops.Add(new GradientStop(MediaColor.FromArgb(0, 255, 255, 255), 1.0));
+                    // Subtle glassy waterline shimmer (shared frozen brush - zero per-slot allocation!)
                     Border waterLine = new Border
                     {
                         Height = 1,
                         Width = 34,
                         VerticalAlignment = VerticalAlignment.Top,
                         HorizontalAlignment = HorizontalAlignment.Center,
-                        Background = lineBrush
+                        Background = SharedWaterLineBrush
                     };
                     reflBox.Children.Add(waterLine);
 
@@ -1987,7 +2569,7 @@ namespace GlassDesk
 
                             MediaImage sliceImg = new MediaImage
                             {
-                                Width = 40,
+                                Width = iconPx,
                                 Height = sliceDisplayH,
                                 Stretch = Stretch.Fill,
                                 Source = sliceBmp,
@@ -2005,7 +2587,7 @@ namespace GlassDesk
                         // Low (static) or Medium (gentle wave)
                         MediaImage reflImg = new MediaImage
                         {
-                            Width = 40,
+                            Width = iconPx,
                             Height = ReflectionVisualHeight,
                             Stretch = Stretch.Fill,
                             Source = reflBmp,
@@ -2035,12 +2617,13 @@ namespace GlassDesk
                 FontSize = 11.2,
                 FontWeight = FontWeights.Medium,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
-                Foreground = labelBrush,
-                Effect = ThemeEngine.Resolve(ActiveTheme, FollowsFestival).TextShadowEffect,
+                Foreground = curStyle.PrimaryTextBrush,
+                Effect = curStyle.TextShadowEffect,
                 MaxWidth = SlotPitch - 10,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextAlignment = TextAlignment.Center,
-                HorizontalAlignment = HorizontalAlignment.Center
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Visibility = hideNames ? Visibility.Collapsed : Visibility.Visible
             };
             sp.Children.Add(lbl);
 
@@ -2056,15 +2639,15 @@ namespace GlassDesk
             root.MouseEnter += delegate
             {
                 AnimateScale(scale, 1.18, 150);
-                highlight.Background = new SolidColorBrush(MediaColor.FromArgb(88, 255, 255, 255));
-                highlight.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(145, 255, 255, 255));
+                highlight.Background = SlotHoverBg;
+                highlight.BorderBrush = SlotHoverBorder;
             };
 
             root.MouseLeave += delegate
             {
                 AnimateScale(scale, 1.0, 180);
-                highlight.Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
-                highlight.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
+                highlight.Background = SlotRestBg;
+                highlight.BorderBrush = SlotRestBg;
             };
 
             root.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
@@ -2095,8 +2678,8 @@ namespace GlassDesk
                         _isReorderingIcon = true;
                         Panel.SetZIndex(root, 100);
                         AnimateScale(scale, 1.12, 100);
-                        highlight.Background = new SolidColorBrush(MediaColor.FromArgb(135, 255, 255, 255));
-                        highlight.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(220, 255, 255, 255));
+                        highlight.Background = SlotDragBg;
+                        highlight.BorderBrush = SlotDragBorder;
                     }
 
                     if (_isReorderingIcon)
@@ -2176,9 +2759,10 @@ namespace GlassDesk
 
         private void AnimateScale(ScaleTransform transform, double target, int durationMs)
         {
-            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            DoubleAnimation ax = new DoubleAnimation(target, TimeSpan.FromMilliseconds(durationMs)) { EasingFunction = ease };
-            DoubleAnimation ay = new DoubleAnimation(target, TimeSpan.FromMilliseconds(durationMs)) { EasingFunction = ease };
+            DoubleAnimation ax = new DoubleAnimation(target, TimeSpan.FromMilliseconds(durationMs)) { EasingFunction = SharedEaseOut };
+            DoubleAnimation ay = new DoubleAnimation(target, TimeSpan.FromMilliseconds(durationMs)) { EasingFunction = SharedEaseOut };
+            RenderPerformance.ApplyAnimationFrameRate(ax);
+            RenderPerformance.ApplyAnimationFrameRate(ay);
             transform.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
             transform.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
         }
@@ -2202,13 +2786,16 @@ namespace GlassDesk
 
         private void OnCompositionRendering(object sender, EventArgs e)
         {
-            if (!IsVisible && !_drawerAnimating) return;
+            if (_isDraggingWindow || _isResizingWidth) return;
+            if (!IsVisible && !_drawerAnimating)
+            {
+                UpdateRenderingLoopState();
+                return;
+            }
 
             double now = _stopwatch.Elapsed.TotalSeconds;
-            double dt = now - _lastFrameTime;
-            _lastFrameTime = now;
-            if (dt <= 0) return;
-            if (dt > 0.05) dt = 0.05;
+            double dt;
+            if (!RenderPerformance.ShouldRenderFrame(now, ref _lastFrameTime, out dt)) return;
 
             if (_drawerAnimating)
             {
@@ -2232,6 +2819,8 @@ namespace GlassDesk
                     _openedByFileDrag = false;
                     Hide();
                     if (_frameDecor != null) _frameDecor.HideDecor();
+                    UpdateRenderingLoopState();
+                    return;
                 }
                 else if (_frameDecor != null)
                 {
@@ -2239,7 +2828,16 @@ namespace GlassDesk
                 }
             }
 
-            if (!IsVisible) return;
+            if (!IsVisible)
+            {
+                UpdateRenderingLoopState();
+                return;
+            }
+
+            if (_themeDirtyWhileHidden)
+            {
+                ApplyTheme(false);
+            }
 
             if (_festivalLayer != null && _festivalLayer.IsActive)
             {
@@ -2250,20 +2848,49 @@ namespace GlassDesk
                 _frameDecor.Tick(dt, now);
             }
 
-            if (_totalTrackWidth <= 0 || _slots.Count == 0) return;
+            // Smooth interactive Liquid Glass cursor specular glint (auto-sleeps when cursor leaves!)
+            if (_liquidGlintActive && _liquidGlintSpot != null)
+            {
+                double opDiff = _glintTargetOpacity - _glintOpacity;
+                if (Math.Abs(opDiff) > 0.004)
+                {
+                    _glintOpacity += opDiff * (1.0 - Math.Exp(-14.0 * dt));
+                    if (Math.Abs(_glintTargetOpacity - _glintOpacity) <= 0.004) _glintOpacity = _glintTargetOpacity;
+                    _liquidGlintSpot.Opacity = _glintOpacity;
+                    if (_liquidTopCaustic != null) _liquidTopCaustic.Opacity = _glintOpacity * 0.85;
+                }
+                if (_glintOpacity > 0.005)
+                {
+                    double follow = 1.0 - Math.Exp(-18.0 * dt);
+                    _glintCurX += (_glintTargetX - _glintCurX) * follow;
+                    _glintCurY += (_glintTargetY - _glintCurY) * follow;
+                    _liquidGlintTf.X = _glintCurX - 110.0;
+                    _liquidGlintTf.Y = _glintCurY - 64.0;
+                    if (_liquidCausticTf != null) _liquidCausticTf.X = _glintCurX - 68.0;
+                }
+            }
 
+            if (_totalTrackWidth <= 0 || _slots.Count == 0)
+            {
+                UpdateRenderingLoopState();
+                return;
+            }
+
+            bool activelyMoving = false;
             if (_dockCfg.LoopScrolling)
             {
-                bool shouldPause = _dockCfg.Paused || _isMouseOverDock || _isContextMenuOpen || _isReorderingIcon;
+                bool shouldPause = _dockCfg.Paused || _isMouseOverDock || _isContextMenuOpen || _isReorderingIcon || _isAllIconsPopupOpen;
                 double targetSpeed = shouldPause ? 0.0 : (_dockCfg.Speed * _dockCfg.Direction);
 
                 double dampRate = shouldPause ? 26.0 : 10.0;
                 _currentSpeed += (targetSpeed - _currentSpeed) * (1.0 - Math.Exp(-dampRate * dt));
+                if (shouldPause && Math.Abs(_currentSpeed) <= 0.05) _currentSpeed = 0.0;
 
                 if (Math.Abs(_wheelBoost) > 0.2)
                 {
                     _scrollOffset += _wheelBoost * dt;
                     _wheelBoost *= Math.Exp(-8.5 * dt);
+                    activelyMoving = true;
                 }
                 else
                 {
@@ -2275,6 +2902,7 @@ namespace GlassDesk
                     _scrollOffset += _currentSpeed * dt;
                     _scrollOffset = ((_scrollOffset % _totalTrackWidth) + _totalTrackWidth) % _totalTrackWidth;
                     LayoutSlots();
+                    activelyMoving = true;
                 }
             }
             else if (IsPagedMode)
@@ -2288,6 +2916,7 @@ namespace GlassDesk
                     if (Math.Abs(_pageSlideOffset) <= 0.25) _pageSlideOffset = 0.0;
                     _pageFadeProgress = Math.Min(1.0, _pageFadeProgress + dt * 6.8);
                     LayoutSlots();
+                    activelyMoving = true;
                 }
             }
             else
@@ -2306,6 +2935,7 @@ namespace GlassDesk
                     else { _wheelBoost *= Math.Exp(-9.5 * dt); }
 
                     LayoutSlots();
+                    activelyMoving = true;
                 }
                 else
                 {
@@ -2313,23 +2943,29 @@ namespace GlassDesk
                 }
             }
 
-            // Animate water reflections according to quality preset (zero cost when disabled or Low)
-            if (_dockCfg.WaterReflection)
+            // Animate water reflections according to quality preset (zero cost when disabled, Low, or Smooth Mode)
+            if (_dockCfg.WaterReflection && !RenderPerformance.SmoothMode)
             {
                 string quality = _dockCfg.ReflectionQuality ?? "medium";
                 if (string.Equals(quality, "high", StringComparison.OrdinalIgnoreCase))
                 {
-                    for (int i = 0; i < _slots.Count; i++)
+                    // Full target FPS while hovering/scrolling; gentle 30Hz pacing when untouched to cut WS_EX_LAYERED readback in half
+                    double highInterval = (_isMouseOverDock || activelyMoving) ? 0.0 : 0.032;
+                    if (now - _lastHighWaveUpdate >= highInterval)
                     {
-                        ConveyorSlot slot = _slots[i];
-                        if (slot.Root.Opacity <= 0.02 || slot.RippleSliceTransforms == null) continue;
-                        double phaseBase = now * 3.1 + slot.SlotIndex * 0.72;
-                        for (int s = 0; s < slot.RippleSliceTransforms.Length; s++)
+                        _lastHighWaveUpdate = now;
+                        for (int i = 0; i < _slots.Count; i++)
                         {
-                            TranslateTransform tf = slot.RippleSliceTransforms[s];
-                            if (tf == null) continue;
-                            double amp = 0.35 + s * 0.44;
-                            tf.X = Math.Sin(phaseBase + s * 1.15) * amp;
+                            ConveyorSlot slot = _slots[i];
+                            if (slot.Root.Visibility != Visibility.Visible || slot.Root.Opacity <= 0.02 || slot.RippleSliceTransforms == null) continue;
+                            double phaseBase = now * 3.1 + slot.SlotIndex * 0.72;
+                            for (int s = 0; s < slot.RippleSliceTransforms.Length; s++)
+                            {
+                                TranslateTransform tf = slot.RippleSliceTransforms[s];
+                                if (tf == null) continue;
+                                double amp = 0.35 + s * 0.44;
+                                tf.X = Math.Sin(phaseBase + s * 1.15) * amp;
+                            }
                         }
                     }
                 }
@@ -2342,7 +2978,7 @@ namespace GlassDesk
                         for (int i = 0; i < _slots.Count; i++)
                         {
                             ConveyorSlot slot = _slots[i];
-                            if (slot.Root.Opacity <= 0.02 || slot.MediumWaveTransform == null) continue;
+                            if (slot.Root.Visibility != Visibility.Visible || slot.Root.Opacity <= 0.02 || slot.MediumWaveTransform == null) continue;
                             double wave = Math.Sin(now * 2.1 + slot.SlotIndex * 0.85);
                             slot.MediumWaveTransform.X = wave * 1.05;
                             if (slot.ReflectionHost != null)
@@ -2353,6 +2989,8 @@ namespace GlassDesk
                     }
                 }
             }
+
+            UpdateRenderingLoopState();
         }
 
         private void LayoutSlots()
@@ -2498,8 +3136,39 @@ namespace GlassDesk
             }
         }
 
-        private void OnDockMouseEnter(object sender, MouseEventArgs e) { _isMouseOverDock = true; }
-        private void OnDockMouseLeave(object sender, MouseEventArgs e) { _isMouseOverDock = false; }
+        private void OnDockMouseEnter(object sender, MouseEventArgs e)
+        {
+            _isMouseOverDock = true;
+            if (_liquidGlintActive)
+            {
+                MediaPoint p = e.GetPosition(_outerGlassBorder);
+                _glintTargetX = p.X;
+                _glintTargetY = p.Y;
+                if (_glintOpacity <= 0.01) { _glintCurX = p.X; _glintCurY = p.Y; }
+                _glintTargetOpacity = 0.82;
+            }
+            UpdateRenderingLoopState();
+        }
+
+        private void OnDockMouseLeave(object sender, MouseEventArgs e)
+        {
+            _isMouseOverDock = false;
+            if (_liquidGlintActive)
+            {
+                _glintTargetOpacity = 0.0;
+            }
+            UpdateRenderingLoopState();
+        }
+
+        private void OnDockPreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_liquidGlintActive) return;
+            MediaPoint p = e.GetPosition(_outerGlassBorder);
+            _glintTargetX = p.X;
+            _glintTargetY = p.Y;
+            _glintTargetOpacity = 0.82;
+            UpdateRenderingLoopState();
+        }
 
         private void OnDockMouseWheel(object sender, MouseWheelEventArgs e)
         {
@@ -2516,16 +3185,60 @@ namespace GlassDesk
                 return;
             }
             _wheelBoost += (e.Delta > 0 ? -420.0 : 420.0);
+            UpdateRenderingLoopState();
             e.Handled = true;
         }
 
         private void OnGripMouseDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed && !_dockCfg.Locked && !_dockCfg.DrawerMode)
+            if (e.LeftButton != MouseButtonState.Pressed) return;
+            _suppressNextNineDotClick = (_allIconsPopup != null &&
+                (_allIconsPopup.IsPopupOpenOrOpening || (RenderPerformance.NowSeconds - _allIconsPopup.LastClosedAtSeconds) < 0.25));
+            if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
             {
+                _allIconsPopup.Dismiss(true);
+            }
+            NativeMethods.GetCursorPos(out _gripDownCursorPx);
+            _gripPointerDown = true;
+            _gripDraggedWindow = false;
+            _dragGrip.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void OnGripMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_gripPointerDown || e.LeftButton != MouseButtonState.Pressed) return;
+            if (_dockCfg.Locked || _dockCfg.DrawerMode) return;
+
+            NativeMethods.WIN32_POINT cur;
+            if (!NativeMethods.GetCursorPos(out cur)) return;
+            double dx = cur.X - _gripDownCursorPx.X;
+            double dy = cur.Y - _gripDownCursorPx.Y;
+            if ((dx * dx + dy * dy) > 36.0)
+            {
+                _gripPointerDown = false;
+                _gripDraggedWindow = true;
+                if (_dragGrip.IsMouseCaptured) _dragGrip.ReleaseMouseCapture();
                 StartWindowDrag();
                 e.Handled = true;
             }
+        }
+
+        private void OnGripMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            bool wasDown = _gripPointerDown;
+            bool dragged = _gripDraggedWindow;
+            bool suppress = _suppressNextNineDotClick;
+            _gripPointerDown = false;
+            _gripDraggedWindow = false;
+            _suppressNextNineDotClick = false;
+            if (_dragGrip.IsMouseCaptured) _dragGrip.ReleaseMouseCapture();
+
+            if (wasDown && !dragged && !suppress)
+            {
+                ToggleAllIconsPopup();
+            }
+            e.Handled = true;
         }
 
         private void OnBackgroundMouseDown(object sender, MouseButtonEventArgs e)
@@ -2539,17 +3252,30 @@ namespace GlassDesk
 
         private void StartWindowDrag()
         {
+            DismissAllIconsPopup(false);
+            _isDraggingWindow = true;
             try
             {
+                // Suspend rectangular DWM blur-behind during DragMove to eliminate Windows 11 rubber-band drag lag
+                if (_hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
+                }
                 DragMove();
                 _dockCfg.Left = Left;
                 _dockCfg.Top = Top;
-                AppDataStore.Save(_config);
-                if (_dockCfg.PinToDesktop) ApplyPinMode();
-                SyncFrameDecor();
+                AppDataStore.SaveDeferred(_config, 150);
             }
             catch
             {
+            }
+            finally
+            {
+                _isDraggingWindow = false;
+                ApplyTheme(false);
+                if (_dockCfg.PinToDesktop) ApplyPinMode();
+                SyncFrameDecor();
+                UpdateRenderingLoopState();
             }
         }
 
@@ -2635,7 +3361,7 @@ namespace GlassDesk
         private void ShowContextMenu(DockItemConfig targetItem)
         {
             ContextMenu menu = new ContextMenu();
-            menu.Closed += delegate { _isContextMenuOpen = false; };
+            menu.Closed += delegate { _isContextMenuOpen = false; UpdateRenderingLoopState(); };
             _isContextMenuOpen = true;
 
             if (targetItem != null)
@@ -2647,10 +3373,13 @@ namespace GlassDesk
                 MenuItem restoreOneItem = new MenuItem { Header = L.F("menu_restore_one", targetItem.Name) };
                 restoreOneItem.Click += delegate
                 {
-                    if (AppDataStore.RestoreShortcutToDesktop(targetItem))
+                    string actualPath;
+                    if (AppDataStore.RestoreShortcutToDesktop(targetItem, out actualPath))
                     {
                         AppDataStore.Save(_config);
-                        DesktopIconPositioner.RestorePositionsOnDesktop(new List<DockItemConfig> { targetItem });
+                        DesktopIconPositioner.RestorePositionsOnDesktop(
+                            new List<DockItemConfig> { targetItem },
+                            new List<string> { actualPath });
                     }
                 };
                 menu.Items.Add(restoreOneItem);
@@ -2660,8 +3389,13 @@ namespace GlassDesk
                 {
                     if (targetItem.RemovedFromDesktop)
                     {
-                        AppDataStore.RestoreShortcutToDesktop(targetItem);
-                        DesktopIconPositioner.RestorePositionsOnDesktop(new List<DockItemConfig> { targetItem });
+                        string actualPath;
+                        if (AppDataStore.RestoreShortcutToDesktop(targetItem, out actualPath))
+                        {
+                            DesktopIconPositioner.RestorePositionsOnDesktop(
+                                new List<DockItemConfig> { targetItem },
+                                new List<string> { actualPath });
+                        }
                     }
                     if (!_dockCfg.ExcludedShortcutNames.Contains(targetItem.Name))
                     {
@@ -2713,7 +3447,7 @@ namespace GlassDesk
             if (_dockCfg.LoopScrolling)
             {
                 MenuItem pauseItem = new MenuItem { Header = _dockCfg.Paused ? L.T("menu_resume") : L.T("menu_pause") };
-                pauseItem.Click += delegate { _dockCfg.Paused = !_dockCfg.Paused; AppDataStore.Save(_config); };
+                pauseItem.Click += delegate { _dockCfg.Paused = !_dockCfg.Paused; AppDataStore.Save(_config); UpdateRenderingLoopState(); };
                 menu.Items.Add(pauseItem);
 
                 MenuItem speedMenu = new MenuItem { Header = L.T("menu_speed") };
@@ -2736,6 +3470,19 @@ namespace GlassDesk
             MenuItem orderMenu = new MenuItem { Header = L.T("menu_manage_order") };
             orderMenu.Click += delegate { OpenOrderManager(); };
             menu.Items.Add(orderMenu);
+
+            MenuItem hideNamesMi = new MenuItem
+            {
+                Header = L.T("dock_hide_names"),
+                IsCheckable = true,
+                IsChecked = _dockCfg.HideAppNames
+            };
+            hideNamesMi.Click += delegate
+            {
+                SetHideAppNames(!_dockCfg.HideAppNames);
+                _host.NotifySettingsChanged();
+            };
+            menu.Items.Add(hideNamesMi);
 
             MenuItem displayMenu = new MenuItem { Header = L.T("dock_display_menu") };
             MenuItem modeNormal = new MenuItem { Header = L.T("dock_mode_normal"), IsCheckable = true, IsChecked = !_dockCfg.DrawerMode };
@@ -2780,6 +3527,14 @@ namespace GlassDesk
                 {
                     _host.OpenCustomFeatherSliderDialogForDock(this);
                 });
+            MenuItem materialMenu = new MenuItem { Header = L.T("menu_material") };
+            ThemeEngine.PopulateWpfMaterialMenu(
+                materialMenu, ActiveTheme, effectiveSyncAll, _config.GlobalTheme.SyncTaskbar,
+                delegate(ThemeSettings next, bool syncAll, bool syncTb)
+                {
+                    _host.UpdateDockTheme(this, next, syncAll, syncTb);
+                });
+            menu.Items.Add(materialMenu);
             menu.Items.Add(colorMenu);
             menu.Items.Add(frostMenu);
             menu.Items.Add(borderMenu);
@@ -2861,6 +3616,7 @@ namespace GlassDesk
             autoSyncDesktopItem.Click += delegate
             {
                 _dockCfg.AutoCollectAndRestoreDesktop = !_dockCfg.AutoCollectAndRestoreDesktop;
+                _host.SyncWatchdogState();
                 AppDataStore.Save(_config);
             };
             menu.Items.Add(autoSyncDesktopItem);
@@ -2872,6 +3628,10 @@ namespace GlassDesk
             MenuItem restoreAllItem = new MenuItem { Header = L.T("restore_all") };
             restoreAllItem.Click += delegate { _host.RestoreAllHiddenDesktopShortcuts(); };
             menu.Items.Add(restoreAllItem);
+
+            MenuItem pinLayoutItem = new MenuItem { Header = L.T("layout_capture_menu") };
+            pinLayoutItem.Click += delegate { _host.CaptureAndPinDesktopLayoutInteractive(); };
+            menu.Items.Add(pinLayoutItem);
 
             MenuItem resetPosItem = new MenuItem { Header = L.T("reset_dock_pos") };
             resetPosItem.Click += delegate { ResetPositionToTopCenter(); };
@@ -2937,24 +3697,51 @@ namespace GlassDesk
             AppDataStore.Save(_config);
         }
 
-        public void SetDockWidth(double newWidth)
+        public void SetDockWidthLive(double newWidth, bool isFinal)
         {
+            double targetW = Math.Max(300.0, Math.Round(newWidth));
             double center = Left + Width / 2.0;
-            Width = newWidth;
-            if (_dockCfg.DrawerMode)
+            bool prevResize = _isResizingWidth;
+            if (!isFinal) _isResizingWidth = true;
+            try
             {
-                Rect wa = SystemParameters.WorkArea;
-                Left = Math.Round(wa.Left + (wa.Width - Width) * 0.5);
+                Width = targetW;
+                if (_dockCfg.DrawerMode)
+                {
+                    Rect wa = SystemParameters.WorkArea;
+                    Left = Math.Round(wa.Left + (wa.Width - Width) * 0.5);
+                }
+                else
+                {
+                    Left = Math.Round(center - Width / 2.0);
+                    _dockCfg.Left = Left;
+                }
+                _dockCfg.Width = Width;
+            }
+            finally
+            {
+                _isResizingWidth = prevResize;
+            }
+
+            if (isFinal)
+            {
+                AppDataStore.SaveDeferred(_config, 250);
+                RebuildTrack();
+                ApplyTheme(false);
             }
             else
             {
-                Left = center - Width / 2.0;
-                _dockCfg.Left = Left;
+                LayoutSlots();
+                if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
+                {
+                    _allIconsPopup.RefreshIfOpen();
+                }
             }
-            _dockCfg.Width = Width;
-            AppDataStore.Save(_config);
-            RebuildTrack();
-            ApplyTheme();
+        }
+
+        public void SetDockWidth(double newWidth)
+        {
+            SetDockWidthLive(newWidth, true);
         }
 
         private void AddWidthChoice(MenuItem parent, string label, double newWidth)

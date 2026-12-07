@@ -233,12 +233,15 @@ namespace GlassDesk
             }
         }
 
+        private bool _isLiquidGlass = false;
+
         public void ApplyTheme(ResolvedGlassStyle style)
         {
             if (style == null) return;
             _themeR = style.R;
             _themeG = style.G;
             _themeB = style.B;
+            _isLiquidGlass = style.IsLiquidGlass;
             _chevronText.Foreground = style.PrimaryTextBrush;
             _gripLine.Background = style.PrimaryTextBrush;
             _pillBorder.ToolTip = L.T("box_handle_tip");
@@ -252,17 +255,37 @@ namespace GlassDesk
 
         private void UpdatePillBrush()
         {
+            if (_isLiquidGlass)
+            {
+                LinearGradientBrush lg = new LinearGradientBrush { StartPoint = new System.Windows.Point(0, 0), EndPoint = new System.Windows.Point(0, 1) };
+                lg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(_isHovered ? (byte)230 : (byte)175, 255, 255, 255), 0.0));
+                lg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(_isHovered ? (byte)190 : (byte)135, (byte)Math.Min(255, _themeR + 30), (byte)Math.Min(255, _themeG + 36), (byte)Math.Min(255, _themeB + 46)), 0.45));
+                lg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(_isHovered ? (byte)215 : (byte)155, (byte)Math.Min(255, _themeR + 50), (byte)Math.Min(255, _themeG + 46), (byte)Math.Min(255, _themeB + 64)), 1.0));
+                lg.Freeze();
+                _pillBorder.Background = lg;
+                LinearGradientBrush rim = new LinearGradientBrush(
+                    MediaColor.FromArgb(235, 224, 248, 255),
+                    MediaColor.FromArgb(225, 242, 228, 255),
+                    90);
+                rim.Freeze();
+                _pillBorder.BorderBrush = rim;
+                return;
+            }
             byte hiR = (byte)Math.Min(255, _themeR + 34);
             byte hiG = (byte)Math.Min(255, _themeG + 34);
             byte hiB = (byte)Math.Min(255, _themeB + 34);
             byte aTop = _isHovered ? (byte)228 : (byte)176;
             byte aBot = _isHovered ? (byte)205 : (byte)148;
-            _pillBorder.Background = new LinearGradientBrush(
+            LinearGradientBrush fg = new LinearGradientBrush(
                 MediaColor.FromArgb(aTop, hiR, hiG, hiB),
                 MediaColor.FromArgb(aBot, _themeR, _themeG, _themeB),
                 90);
-            _pillBorder.BorderBrush = new SolidColorBrush(
+            fg.Freeze();
+            _pillBorder.Background = fg;
+            SolidColorBrush fb = new SolidColorBrush(
                 MediaColor.FromArgb(_isHovered ? (byte)220 : (byte)145, 255, 255, 255));
+            fb.Freeze();
+            _pillBorder.BorderBrush = fb;
         }
 
         public void ApplyPinMode(bool pinToDesktop)

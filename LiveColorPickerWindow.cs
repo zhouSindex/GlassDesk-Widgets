@@ -533,9 +533,13 @@ namespace GlassDesk
             _frameDirty = true;
         }
 
+        private double _lastPickerRenderTime = 0.0;
+
         private void OnPickerRendering(object sender, EventArgs e)
         {
             if (!_frameDirty) return;
+            double dt;
+            if (!RenderPerformance.ShouldRenderFrame(RenderPerformance.NowSeconds, ref _lastPickerRenderTime, out dt)) return;
             _frameDirty = false;
             bool notify = _pendingNotify;
             _pendingNotify = false;

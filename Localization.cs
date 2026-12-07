@@ -1306,7 +1306,776 @@ namespace GlassDesk
                 "Kéo thả tệp hoặc thư mục vào đây", "Kéo thả lối tắt vào đây", "Thư mục mới",
                 "Hiện thanh ứng dụng", "Hiện hộp 3×3", "Đặt lại vị trí");
 
+            ApplyV15Strings(all);
+            ApplyV151Strings(all);
+            ApplyV152Strings(all);
             return all;
+        }
+
+        private static void PutV151(
+            Dictionary<string, string> dict,
+            string menuMat, string matFrosted, string matLiquid,
+            string matCardTitle, string matLabel, string matDesc,
+            string layoutMenu, string layoutBtn, string layoutTitle,
+            string layoutOk, string layoutPartial, string layoutEmpty,
+            string wdTitle, string wdDesc)
+        {
+            dict["menu_material"] = menuMat;
+            dict["mat_frosted"] = matFrosted;
+            dict["mat_liquid"] = matLiquid;
+            dict["mat_card_title"] = matCardTitle;
+            dict["mat_label"] = matLabel;
+            dict["mat_desc"] = matDesc;
+            dict["layout_capture_menu"] = layoutMenu;
+            dict["layout_capture_btn"] = layoutBtn;
+            dict["layout_capture_title"] = layoutTitle;
+            dict["layout_capture_ok"] = layoutOk;
+            dict["layout_capture_partial"] = layoutPartial;
+            dict["layout_capture_empty"] = layoutEmpty;
+            dict["watchdog_title"] = wdTitle;
+            dict["watchdog_desc"] = wdDesc;
+        }
+
+        private static void ApplyV151Strings(Dictionary<string, Dictionary<string, string>> all)
+        {
+            PutV151(all["zh-CN"],
+                "玻璃材质", "磨砂玻璃", "液态玻璃（水晶折射）",
+                "玻璃材质风格（磨砂 / 液态玻璃）", "当前材质",
+                "液态玻璃采用高通透水晶折射、菲涅尔亮边、顶部弧形镜面高光与克制棱镜微彩边，鼠标滑过呈现柔和追光反光（静止自动休眠零耗电）。",
+                "📌 记录当前桌面布局", "📌 记录当前桌面布局", "桌面布局快照",
+                "已精确记录当前桌面 {0} 个图标的原始坐标与排序！下次退出或强杀进程时将严格按此位置还原。",
+                "已记录当前桌面可见的 {0} 个图标坐标（另有 {1} 个快捷方式正收纳在传送带中，保留各自原坐标）。\n\n提示：如需重新校准所有历史图标位置，请先点「立即还原桌面图标」→ 在桌面排好顺序 → 再点本按钮。",
+                "未能读取到桌面上的可见图标（若图标已全部收纳，请先点击「立即还原桌面图标」排好后再记录）。",
+                "强杀进程守护还原（任务管理器结束任务兜底）",
+                "启用单文件 0% CPU 内核等待守护：即使在任务管理器强制结束进程或意外崩溃，也会自动原位还原快捷方式并刷新图标");
+
+            PutV151(all["zh-TW"],
+                "玻璃材質", "磨砂玻璃", "液態玻璃（水晶折射）",
+                "玻璃材質風格（磨砂 / 液態玻璃）", "目前材質",
+                "液態玻璃採用高通透水晶折射、菲涅爾亮邊、頂部弧形鏡面高光與克制稜鏡微彩邊，滑鼠經過呈現柔和追光反光（靜止自動休眠）。",
+                "📌 記錄目前桌面版面", "📌 記錄目前桌面版面", "桌面版面快照",
+                "已精確記錄目前桌面 {0} 個圖示的原始座標與排序！下次退出或強制結束時將嚴格還原。",
+                "已記錄目前可見的 {0} 個圖示座標（另有 {1} 個捷徑正收納在傳送帶中）。\n\n提示：如需重新校準，請先「立即還原桌面圖示」→ 排好順序 → 再點本按鈕。",
+                "未能讀取桌面可見圖示，請先還原桌面圖示並排好後再記錄。",
+                "強制結束守護還原（工作管理員結束工作備援）",
+                "啟用單檔 0% CPU 核心等待守護：即使強制結束或異常閃退，仍會自動原位還原捷徑並刷新圖示");
+
+            PutV151(all["en"],
+                "Glass Material", "Frosted Glass", "Liquid Glass (Crystal)",
+                "Glass Material (Frosted / Liquid Glass)", "Active Material",
+                "Liquid Glass blends high-clarity crystal refraction, Fresnel rim brightening, curved specular meniscus, subtle prismatic edge dispersion, and cursor-tracking glint (auto-sleeps when idle).",
+                "📌 Pin Current Desktop Layout", "📌 Pin Current Desktop Layout", "Desktop Layout Snapshot",
+                "Pinned exact coordinates and order for {0} desktop icons! Future exits or force-kills will strictly restore this layout.",
+                "Pinned {0} visible desktop icons ({1} collected shortcuts remain safely tracked).\n\nTip: to calibrate legacy icons, click Restore Desktop Shortcuts → arrange them → click Pin Current Desktop Layout.",
+                "No visible desktop icons found. Restore hidden shortcuts first, arrange them, then click again.",
+                "Force-Kill Watchdog Restore",
+                "Runs a single-file 0% CPU kernel wait guard that automatically restores shortcuts and refreshes icons even if terminated via Task Manager");
+
+            PutV151(all["ja"],
+                "ガラス質感", "すりガラス", "リキッドガラス（水晶屈折）",
+                "ガラス質感（すりガラス / リキッドガラス）", "現在の質感",
+                "高透過レンズ、フレネル縁ハイライト、曲面鏡面反射、控えめなプリズム彩光、カーソル追従グレアを備えます（待機時は自動休止）。",
+                "📌 現在のデスクトップ配置を記録", "📌 現在のデスクトップ配置を記録", "デスクトップ配置スナップショット",
+                "{0} 個のデスクトップアイコンの座標と並び順を記録しました！終了・強制終了時に厳密復元します。",
+                "表示中の {0} 個を記録しました（{1} 個はコンベアに収納中）。全アイコンを再調整する場合は先に「すべて復元」して並べてから押してください。",
+                "表示中のアイコンを取得できませんでした。先に復元して並べてから記録してください。",
+                "強制終了時の自動復元ガード",
+                "0% CPU のカーネル待機ガードで、タスクマネージャー強制終了時でも元の位置とアイコンを復元します");
+
+            PutV151(all["ko"],
+                "유리 재질", "서리 유리 (Frosted)", "리퀴드 글래스 (Liquid)",
+                "유리 재질 스타일 (서리 / 리퀴드 글래스)", "현재 재질",
+                "고투명 크리스털 굴절, 프레넬 테두리 광택, 상단 곡면 하이라이트, 절제된 프리즘 분산 및 커서 추적 반사광을 제공합니다 (유휴 시 자동 절전).",
+                "📌 현재 바탕화면 배치 기록", "📌 현재 바탕화면 배치 기록", "바탕화면 배치 스냅샷",
+                "바탕화면 아이콘 {0}개의 정확한 좌표와 순서를 저장했습니다! 종료·강제 종료 시 그대로 복원합니다.",
+                "현재 보이는 아이콘 {0}개를 기록했습니다 ({1}개는 컨베이어에 보관 중). 전체 보정은 복원 → 정렬 → 다시 기록 순으로 진행하세요.",
+                "보이는 바탕화면 아이콘이 없습니다. 먼저 복원 후 정렬하고 다시 눌러주세요.",
+                "강제 종료 복원 감시기",
+                "0% CPU 커널 대기 모드로 작업 관리자에서 강제 종료해도 원래 위치와 아이콘을 자동 복원합니다");
+
+            PutV151(all["es"],
+                "Material de vidrio", "Vidrio esmerilado", "Vidrio líquido (Cristal)",
+                "Material de vidrio (Esmerilado / Líquido)", "Material activo",
+                "El vidrio líquido ofrece refracción cristalina, borde Fresnel, brillo superior curvo, sutil prisma y destello al cursor (duerme en reposo).",
+                "📌 Guardar diseño actual del escritorio", "📌 Guardar diseño del escritorio", "Diseño del escritorio",
+                "¡Guardadas las posiciones exactas de {0} iconos del escritorio!",
+                "Guardados {0} iconos visibles ({1} ocultos siguen protegidos). Para recalibrar todos, restáuralos, ordénalos y guarda de nuevo.",
+                "No se detectaron iconos visibles en el escritorio.",
+                "Vigilante de restauración al forzar cierre",
+                "Proceso de 0% CPU que restaura iconos y orden incluso si se cierra desde el Administrador de tareas");
+
+            PutV151(all["fr"],
+                "Matériau verre", "Verre dépoli", "Verre liquide (Cristal)",
+                "Matériau verre (Dépoli / Liquide)", "Matériau actif",
+                "Verre liquide cristallin avec bord Fresnel, reflet courbe supérieur, prisme discret et reflet suivant le curseur (veille au repos).",
+                "📌 Mémoriser la disposition du bureau", "📌 Mémoriser le bureau", "Instantané du bureau",
+                "Positions exactes de {0} icônes du bureau enregistrées !",
+                "{0} icônes visibles enregistrées ({1} masquées conservées). Restaurez-les et rangez-les pour tout recalibrer.",
+                "Aucune icône visible détectée sur le bureau.",
+                "Garde de restauration (arrêt forcé)",
+                "Attente noyau 0% CPU restaurant les raccourcis même si fermé via le Gestionnaire des tâches");
+
+            PutV151(all["de"],
+                "Glasmaterial", "Milchglas", "Flüssigglas (Kristall)",
+                "Glasmaterial (Milchglas / Flüssigglas)", "Aktives Material",
+                "Hochklares Flüssigglas mit Fresnel-Rand, gewölbtem Glanzbogen, dezentem Prisma und Maus-Lichtreflex (schläft im Leerlauf).",
+                "📌 Desktop-Layout speichern", "📌 Desktop-Layout speichern", "Desktop-Layout-Schnappschuss",
+                "Exakte Positionen von {0} Desktop-Symbolen gespeichert!",
+                "{0} sichtbare Symbole gespeichert ({1} versteckte bleiben erhalten).",
+                "Keine sichtbaren Desktop-Symbole gefunden.",
+                "Wächter für Task-Manager-Abbruch",
+                "0%-CPU-Kernel-Wächter stellt Symbole und Reihenfolge selbst bei erzwungenem Beenden wieder her");
+
+            PutV151(all["ru"],
+                "Материал стекла", "Матовое стекло", "Жидкое стекло (Кристалл)",
+                "Материал стекла (Матовое / Жидкое)", "Текущий материал",
+                "Прозрачное жидкое стекло с кромкой Френеля, верхним бликом, лёгкой призмой и бликом за курсором (засыпает в простое).",
+                "📌 Запомнить раскладку рабочего стола", "📌 Запомнить рабочий стол", "Снимок рабочего стола",
+                "Точные координаты {0} значков сохранены!",
+                "Сохранено {0} видимых значков ({1} скрытых в панели сохранены отдельно).",
+                "Видимые значки рабочего стола не найдены.",
+                "Защита при принудительном закрытии",
+                "Сторож ядра (0% CPU) восстановит ярлыки и их иконки даже после снятия задачи в Диспетчере");
+
+            PutV151(all["pt"],
+                "Material de vidro", "Vidro fosco", "Vidro líquido (Cristal)",
+                "Material de vidro (Fosco / Líquido)", "Material ativo",
+                "Vidro líquido cristalino com borda Fresnel, brilho curvo, prisma sutil e reflexo seguindo o cursor (hiberna em repouso).",
+                "📌 Salvar layout atual da área de trabalho", "📌 Salvar layout do desktop", "Layout da área de trabalho",
+                "Posições exatas de {0} ícones salvas com sucesso!",
+                "{0} ícones visíveis salvos ({1} ocultos continuam preservados).",
+                "Nenhum ícone visível encontrado na área de trabalho.",
+                "Guarda de restauração (fechamento forçado)",
+                "Espera de kernel 0% CPU que restaura atalhos e ícones mesmo se encerrado no Gerenciador de Tarefas");
+
+            PutV151(all["it"],
+                "Materiale vetro", "Vetro satinato", "Vetro liquido (Cristallo)",
+                "Materiale vetro (Satinato / Liquido)", "Materiale attivo",
+                "Vetro liquido cristallino con bordo Fresnel, riflesso curvo, prisma discreto e bagliore al cursore (in pausa se inattivo).",
+                "📌 Salva disposizione desktop", "📌 Salva layout desktop", "Snapshot desktop",
+                "Salvate le coordinate esatte di {0} icone del desktop!",
+                "Salvate {0} icone visibili ({1} nascoste restano protette).",
+                "Nessuna icona visibile trovata sul desktop.",
+                "Watchdog ripristino chiusura forzata",
+                "Guardia kernel 0% CPU che ripristina icone e ordine anche se terminato dal Task Manager");
+
+            PutV151(all["vi"],
+                "Chất liệu kính", "Kính mờ (Frosted)", "Kính lỏng (Liquid Glass)",
+                "Chất liệu kính (Kính mờ / Kính lỏng)", "Chất liệu hiện tại",
+                "Kính lỏng pha lê trong suốt với viền Fresnel, ánh phản chiếu cong, tán sắc lăng kính nhẹ và tia sáng theo chuột (tự ngủ khi rảnh).",
+                "📌 Lưu bố cục Desktop hiện tại", "📌 Lưu bố cục Desktop", "Ảnh chụp bố cục Desktop",
+                "Đã lưu chính xác tọa độ và thứ tự của {0} biểu tượng Desktop!",
+                "Đã lưu {0} biểu tượng đang hiện ({1} lối tắt đang thu gọn vẫn được giữ nguyên).",
+                "Không tìm thấy biểu tượng nào trên Desktop.",
+                "Bảo vệ khôi phục khi buộc đóng",
+                "Tiến trình chờ kernel 0% CPU tự động khôi phục lối tắt và làm mới icon ngay cả khi đóng bằng Task Manager");
+        }
+
+        private static void PutV152(
+            Dictionary<string, string> dict,
+            string borderSideless,
+            string blendSliderSideless,
+            string dockHideNames,
+            string dockHideNamesTitle,
+            string dockHideNamesDesc)
+        {
+            dict["border_sideless"] = borderSideless;
+            dict["blend_slider_sideless"] = blendSliderSideless;
+            dict["dock_hide_names"] = dockHideNames;
+            dict["dock_hide_names_title"] = dockHideNamesTitle;
+            dict["dock_hide_names_desc"] = dockHideNamesDesc;
+        }
+
+        private static void ApplyV152Strings(Dictionary<string, Dictionary<string, string>> all)
+        {
+            PutV152(all["zh-CN"],
+                "无侧边（双平行玻璃面）",
+                "左右两端淡出融合度（无侧边光带）",
+                "隐藏应用名称（仅保留图标）",
+                "隐藏应用名称，只保留纯图标",
+                "同步隐藏所属九宫格弹窗的应用名，图标自动微放大居中并收窄高度，悬停仍显示完整名称");
+
+            PutV152(all["zh-TW"],
+                "無側邊（雙平行玻璃面）",
+                "左右兩端淡出融合度（無側邊光帶）",
+                "隱藏應用程式名稱（僅保留圖示）",
+                "隱藏應用程式名稱，只保留純圖示",
+                "同步隱藏所屬九宮格彈窗的名稱，圖示自動微放大置中並收窄高度，懸停仍顯示完整名稱");
+
+            PutV152(all["en"],
+                "Sideless (Top & Bottom Rails)",
+                "Left/Right Fade Width (Sideless Ribbon)",
+                "Hide App Names (Icons Only)",
+                "Hide App Names (Icons Only)",
+                "Syncs with its 9-dot popup: slightly enlarges & centers icons, trims dock height, keeps full hover tooltip");
+
+            PutV152(all["ja"],
+                "サイドレス（上下平行ガラス）",
+                "左右フェード幅（サイドレス帯）",
+                "アプリ名を隠す（アイコンのみ）",
+                "アプリ名を非表示にしてアイコンのみ表示",
+                "9ドット一覧にも連動し、アイコンを少し大きく中央配置して高さをスリム化（ホバーで名前表示）");
+
+            PutV152(all["ko"],
+                "사이드리스 (상하 평행 유리)",
+                "좌우 끝 페이드 너비 (사이드리스)",
+                "앱 이름 숨기기 (아이콘만)",
+                "앱 이름 숨기고 아이콘만 표시",
+                "9점 팝업에도 자동 동기화되며 아이콘을 살짝 키워 중앙 정렬하고 높이를 줄입니다 (호버 시 이름 표시)");
+
+            PutV152(all["es"],
+                "Sin laterales (Rieles paralelos)",
+                "Desvanecimiento izq./der. (Sin laterales)",
+                "Ocultar nombres (Solo iconos)",
+                "Ocultar nombres de apps (Solo iconos)",
+                "Sincronizado con el panel 3×3: iconos centrados más grandes, barra compacta y nombre al pasar el cursor");
+
+            PutV152(all["fr"],
+                "Sans côtés (Rails parallèles)",
+                "Fondu gauche/droite (Sans côtés)",
+                "Masquer les noms (Icônes seules)",
+                "Masquer les noms d'apps (Icônes seules)",
+                "Synchronisé avec la grille 3×3 : icônes agrandies et centrées, barre plus fine, nom affiché au survol");
+
+            PutV152(all["de"],
+                "Ohne Seiten (Parallele Kanten)",
+                "Verlauf links/rechts (Ohne Seiten)",
+                "App-Namen ausblenden (Nur Symbole)",
+                "App-Namen ausblenden (Nur Symbole)",
+                "Synchron mit dem 3×3-Popup: größere zentrierte Symbole, schlankere Leiste, Name bleibt per Tooltip");
+
+            PutV152(all["ru"],
+                "Без боков (Параллельные грани)",
+                "Затухание по краям (Без боков)",
+                "Скрыть подписи (Только значки)",
+                "Скрыть названия (Только значки)",
+                "Синхронизируется с сеткой 3×3: значки крупнее по центру, компактная высота, имя в подсказке");
+
+            PutV152(all["pt"],
+                "Sem laterais (Bordas paralelas)",
+                "Suavização esq./dir. (Sem laterais)",
+                "Ocultar nomes (Só ícones)",
+                "Ocultar nomes dos apps (Só ícones)",
+                "Sincroniza com a grade 3×3: ícones maiores centralizados, barra mais baixa e nome ao passar o mouse");
+
+            PutV152(all["it"],
+                "Senza lati (Bordi paralleli)",
+                "Sfumatura sx/dx (Senza lati)",
+                "Nascondi nomi (Solo icone)",
+                "Nascondi nomi app (Solo icone)",
+                "Sincronizzato con la griglia 3×3: icone più grandi centrate, barra compatta e nome al passaggio");
+
+            PutV152(all["vi"],
+                "Không viền bên (2 cạnh song song)",
+                "Độ mờ dần trái/phải (Không viền bên)",
+                "Ẩn tên ứng dụng (Chỉ icon)",
+                "Ẩn tên ứng dụng, chỉ giữ biểu tượng",
+                "Đồng bộ với cửa sổ lưới 3×3: phóng nhẹ và căn giữa icon, gọn chiều cao, di chuột vẫn hiện tên đầy đủ");
+        }
+
+        private static void PutV15(
+            Dictionary<string, string> dict,
+            string gripTip, string gripTipLocked,
+            string popupEmpty, string popupIconTip,
+            string trayCheckUpdate,
+            string perfCardTitle, string perfFpsLabel, string perfFpsUnlimited, string perfFpsUnlimitedLong, string perfFpsDesc,
+            string perfSmoothTitle, string perfSmoothDesc,
+            string updCardTitle, string updAutoTitle, string updAutoDesc,
+            string updIntervalLabel, string updInt24, string updInt48, string updInt168,
+            string updMirrorTitle, string updMirrorDesc,
+            string updBtnCheck, string updBtnChecking, string updMetaLine, string updNeverChecked,
+            string updBalloonTitle, string updBalloonSuccess, string updBalloonRollback,
+            string updStatusChecking, string updStatusLatest, string updStatusAvailable,
+            string updStatusDownloading, string updStatusApplying,
+            string updStatusNetErr, string updStatusDlErr, string updStatusHashErr,
+            string updStatusVerifyErr, string updStatusNeedAdmin, string updStatusFailed)
+        {
+            dict["dock_grip_tip"] = gripTip;
+            dict["dock_grip_tip_locked"] = gripTipLocked;
+            dict["popup_empty"] = popupEmpty;
+            dict["popup_icon_tip"] = popupIconTip;
+            dict["tray_check_update"] = trayCheckUpdate;
+            dict["perf_card_title"] = perfCardTitle;
+            dict["perf_fps_label"] = perfFpsLabel;
+            dict["perf_fps_unlimited"] = perfFpsUnlimited;
+            dict["perf_fps_unlimited_long"] = perfFpsUnlimitedLong;
+            dict["perf_fps_desc"] = perfFpsDesc;
+            dict["perf_smooth_title"] = perfSmoothTitle;
+            dict["perf_smooth_desc"] = perfSmoothDesc;
+            dict["upd_card_title"] = updCardTitle;
+            dict["upd_auto_title"] = updAutoTitle;
+            dict["upd_auto_desc"] = updAutoDesc;
+            dict["upd_interval_label"] = updIntervalLabel;
+            dict["upd_int_24"] = updInt24;
+            dict["upd_int_48"] = updInt48;
+            dict["upd_int_168"] = updInt168;
+            dict["upd_mirror_title"] = updMirrorTitle;
+            dict["upd_mirror_desc"] = updMirrorDesc;
+            dict["upd_btn_check"] = updBtnCheck;
+            dict["upd_btn_checking"] = updBtnChecking;
+            dict["upd_meta_line"] = updMetaLine;
+            dict["upd_never_checked"] = updNeverChecked;
+            dict["upd_balloon_title"] = updBalloonTitle;
+            dict["upd_balloon_success"] = updBalloonSuccess;
+            dict["upd_balloon_rollback"] = updBalloonRollback;
+            dict["upd_status_checking"] = updStatusChecking;
+            dict["upd_status_latest"] = updStatusLatest;
+            dict["upd_status_available"] = updStatusAvailable;
+            dict["upd_status_downloading"] = updStatusDownloading;
+            dict["upd_status_applying"] = updStatusApplying;
+            dict["upd_status_net_err"] = updStatusNetErr;
+            dict["upd_status_dl_err"] = updStatusDlErr;
+            dict["upd_status_hash_err"] = updStatusHashErr;
+            dict["upd_status_verify_err"] = updStatusVerifyErr;
+            dict["upd_status_need_admin"] = updStatusNeedAdmin;
+            dict["upd_status_failed"] = updStatusFailed;
+        }
+
+        private static void ApplyV15Strings(Dictionary<string, Dictionary<string, string>> all)
+        {
+            PutV15(all["zh-CN"],
+                "单击展开/收起全部图标 · 按住拖动可移动位置",
+                "单击展开/收起全部图标（多行网格视图）",
+                "当前传送带还没有图标，可将快捷方式拖到这里",
+                "{0}\n单击打开并收起 · 按住拖拽排序 · 右键管理",
+                "检查更新...",
+                "性能与帧率设置（消除卡顿 · 核显优化）",
+                "帧率上限（30 ~ 无上限）",
+                "无上限",
+                "无上限（跟随屏幕最高刷新率）",
+                "所有动画均按真实时间步长驱动，切换帧率不会改变滚动速度；静止或抽屉收起时自动休眠渲染循环。",
+                "流畅模式（低功耗 / 核显推荐）",
+                "关闭分层窗口实时 DWM 模糊与动态水波切片，保留半透明磨砂渐变与高对比文字，大幅降低 GPU 占用",
+                "自动更新（GitHub Releases · 完整继承原样式）",
+                "开启定时自动检查并静默更新",
+                "发现新版本并校验通过后自动替换重启，config.json 与所有自定义样式 100% 保留（保留旧版 .bak 自动回滚）",
+                "检查更新频率",
+                "每 24 小时", "每 48 小时", "每周一次",
+                "网络加速镜像兜底",
+                "直连 GitHub 官方源失败时自动尝试加速镜像，并进行 PE 架构与 SHA-256 完整性校验",
+                "🔄 立即检查更新", "正在检查更新...",
+                "当前版本：v{0}  ·  上次检查：{1}", "尚未检查",
+                "琉璃桌面 · 自动更新",
+                "已自动更新到 v{0}，原有样式与全部配置已完整继承！",
+                "新版本替换失败，已自动回滚至原版本并保持全部配置不变。",
+                "正在连接 GitHub 检查最新版本...",
+                "当前已是最新版本 (v{0})",
+                "发现新版本 v{0}（自动更新已关闭，可手动点击更新）",
+                "发现新版本 v{0}，正在后台下载并校验...",
+                "校验通过，正在无缝更新至 v{0} 并重启...",
+                "无法连接到更新服务器，请稍后重试。",
+                "更新包下载失败，请检查网络后重试。",
+                "更新包 SHA-256 校验未通过，已出于安全取消更新。",
+                "更新文件完整性校验失败，已取消替换。",
+                "发现新版本 v{0}，当前目录需要管理员权限，请点击「立即检查更新」手动授权。",
+                "检查更新出错：{0}");
+
+            PutV15(all["zh-TW"],
+                "單擊展開/收合全部圖示 · 按住拖曳可移動位置",
+                "單擊展開/收合全部圖示（多行網格檢視）",
+                "目前傳送帶尚無圖示，可將捷徑拖曳至此",
+                "{0}\n單擊開啟並收合 · 按住拖曳排序 · 右鍵管理",
+                "檢查更新...",
+                "效能與幀率設定（消除卡頓 · 內顯最佳化）",
+                "幀率上限（30 ~ 無上限）",
+                "無上限",
+                "無上限（跟隨螢幕最高更新率）",
+                "所有動畫皆依真實時間步長驅動，切換幀率不影響捲動速度；靜止或抽屜收合時自動休眠渲染迴圈。",
+                "流暢模式（低功耗 / 內顯推薦）",
+                "關閉即時 DWM 模糊與動態水波切片，保留磨砂漸層與高對比文字，大幅降低 GPU 負擔",
+                "自動更新（GitHub Releases · 完整繼承原樣式）",
+                "開啟定時自動檢查並靜默更新",
+                "發現新版並驗證通過後自動替換重啟，完整保留 config.json 與所有自訂樣式（保留 .bak 失敗自動還原）",
+                "檢查更新頻率",
+                "每 24 小時", "每 48 小時", "每週一次",
+                "網路加速鏡像備援",
+                "直連 GitHub 失敗時自動嘗試加速鏡像，並進行 PE 架構與 SHA-256 完整性驗證",
+                "🔄 立即檢查更新", "正在檢查更新...",
+                "目前版本：v{0}  ·  上次檢查：{1}", "尚未檢查",
+                "琉璃桌面 · 自動更新",
+                "已自動更新至 v{0}，原有樣式與全部設定已完整繼承！",
+                "新版替換失敗，已自動還原至原版本。",
+                "正在連線 GitHub 檢查最新版本...",
+                "目前已是最新版本 (v{0})",
+                "發現新版本 v{0}（自動更新已關閉，可手動點擊更新）",
+                "發現新版本 v{0}，正在背景下載並驗證...",
+                "驗證通過，正在無縫更新至 v{0} 並重啟...",
+                "無法連線至更新伺服器，請稍後重試。",
+                "更新檔下載失敗，請檢查網路後重試。",
+                "更新檔 SHA-256 驗證失敗，已取消更新。",
+                "更新檔案完整性驗證失敗，已取消替換。",
+                "發現新版本 v{0}，目前資料夾需要系統管理員權限，請手動點擊檢查更新。",
+                "檢查更新發生錯誤：{0}");
+
+            PutV15(all["en"],
+                "Click to view all icons · Drag to move conveyor",
+                "Click to expand/collapse all icons grid",
+                "No icons yet — drop shortcuts or apps here",
+                "{0}\nClick to launch & close · Drag to reorder · Right-click for menu",
+                "Check for Updates...",
+                "Performance & Frame Rate (Low-Latency / iGPU)",
+                "Frame Rate Limit (30 ~ Unlimited)",
+                "Unlimited",
+                "Unlimited (Monitor Max Refresh)",
+                "All motion uses real delta-time (dt), so scroll speed stays identical at every FPS. Rendering sleeps automatically when idle.",
+                "Smooth Mode (Low Power / iGPU)",
+                "Disables live DWM blur-behind and animated water ripple slices while keeping crisp glass gradients & readable text",
+                "Auto-Update (GitHub Releases · Preserves Style)",
+                "Automatically check & install updates silently",
+                "Downloads verified releases, swaps GlassDesk.exe, keeps config.json & all custom styles 100% intact (with .bak rollback)",
+                "Check Interval",
+                "Every 24h", "Every 48h", "Weekly",
+                "Mirror Fallback on Network Failure",
+                "Tries official GitHub first; automatically falls back to acceleration mirrors with PE & SHA-256 verification",
+                "🔄 Check for Updates Now", "Checking...",
+                "Current: v{0}  ·  Last check: {1}", "Never",
+                "GlassDesk · Auto-Update",
+                "Updated to v{0}! All existing themes and settings were preserved.",
+                "Update failed and was safely rolled back to the previous version.",
+                "Checking GitHub Releases for updates...",
+                "You are up to date (v{0})",
+                "Update v{0} available (auto-update is off)",
+                "Found v{0} — downloading & verifying...",
+                "Verified! Updating to v{0} and restarting...",
+                "Could not reach update server. Try again later.",
+                "Download failed. Check your network and retry.",
+                "SHA-256 checksum mismatch — update cancelled for safety.",
+                "Downloaded executable failed integrity check.",
+                "v{0} is ready, but this folder requires Administrator permission. Click Check Now to elevate.",
+                "Update check failed: {0}");
+
+            PutV15(all["ja"],
+                "クリックで全アイコン表示 · ドラッグで位置移動",
+                "クリックで全アイコングリッドを開閉",
+                "アイコンがありません — ショートカットをここにドロップ",
+                "{0}\nクリックで起動して閉じる · ドラッグで並替 · 右クリックで管理",
+                "アップデートを確認...",
+                "パフォーマンスとフレームレート",
+                "フレームレート上限（30 ~ 無制限）",
+                "無制限",
+                "無制限（モニター最大リフレッシュ）",
+                "すべてのアニメーションは実時間(dt)駆動のため速度は一定です。待機時は描画ループが自動休止します。",
+                "スムーズモード（省電力 / 内蔵GPU向け）",
+                "リアルタイムDWMぼかしと水波アニメーションを無効化し、透明グラデーションと鮮明な文字を維持します",
+                "自動アップデート（GitHub Releases · 設定引継ぎ）",
+                "定期チェックと自動サイレント更新を有効化",
+                "検証済み最新版を自動適用し、config.json とスタイルを100%保持します（.bak自動ロールバック対応）",
+                "確認間隔",
+                "24時間ごと", "48時間ごと", "毎週",
+                "ミラーフォールバック",
+                "GitHub直結に失敗した場合のみミラーを自動試行（PE・SHA-256検証付き）",
+                "🔄 今すぐ確認", "確認中...",
+                "現在: v{0}  ·  最終確認: {1}", "未確認",
+                "GlassDesk · 自動更新",
+                "v{0} に更新しました！既存の設定とスタイルをすべて引き継ぎました。",
+                "更新に失敗したため以前のバージョンへ自動復元しました。",
+                "GitHub で最新バージョンを確認中...",
+                "最新バージョンです (v{0})",
+                "新バージョン v{0} があります（自動更新オフ）",
+                "v{0} をダウンロード・検証中...",
+                "検証完了、v{0} に更新して再起動します...",
+                "更新サーバーに接続できませんでした。",
+                "ダウンロードに失敗しました。",
+                "SHA-256 検証に失敗したため中止しました。",
+                "ファイル整合性チェックに失敗しました。",
+                "v{0} の適用には管理者権限が必要です。「今すぐ確認」から実行してください。",
+                "更新確認エラー: {0}");
+
+            PutV15(all["ko"],
+                "클릭하여 모든 아이콘 보기 · 드래그하여 위치 이동",
+                "클릭하여 전체 아이콘 그리드 열기/닫기",
+                "아이콘이 없습니다 — 바로 가기를 여기에 끌어다 놓으세요",
+                "{0}\n클릭하여 실행 및 닫기 · 드래그 정렬 · 우클릭 메뉴",
+                "업데이트 확인...",
+                "성능 및 프레임 속도 설정",
+                "프레임 속도 제한 (30 ~ 무제한)",
+                "무제한",
+                "무제한 (모니터 최대 주사율)",
+                "모든 애니메이션은 실제 시간(dt) 기준으로 동작해 FPS가 바뀌어도 속도가 동일합니다. 유휴 시 자동 절전됩니다.",
+                "부드러움 모드 (저전력 / 내장 그래픽)",
+                "실시간 DWM 블러와 물결 슬라이스를 꺼서 GPU 부하를 크게 줄이고 유리 그라데이션과 선명한 글자를 유지합니다",
+                "자동 업데이트 (GitHub Releases · 스타일 유지)",
+                "주기적 자동 확인 및 백그라운드 업데이트",
+                "검증된 새 버전을 자동 교체·재시작하며 config.json 및 모든 스타일을 100% 유지합니다 (.bak 자동 롤백)",
+                "확인 주기",
+                "24시간마다", "48시간마다", "매주",
+                "미러 서버 자동 대체",
+                "GitHub 직접 연결 실패 시 미러를 자동 시도하며 PE 및 SHA-256 무결성 검증을 수행합니다",
+                "🔄 지금 업데이트 확인", "확인 중...",
+                "현재 버전: v{0}  ·  마지막 확인: {1}", "없음",
+                "GlassDesk · 자동 업데이트",
+                "v{0}(으)로 업데이트되었습니다! 기존 테마와 설정이 모두 유지되었습니다.",
+                "업데이트에 실패하여 이전 버전으로 자동 복구되었습니다.",
+                "GitHub에서 최신 버전을 확인하는 중...",
+                "최신 버전입니다 (v{0})",
+                "새 버전 v{0} 사용 가능 (자동 업데이트 꺼짐)",
+                "v{0} 다운로드 및 검증 중...",
+                "검증 완료! v{0}(으)로 업데이트 후 재시작합니다...",
+                "업데이트 서버에 연결할 수 없습니다.",
+                "다운로드에 실패했습니다.",
+                "SHA-256 해시 불일치로 업데이트를 취소했습니다.",
+                "실행 파일 무결성 검증에 실패했습니다.",
+                "v{0} 업데이트에 관리자 권한이 필요합니다. 지금 확인을 눌러 진행하세요.",
+                "업데이트 확인 오류: {0}");
+
+            PutV15(all["es"],
+                "Clic: ver todos los iconos · Arrastrar: mover barra",
+                "Clic para mostrar/ocultar todos los iconos",
+                "Sin iconos — arrastra accesos directos aquí",
+                "{0}\nClic: abrir y cerrar · Arrastrar: ordenar · Clic derecho: menú",
+                "Buscar actualizaciones...",
+                "Rendimiento y FPS",
+                "Límite de FPS (30 ~ Sin límite)",
+                "Sin límite",
+                "Sin límite (máx. del monitor)",
+                "Todas las animaciones usan tiempo real (dt). El bucle de renderizado se suspende en reposo.",
+                "Modo fluido (bajo consumo / iGPU)",
+                "Desactiva el desenfoque DWM en vivo y las ondas de agua para máxima fluidez",
+                "Actualización automática (GitHub Releases)",
+                "Buscar e instalar actualizaciones automáticamente",
+                "Mantiene config.json y todos tus estilos intactos (con respaldo .bak)",
+                "Frecuencia",
+                "Cada 24h", "Cada 48h", "Semanal",
+                "Usar espejo si falla GitHub",
+                "Intenta GitHub oficial primero y usa espejos solo si falla, con verificación PE/SHA-256",
+                "🔄 Buscar ahora", "Buscando...",
+                "Actual: v{0}  ·  Última vez: {1}", "Nunca",
+                "GlassDesk · Actualización",
+                "¡Actualizado a v{0}! Se conservaron todos tus estilos y ajustes.",
+                "La actualización falló y se restauró la versión anterior.",
+                "Buscando nueva versión en GitHub...",
+                "Ya tienes la última versión (v{0})",
+                "Versión v{0} disponible (auto-actualización desactivada)",
+                "Descargando y verificando v{0}...",
+                "Verificado. Actualizando a v{0} y reiniciando...",
+                "No se pudo conectar al servidor.",
+                "Error al descargar la actualización.",
+                "Error de SHA-256: actualización cancelada.",
+                "Error de integridad del ejecutable.",
+                "v{0} requiere permisos de administrador. Pulsa Buscar ahora.",
+                "Error al comprobar: {0}");
+
+            PutV15(all["fr"],
+                "Clic : tous les icônes · Glisser : déplacer",
+                "Clic pour afficher/masquer tous les icônes",
+                "Aucun icône — déposez des raccourcis ici",
+                "{0}\nClic : ouvrir · Glisser : réorganiser · Clic droit : menu",
+                "Vérifier les mises à jour...",
+                "Performances et FPS",
+                "Limite de FPS (30 ~ Illimité)",
+                "Illimité",
+                "Illimité (fréquence max écran)",
+                "Animations basées sur le temps réel (dt). Mise en veille automatique au repos.",
+                "Mode fluide (basse conso / iGPU)",
+                "Désactive le flou DWM temps réel et les reflets animés pour réduire la charge GPU",
+                "Mise à jour automatique (GitHub Releases)",
+                "Vérifier et installer automatiquement",
+                "Préserve 100% de config.json et de vos styles (avec retour arrière .bak)",
+                "Fréquence",
+                "Toutes les 24h", "Toutes les 48h", "Hebdomadaire",
+                "Miroir de secours",
+                "GitHub officiel en priorité, miroir en secours avec vérification PE et SHA-256",
+                "🔄 Vérifier maintenant", "Vérification...",
+                "Actuelle : v{0}  ·  Dernière vérif. : {1}", "Jamais",
+                "GlassDesk · Mise à jour",
+                "Mis à jour vers v{0} ! Vos thèmes et réglages sont conservés.",
+                "Échec de mise à jour, version précédente restaurée.",
+                "Recherche de mise à jour sur GitHub...",
+                "Vous êtes à jour (v{0})",
+                "Version v{0} disponible (mise à jour auto désactivée)",
+                "Téléchargement et vérification de v{0}...",
+                "Vérifié ! Mise à jour vers v{0} et redémarrage...",
+                "Impossible de joindre le serveur.",
+                "Échec du téléchargement.",
+                "Erreur SHA-256 : mise à jour annulée.",
+                "Échec de vérification d'intégrité.",
+                "v{0} nécessite des droits administrateur.",
+                "Erreur : {0}");
+
+            PutV15(all["de"],
+                "Klick: alle Symbole · Ziehen: Leiste bewegen",
+                "Klick zum Öffnen/Schließen aller Symbole",
+                "Keine Symbole — Verknüpfungen hierher ziehen",
+                "{0}\nKlick: starten · Ziehen: sortieren · Rechtsklick: Menü",
+                "Nach Updates suchen...",
+                "Leistung & Bildrate (FPS)",
+                "FPS-Limit (30 ~ Unbegrenzt)",
+                "Unbegrenzt",
+                "Unbegrenzt (Monitor-Max)",
+                "Alle Animationen nutzen echte Zeit (dt). Im Leerlauf pausiert die Render-Schleife automatisch.",
+                "Flüssig-Modus (Energiesparen / iGPU)",
+                "Deaktiviert Live-DWM-Unschärfe & Wasserwellen für maximale Geschwindigkeit",
+                "Auto-Update (GitHub Releases)",
+                "Automatisch prüfen und still aktualisieren",
+                "Behält config.json und alle Designs vollständig bei (mit .bak-Rollback)",
+                "Prüfintervall",
+                "Alle 24h", "Alle 48h", "Wöchentlich",
+                "Mirror-Fallback bei Netzwerkfehler",
+                "Nutzt zuerst GitHub, sonst Spiegelserver mit PE- & SHA-256-Prüfung",
+                "🔄 Jetzt prüfen", "Prüfe...",
+                "Aktuell: v{0}  ·  Zuletzt geprüft: {1}", "Nie",
+                "GlassDesk · Auto-Update",
+                "Auf v{0} aktualisiert! Alle Designs und Einstellungen wurden übernommen.",
+                "Update fehlgeschlagen — vorherige Version wiederhergestellt.",
+                "Suche auf GitHub nach Updates...",
+                "Aktuellste Version installiert (v{0})",
+                "Version v{0} verfügbar (Auto-Update aus)",
+                "Lade & prüfe v{0}...",
+                "Geprüft! Aktualisiere auf v{0} und starte neu...",
+                "Update-Server nicht erreichbar.",
+                "Download fehlgeschlagen.",
+                "SHA-256 stimmt nicht überein — abgebrochen.",
+                "Integritätsprüfung fehlgeschlagen.",
+                "v{0} benötigt Administratorrechte.",
+                "Update-Fehler: {0}");
+
+            PutV15(all["ru"],
+                "Клик: все значки · Перетаскивание: переместить",
+                "Нажмите, чтобы показать/скрыть все значки",
+                "Нет значков — перетащите ярлыки сюда",
+                "{0}\nКлик: открыть · Перетаскивание: порядок · ПКМ: меню",
+                "Проверить обновления...",
+                "Производительность и FPS",
+                "Лимит FPS (30 ~ Без лимита)",
+                "Без лимита",
+                "Без лимита (макс. монитора)",
+                "Анимация зависит от реального времени (dt). В простое цикл рендера засыпает.",
+                "Плавный режим (iGPU / экономия)",
+                "Отключает DWM-размытие и анимацию волн, сохраняя стиль и чёткий текст",
+                "Автообновление (GitHub Releases)",
+                "Проверять и обновлять автоматически",
+                "Сохраняет config.json и все ваши стили на 100% (резервная копия .bak)",
+                "Интервал проверки",
+                "Каждые 24ч", "Каждые 48ч", "Еженедельно",
+                "Резервные зеркала",
+                "Сначала GitHub, при ошибке — зеркала с проверкой PE и SHA-256",
+                "🔄 Проверить сейчас", "Проверка...",
+                "Версия: v{0}  ·  Проверка: {1}", "Никогда",
+                "GlassDesk · Обновление",
+                "Обновлено до v{0}! Все темы и настройки сохранены.",
+                "Ошибка обновления — выполнен откат к прошлой версии.",
+                "Проверка обновлений на GitHub...",
+                "У вас последняя версия (v{0})",
+                "Доступна v{0} (автообновление выкл.)",
+                "Загрузка и проверка v{0}...",
+                "Проверено! Обновление до v{0} и перезапуск...",
+                "Не удалось подключиться к серверу.",
+                "Ошибка загрузки.",
+                "Ошибка SHA-256 — обновление отменено.",
+                "Ошибка целостности файла.",
+                "Для v{0} нужны права администратора.",
+                "Ошибка: {0}");
+
+            PutV15(all["pt"],
+                "Clique: ver todos os ícones · Arraste: mover",
+                "Clique para abrir/fechar todos os ícones",
+                "Sem ícones — arraste atalhos para cá",
+                "{0}\nClique: abrir · Arraste: ordenar · Botão direito: menu",
+                "Verificar atualizações...",
+                "Desempenho e FPS",
+                "Limite de FPS (30 ~ Ilimitado)",
+                "Ilimitado",
+                "Ilimitado (máx. do monitor)",
+                "Animações usam tempo real (dt). O renderizador entra em repouso quando inativo.",
+                "Modo fluido (baixo consumo / iGPU)",
+                "Desativa desfoque DWM ao vivo e ondas de água para maior fluidez",
+                "Atualização automática (GitHub Releases)",
+                "Verificar e atualizar silenciosamente",
+                "Preserva config.json e todos os estilos (com rollback .bak)",
+                "Intervalo",
+                "A cada 24h", "A cada 48h", "Semanal",
+                "Espelho alternativo",
+                "Tenta o GitHub oficial primeiro; usa espelhos só em falha, com validação PE/SHA-256",
+                "🔄 Verificar agora", "Verificando...",
+                "Atual: v{0}  ·  Última verif.: {1}", "Nunca",
+                "GlassDesk · Atualização",
+                "Atualizado para v{0}! Todos os estilos e ajustes foram mantidos.",
+                "Falha ao atualizar — versão anterior restaurada.",
+                "Verificando atualizações no GitHub...",
+                "Você já está na versão mais recente (v{0})",
+                "Versão v{0} disponível (auto-atualização desligada)",
+                "Baixando e verificando v{0}...",
+                "Verificado! Atualizando para v{0} e reiniciando...",
+                "Não foi possível conectar ao servidor.",
+                "Falha no download.",
+                "Erro SHA-256 — atualização cancelada.",
+                "Falha na verificação de integridade.",
+                "v{0} requer permissão de administrador.",
+                "Erro: {0}");
+
+            PutV15(all["it"],
+                "Clic: tutte le icone · Trascina: sposta barra",
+                "Clic per aprire/chiudere tutte le icone",
+                "Nessuna icona — trascina qui i collegamenti",
+                "{0}\nClic: apri · Trascina: ordina · Tasto destro: menu",
+                "Controlla aggiornamenti...",
+                "Prestazioni e FPS",
+                "Limite FPS (30 ~ Illimitato)",
+                "Illimitato",
+                "Illimitato (max monitor)",
+                "Le animazioni usano il tempo reale (dt). Inattivo va automaticamente in pausa.",
+                "Modalità fluida (basso consumo / iGPU)",
+                "Disattiva sfocatura DWM live e onde animate mantenendo vetro e testo nitido",
+                "Aggiornamento automatico (GitHub Releases)",
+                "Controlla e installa automaticamente",
+                "Mantiene intatti config.json e tutti gli stili (con ripristino .bak)",
+                "Frequenza",
+                "Ogni 24h", "Ogni 48h", "Settimanale",
+                "Mirror di riserva",
+                "Usa prima GitHub ufficiale, poi mirror con verifica PE e SHA-256",
+                "🔄 Controlla ora", "Controllo...",
+                "Attuale: v{0}  ·  Ultimo controllo: {1}", "Mai",
+                "GlassDesk · Aggiornamento",
+                "Aggiornato a v{0}! Tutti i temi e le impostazioni sono stati mantenuti.",
+                "Aggiornamento fallito: versione precedente ripristinata.",
+                "Controllo aggiornamenti su GitHub...",
+                "Hai già l'ultima versione (v{0})",
+                "Versione v{0} disponibile (auto-aggiornamento spento)",
+                "Download e verifica di v{0}...",
+                "Verificato! Aggiornamento a v{0} e riavvio...",
+                "Impossibile raggiungere il server.",
+                "Download non riuscito.",
+                "Errore SHA-256: aggiornamento annullato.",
+                "Verifica integrità non riuscita.",
+                "v{0} richiede i permessi di amministratore.",
+                "Errore: {0}");
+
+            PutV15(all["vi"],
+                "Nhấp: xem tất cả biểu tượng · Kéo: di chuyển",
+                "Nhấp để mở/đóng lưới tất cả biểu tượng",
+                "Chưa có biểu tượng — kéo thả lối tắt vào đây",
+                "{0}\nNhấp: mở & đóng · Kéo: sắp xếp · Chuột phải: menu",
+                "Kiểm tra cập nhật...",
+                "Hiệu năng & Tốc độ khung hình (FPS)",
+                "Giới hạn FPS (30 ~ Không giới hạn)",
+                "Không giới hạn",
+                "Không giới hạn (tối đa màn hình)",
+                "Mọi chuyển động dùng thời gian thực (dt). Tự động ngủ khi đứng yên.",
+                "Chế độ mượt (tiết kiệm / iGPU)",
+                "Tắt làm mờ DWM trực tiếp và gợn sóng động để giảm tải GPU tối đa",
+                "Tự động cập nhật (GitHub Releases)",
+                "Tự động kiểm tra và cập nhật ngầm",
+                "Giữ nguyên 100% config.json và giao diện cũ (có sao lưu .bak tự hoàn tác)",
+                "Tần suất kiểm tra",
+                "Mỗi 24 giờ", "Mỗi 48 giờ", "Hàng tuần",
+                "Dự phòng máy chủ mirror",
+                "Ưu tiên GitHub chính thức, chỉ dùng mirror khi lỗi (kiểm tra PE & SHA-256)",
+                "🔄 Kiểm tra ngay", "Đang kiểm tra...",
+                "Hiện tại: v{0}  ·  Lần cuối: {1}", "Chưa kiểm tra",
+                "GlassDesk · Tự động cập nhật",
+                "Đã cập nhật lên v{0}! Toàn bộ giao diện và cài đặt đã được giữ nguyên.",
+                "Cập nhật thất bại, đã tự động khôi phục phiên bản cũ.",
+                "Đang kiểm tra bản mới trên GitHub...",
+                "Bạn đang dùng bản mới nhất (v{0})",
+                "Có bản mới v{0} (tự cập nhật đang tắt)",
+                "Đang tải và xác minh v{0}...",
+                "Đã xác minh! Đang cập nhật v{0} và khởi động lại...",
+                "Không thể kết nối máy chủ cập nhật.",
+                "Tải xuống thất bại.",
+                "Sai mã SHA-256 — đã hủy cập nhật.",
+                "Tệp cập nhật không hợp lệ.",
+                "Cần quyền Quản trị viên để cài v{0}.",
+                "Lỗi kiểm tra: {0}");
         }
 
         private static Dictionary<string, string> CreateLatinLang(

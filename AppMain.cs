@@ -55,13 +55,50 @@ namespace GlassDesk
         private Forms.ContextMenuStrip _trayMenu;
         private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
         private string _pendingTaskbarHex = null;
+        private IntPtr _lastTrayHIcon = IntPtr.Zero;
+        private uint _lastTrayRgbKey = 0xFFFFFFFFu;
 
         private bool _hasRestoredOnExit = false;
+        private bool _suppressRestoreOnExit = false;
+        public AutoUpdater Updater { get; private set; }
 
         public void Start()
         {
+            Start(null);
+        }
+
+        public void Start(string[] args)
+        {
+            string updatedFrom = null;
+            string updatedTo = null;
+            bool updateFailed = false;
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (string.Equals(args[i], "--updated-from", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        updatedFrom = args[++i];
+                    }
+                    else if (string.Equals(args[i], "--updated-to", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        updatedTo = args[++i];
+                    }
+                    else if (string.Equals(args[i], "--update-failed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        updateFailed = true;
+                    }
+                }
+            }
+
+            if (!updateFailed)
+            {
+                AutoUpdater.CleanupOldUpdateArtifacts();
+            }
+
             Config = AppDataStore.Load();
             FestivalEngine.ActiveSettings = Config.Festival;
+            RenderPerformance.ApplySettings(Config.Performance);
 
             if (!Config.Initialized)
             {
@@ -78,13 +115,19 @@ namespace GlassDesk
             {
                 Application.Current.SessionEnding += delegate
                 {
+                    DesktopWatchdog.SignalCleanExit();
+                    AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
                 Application.Current.Exit += delegate
                 {
+                    DesktopWatchdog.SignalCleanExit();
+                    AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
             }
+
+            SyncWatchdogState();
 
             _dockWins.Clear();
             if (Config.Docks == null || Config.Docks.Count == 0)
@@ -119,11 +162,31 @@ namespace GlassDesk
 
             SetupTrayIcon();
 
-            // Helpful subtle balloon tip so a friend immediately knows where the widgets live
+            Updater = new AutoUpdater(this);
+            Updater.StartScheduler();
+
+            if (!string.IsNullOrEmpty(updatedFrom))
+            {
+                string showVer = !string.IsNullOrEmpty(updatedTo) ? updatedTo : AppInfo.Version;
+                ShowTrayBalloon(L.T("upd_balloon_title"), L.F("upd_balloon_success", showVer));
+            }
+            else if (updateFailed)
+            {
+                ShowTrayBalloon(L.T("upd_balloon_title"), L.T("upd_balloon_rollback"));
+            }
+            else
+            {
+                ShowTrayBalloon(L.T("balloon_title"), L.T("balloon_text"));
+            }
+        }
+
+        public void ShowTrayBalloon(string title, string text)
+        {
+            if (_trayIcon == null) return;
             try
             {
-                _trayIcon.BalloonTipTitle = L.T("balloon_title");
-                _trayIcon.BalloonTipText = L.T("balloon_text");
+                _trayIcon.BalloonTipTitle = title ?? AppInfo.ShortVersion;
+                _trayIcon.BalloonTipText = text ?? "";
                 _trayIcon.BalloonTipIcon = Forms.ToolTipIcon.Info;
                 _trayIcon.ShowBalloonTip(4000);
             }
@@ -132,10 +195,77 @@ namespace GlassDesk
             }
         }
 
+        public void UpdatePerformanceSettings(int targetFps, bool smoothMode, bool deferredSave)
+        {
+            if (Config.Performance == null) Config.Performance = PerformanceSettings.CreateDefault();
+            Config.Performance.TargetFps = RenderPerformance.NormalizeTargetFps(targetFps);
+            Config.Performance.SmoothMode = smoothMode;
+            RenderPerformance.ApplySettings(Config.Performance);
+            if (deferredSave) AppDataStore.SaveDeferred(Config, 300);
+            else AppDataStore.Save(Config);
+        }
+
+        public void UpdateAutoUpdateSettings(bool enabled, int intervalHours, bool useMirror)
+        {
+            if (Config.Update == null) Config.Update = UpdateSettings.CreateDefault();
+            Config.Update.AutoUpdateEnabled = enabled;
+            Config.Update.CheckIntervalHours = Math.Max(1, Math.Min(720, intervalHours));
+            Config.Update.UseMirrorFallback = useMirror;
+            AppDataStore.SaveDeferred(Config, 250);
+        }
+
+        public void SyncWatchdogState()
+        {
+            bool enable = (Config != null && Config.Dock != null &&
+                           Config.Dock.AutoCollectAndRestoreDesktop &&
+                           Config.Dock.WatchdogRestoreOnKill);
+            DesktopWatchdog.EnsureStarted(enable);
+        }
+
+        public void CaptureAndPinDesktopLayoutInteractive()
+        {
+            int liveCount;
+            DesktopLayoutSnapshot snap = DesktopLayoutManager.CaptureAndMergeSnapshot(true, out liveCount);
+            DesktopLayoutManager.SyncDockItemsFromSnapshot(Config, snap);
+            AppDataStore.Save(Config);
+
+            int hiddenCount = 0;
+            for (int d = 0; d < Config.Docks.Count; d++)
+            {
+                List<DockItemConfig> items = Config.Docks[d].Items;
+                if (items == null) continue;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i].RemovedFromDesktop) hiddenCount++;
+                }
+            }
+
+            if (liveCount <= 0)
+            {
+                MessageBox.Show(L.T("layout_capture_empty"), L.T("layout_capture_title"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else if (hiddenCount > 0)
+            {
+                MessageBox.Show(L.F("layout_capture_partial", liveCount, hiddenCount), L.T("layout_capture_title"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show(L.F("layout_capture_ok", liveCount), L.T("layout_capture_title"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
         private void AutoCollectDesktopShortcutsOnStartup()
         {
+            // Capture authoritative full-desktop layout snapshot via official IFolderView2 COM (SysListView32 fallback)
+            int liveDesktopCount;
+            DesktopLayoutSnapshot snap = DesktopLayoutManager.CaptureAndMergeSnapshot(false, out liveDesktopCount);
+
             List<DesktopShortcutCandidate> candidates = AppDataStore.ScanRawDesktopShortcuts();
-            if (candidates.Count == 0) return;
+            if (candidates.Count == 0)
+            {
+                DesktopLayoutManager.SyncDockItemsFromSnapshot(Config, snap);
+                return;
+            }
 
             Dictionary<string, System.Drawing.Point> posMap = DesktopIconPositioner.CaptureAllDesktopIconPositions();
             HashSet<string> excluded = new HashSet<string>(
@@ -182,12 +312,22 @@ namespace GlassDesk
                 }
 
                 entry.OriginalDesktopPath = cand.SourcePath;
-                System.Drawing.Point pt;
-                if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                DesktopIconRecord snapRec = DesktopLayoutManager.FindRecordForDockItem(snap, entry);
+                if (snapRec != null && snapRec.IsPinnedOriginal)
                 {
-                    entry.OrigDesktopX = pt.X;
-                    entry.OrigDesktopY = pt.Y;
+                    entry.OrigDesktopX = snapRec.X;
+                    entry.OrigDesktopY = snapRec.Y;
                     entry.HasOrigPos = true;
+                }
+                else
+                {
+                    System.Drawing.Point pt;
+                    if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                    {
+                        entry.OrigDesktopX = pt.X;
+                        entry.OrigDesktopY = pt.Y;
+                        entry.HasOrigPos = true;
+                    }
                 }
 
                 if (usable && !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
@@ -214,6 +354,7 @@ namespace GlassDesk
                 }
             }
 
+            DesktopLayoutManager.SyncDockItemsFromSnapshot(Config, snap);
             AppDataStore.Save(Config);
         }
 
@@ -232,11 +373,13 @@ namespace GlassDesk
 
         private void RestoreCollectedShortcutsOnExit()
         {
+            if (_suppressRestoreOnExit) return;
             if (_hasRestoredOnExit) return;
             _hasRestoredOnExit = true;
             if (!Config.Dock.AutoCollectAndRestoreDesktop) return;
 
             List<DockItemConfig> restoredList = new List<DockItemConfig>();
+            List<string> actualPaths = new List<string>();
             for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
             {
                 List<DockItemConfig> items = Config.Docks[dIdx].Items;
@@ -246,9 +389,11 @@ namespace GlassDesk
                     DockItemConfig item = items[i];
                     if (item.RemovedFromDesktop)
                     {
-                        if (AppDataStore.RestoreShortcutToDesktop(item))
+                        string writtenPath;
+                        if (AppDataStore.RestoreShortcutToDesktop(item, out writtenPath))
                         {
                             restoredList.Add(item);
+                            actualPaths.Add(writtenPath);
                         }
                     }
                 }
@@ -257,7 +402,7 @@ namespace GlassDesk
             if (restoredList.Count > 0)
             {
                 AppDataStore.Save(Config);
-                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList);
+                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList, actualPaths);
             }
         }
 
@@ -273,7 +418,9 @@ namespace GlassDesk
                 return;
             }
 
-            // Capture current exact desktop icon coordinates before hiding anything
+            // Capture current exact desktop icon coordinates before hiding anything (COM snapshot + fallback)
+            int wizardLiveCount;
+            DesktopLayoutSnapshot wizardSnap = DesktopLayoutManager.CaptureAndMergeSnapshot(false, out wizardLiveCount);
             Dictionary<string, System.Drawing.Point> posMap = DesktopIconPositioner.CaptureAllDesktopIconPositions();
 
             FirstRunPickerWindow picker = new FirstRunPickerWindow(candidates);
@@ -345,12 +492,22 @@ namespace GlassDesk
                     Config.Dock.Items.Add(entry);
                 }
 
-                System.Drawing.Point pt;
-                if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                DesktopIconRecord wRec = DesktopLayoutManager.FindRecordForDockItem(wizardSnap, entry);
+                if (wRec != null && wRec.IsPinnedOriginal)
                 {
-                    entry.OrigDesktopX = pt.X;
-                    entry.OrigDesktopY = pt.Y;
+                    entry.OrigDesktopX = wRec.X;
+                    entry.OrigDesktopY = wRec.Y;
                     entry.HasOrigPos = true;
+                }
+                else
+                {
+                    System.Drawing.Point pt;
+                    if (TryFindIconPos(posMap, cand.Name, cand.SourcePath, out pt))
+                    {
+                        entry.OrigDesktopX = pt.X;
+                        entry.OrigDesktopY = pt.Y;
+                        entry.HasOrigPos = true;
+                    }
                 }
 
                 if (picker.HideSelectedFromDesktop && usable &&
@@ -385,6 +542,7 @@ namespace GlassDesk
         public void RestoreAllHiddenDesktopShortcuts()
         {
             List<DockItemConfig> restoredList = new List<DockItemConfig>();
+            List<string> actualPaths = new List<string>();
             for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
             {
                 List<DockItemConfig> items = Config.Docks[dIdx].Items;
@@ -394,9 +552,11 @@ namespace GlassDesk
                     DockItemConfig item = items[i];
                     if (item.RemovedFromDesktop || !string.IsNullOrEmpty(item.OriginalDesktopPath))
                     {
-                        if (AppDataStore.RestoreShortcutToDesktop(item))
+                        string writtenPath;
+                        if (AppDataStore.RestoreShortcutToDesktop(item, out writtenPath))
                         {
                             restoredList.Add(item);
+                            actualPaths.Add(writtenPath);
                         }
                     }
                 }
@@ -404,8 +564,8 @@ namespace GlassDesk
             AppDataStore.Save(Config);
             if (restoredList.Count > 0)
             {
-                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList);
-                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面原位（若原位已被占据则已按顺序摆放）！", restoredList.Count), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList, actualPaths);
+                MessageBox.Show(string.Format("已将 {0} 个快捷方式还原到桌面原位并刷新图标缓存（若个别历史条目无旧坐标，排好后可点「记录当前桌面布局」锁定）。", restoredList.Count), "还原完成", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
             {
@@ -444,6 +604,7 @@ namespace GlassDesk
                 Config.GlobalTheme.BorderMode = nextTheme.BorderMode;
                 Config.GlobalTheme.BorderCustomHex = nextTheme.BorderCustomHex;
                 Config.GlobalTheme.FeatherBlend = nextTheme.FeatherBlend;
+                Config.GlobalTheme.GlassMaterial = string.IsNullOrEmpty(nextTheme.GlassMaterial) ? "frosted" : nextTheme.GlassMaterial;
 
                 for (int i = 0; i < Config.Docks.Count; i++)
                 {
@@ -600,13 +761,19 @@ namespace GlassDesk
             if (desktopItems.Count > 0)
             {
                 List<DockItemConfig> restored = new List<DockItemConfig>();
+                List<string> restoredPaths = new List<string>();
                 for (int i = 0; i < desktopItems.Count; i++)
                 {
-                    if (AppDataStore.RestoreShortcutToDesktop(desktopItems[i])) restored.Add(desktopItems[i]);
+                    string wp;
+                    if (AppDataStore.RestoreShortcutToDesktop(desktopItems[i], out wp))
+                    {
+                        restored.Add(desktopItems[i]);
+                        restoredPaths.Add(wp);
+                    }
                 }
                 if (restored.Count > 0)
                 {
-                    DesktopIconPositioner.RestorePositionsOnDesktop(restored);
+                    DesktopIconPositioner.RestorePositionsOnDesktop(restored, restoredPaths);
                 }
             }
 
@@ -705,6 +872,7 @@ namespace GlassDesk
                 DockSettings d = Config.Docks[i];
                 d.UseCustomStyle = false;
                 d.ShowNameBadge = false;
+                d.HideAppNames = false;
                 d.LocalTheme = defTheme.Clone();
                 d.Width = (i == 0) ? 879 : 680;
                 d.Speed = 48.0;
@@ -722,6 +890,8 @@ namespace GlassDesk
             Config.FileBox.Locked = false;
             Config.FileBox.PinToDesktop = true;
             Config.FileBox.SortMode = "folders_recent";
+            Config.Performance = PerformanceSettings.CreateDefault();
+            RenderPerformance.ApplySettings(Config.Performance);
 
             AppDataStore.Save(Config);
 
@@ -729,6 +899,7 @@ namespace GlassDesk
             {
                 ConveyorWindow dw = _dockWins[i];
                 dw.SetDrawerMode(false, false);
+                dw.SetHideAppNames(false);
                 dw.SetDockWidth(dw.DockCfg.Width);
                 dw.ApplyReflectionSettings(true, "high");
                 dw.SetScrollMode(false, false);
@@ -1032,6 +1203,8 @@ namespace GlassDesk
                 ? targetDock.DockCfg.LocalTheme
                 : (syncAll ? Config.GlobalTheme : (fromDock && targetDock != null ? targetDock.DockCfg.LocalTheme : Config.FileBox.LocalTheme));
             int initBlend = Math.Max(0, Math.Min(100, active.FeatherBlend));
+            bool keepSideless = ThemeEngine.IsSidelessBorder(active);
+            string targetBorderMode = keepSideless ? "sideless" : "feather";
             bool confirmed = false;
 
             if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
@@ -1056,7 +1229,7 @@ namespace GlassDesk
 
             topRow.Children.Add(new System.Windows.Controls.TextBlock
             {
-                Text = L.T("feather_dlg_label"),
+                Text = keepSideless ? L.T("blend_slider_sideless") : L.T("feather_dlg_label"),
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
@@ -1082,36 +1255,36 @@ namespace GlassDesk
                 int clamped = Math.Max(0, Math.Min(100, bVal));
                 if (singleCustomDock)
                 {
-                    targetDock.DockCfg.LocalTheme.BorderMode = "feather";
+                    targetDock.DockCfg.LocalTheme.BorderMode = targetBorderMode;
                     targetDock.DockCfg.LocalTheme.FeatherBlend = clamped;
                     targetDock.ApplyTheme();
                 }
                 else if (syncAll)
                 {
-                    Config.GlobalTheme.BorderMode = "feather";
+                    Config.GlobalTheme.BorderMode = targetBorderMode;
                     Config.GlobalTheme.FeatherBlend = clamped;
                     for (int i = 0; i < Config.Docks.Count; i++)
                     {
                         if (!Config.Docks[i].UseCustomStyle)
                         {
-                            Config.Docks[i].LocalTheme.BorderMode = "feather";
+                            Config.Docks[i].LocalTheme.BorderMode = targetBorderMode;
                             Config.Docks[i].LocalTheme.FeatherBlend = clamped;
                         }
                     }
-                    Config.FileBox.LocalTheme.BorderMode = "feather";
+                    Config.FileBox.LocalTheme.BorderMode = targetBorderMode;
                     Config.FileBox.LocalTheme.FeatherBlend = clamped;
                     ApplyThemeToAllDocks();
                     if (_boxWin != null) _boxWin.ApplyTheme();
                 }
                 else if (fromDock && targetDock != null)
                 {
-                    targetDock.DockCfg.LocalTheme.BorderMode = "feather";
+                    targetDock.DockCfg.LocalTheme.BorderMode = targetBorderMode;
                     targetDock.DockCfg.LocalTheme.FeatherBlend = clamped;
                     targetDock.ApplyTheme();
                 }
                 else
                 {
-                    Config.FileBox.LocalTheme.BorderMode = "feather";
+                    Config.FileBox.LocalTheme.BorderMode = targetBorderMode;
                     Config.FileBox.LocalTheme.FeatherBlend = clamped;
                     if (_boxWin != null) _boxWin.ApplyTheme();
                 }
@@ -1522,14 +1695,42 @@ namespace GlassDesk
 
         public void ExitAll()
         {
+            ShutdownInternal(false);
+        }
+
+        public void ExitForSeamlessUpdate()
+        {
+            // Keep collected desktop shortcuts collected across a 2-second silent update restart
+            ShutdownInternal(true);
+        }
+
+        private void ShutdownInternal(bool forUpdateRestart)
+        {
+            DesktopWatchdog.SignalCleanExit();
+            if (Updater != null)
+            {
+                Updater.StopScheduler();
+            }
+            if (forUpdateRestart)
+            {
+                _suppressRestoreOnExit = true;
+            }
             if (_settingsWin != null)
             {
                 try { _settingsWin.Close(); } catch { }
                 _settingsWin = null;
             }
-            for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].Hide();
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                _dockWins[i].DismissAllIconsPopup(false);
+                _dockWins[i].Hide();
+            }
             if (_boxWin != null) _boxWin.Hide();
-            RestoreCollectedShortcutsOnExit();
+            if (!forUpdateRestart)
+            {
+                RestoreCollectedShortcutsOnExit();
+            }
+            AppDataStore.FlushSave();
             AppDataStore.Save(Config);
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ForceClose();
             _dockWins.Clear();
@@ -1537,6 +1738,14 @@ namespace GlassDesk
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;
+                Icon old = _trayIcon.Icon;
+                _trayIcon.Icon = null;
+                if (old != null) old.Dispose();
+                if (_lastTrayHIcon != IntPtr.Zero)
+                {
+                    try { NativeMethods.DestroyIcon(_lastTrayHIcon); } catch { }
+                    _lastTrayHIcon = IntPtr.Zero;
+                }
                 _trayIcon.Dispose();
                 _trayIcon = null;
             }
@@ -1549,7 +1758,7 @@ namespace GlassDesk
             string trayTip = L.T("tray_tip");
             if (trayTip.Length > 63) trayTip = trayTip.Substring(0, 63);
             _trayIcon.Text = trayTip;
-            _trayIcon.Icon = CreateTrayIcon(Config.GlobalTheme);
+            UpdateTrayIconColor();
             _trayIcon.Visible = true;
 
             _trayMenu = new Forms.ContextMenuStrip();
@@ -1567,9 +1776,26 @@ namespace GlassDesk
             if (_trayIcon == null) return;
             try
             {
+                byte r, g, b;
+                ThemeEngine.ResolveRgb(Config.GlobalTheme.ColorPreset, Config.GlobalTheme.CustomHex, out r, out g, out b);
+                uint rgbKey = ((uint)r << 16) | ((uint)g << 8) | (uint)b;
+                if (rgbKey == _lastTrayRgbKey && _trayIcon.Icon != null)
+                {
+                    return;
+                }
+                _lastTrayRgbKey = rgbKey;
+
+                IntPtr newHIcon;
+                Icon nextIcon = CreateTrayIcon(r, g, b, out newHIcon);
                 Icon old = _trayIcon.Icon;
-                _trayIcon.Icon = CreateTrayIcon(Config.GlobalTheme);
+                IntPtr oldHIcon = _lastTrayHIcon;
+                _trayIcon.Icon = nextIcon;
+                _lastTrayHIcon = newHIcon;
                 if (old != null) old.Dispose();
+                if (oldHIcon != IntPtr.Zero)
+                {
+                    try { NativeMethods.DestroyIcon(oldHIcon); } catch { }
+                }
             }
             catch
             {
@@ -1733,9 +1959,24 @@ namespace GlassDesk
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.BorderMode = "feather";
                     UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
                 });
             };
             borderSub.DropDownItems.Add(bFeather);
+
+            Forms.ToolStripMenuItem bSideless = new Forms.ToolStripMenuItem(L.T("border_sideless"));
+            bSideless.Checked = ThemeEngine.IsSidelessBorder(Config.GlobalTheme);
+            bSideless.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.BorderMode = "sideless";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
+                });
+            };
+            borderSub.DropDownItems.Add(bSideless);
 
             borderSub.DropDownItems.Add(new Forms.ToolStripSeparator());
             AddTrayFeatherItem(borderSub, L.T("blend_30"), 30);
@@ -1745,10 +1986,42 @@ namespace GlassDesk
             borderSub.DropDownItems.Add(new Forms.ToolStripSeparator());
             Forms.ToolStripMenuItem customBlendMi = new Forms.ToolStripMenuItem(
                 L.F("blend_custom_slider", Math.Max(0, Math.Min(100, Config.GlobalTheme.FeatherBlend))));
-            customBlendMi.Checked = string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase);
+            customBlendMi.Checked = string.Equals(curBMode, "feather", StringComparison.OrdinalIgnoreCase)
+                || ThemeEngine.IsSidelessBorder(Config.GlobalTheme);
             customBlendMi.Click += delegate { InvokeUI(delegate { OpenCustomFeatherSliderDialog(true); }); };
             borderSub.DropDownItems.Add(customBlendMi);
             _trayMenu.Items.Add(borderSub);
+
+            // Glass Material submenu (Frosted vs Liquid Glass)
+            Forms.ToolStripMenuItem matSub = new Forms.ToolStripMenuItem(L.T("menu_material"));
+            bool isLiq = ThemeEngine.IsLiquidMaterial(Config.GlobalTheme);
+            Forms.ToolStripMenuItem mFrosted = new Forms.ToolStripMenuItem(L.T("mat_frosted"));
+            mFrosted.Checked = !isLiq;
+            mFrosted.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.GlassMaterial = "frosted";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
+                });
+            };
+            Forms.ToolStripMenuItem mLiquid = new Forms.ToolStripMenuItem(L.T("mat_liquid"));
+            mLiquid.Checked = isLiq;
+            mLiquid.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    ThemeSettings next = Config.GlobalTheme.Clone();
+                    next.GlassMaterial = "liquid";
+                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
+                });
+            };
+            matSub.DropDownItems.Add(mFrosted);
+            matSub.DropDownItems.Add(mLiquid);
+            _trayMenu.Items.Add(matSub);
 
             // Festival atmosphere theme submenu
             Forms.ToolStripMenuItem festSub = new Forms.ToolStripMenuItem(L.T("menu_festival"));
@@ -1819,7 +2092,9 @@ namespace GlassDesk
 
             // Conveyor corner radius submenu
             Forms.ToolStripMenuItem cornerSub = new Forms.ToolStripMenuItem(L.T("menu_tray_corner"));
-            double pillR = Config.Dock.WaterReflection ? 52.0 : 46.0;
+            double pillR = (DockWin != null)
+                ? Math.Floor(DockWin.CurrentDockHeightPublic * 0.5)
+                : (Config.Dock.HideAppNames ? (Config.Dock.WaterReflection ? 44.0 : 37.0) : (Config.Dock.WaterReflection ? 52.0 : 46.0));
             AddTrayCornerItem(cornerSub, L.T("corner_0"), 0);
             AddTrayCornerItem(cornerSub, L.T("corner_4"), 4);
             AddTrayCornerItem(cornerSub, L.T("corner_10"), 10);
@@ -1876,6 +2151,7 @@ namespace GlassDesk
                 InvokeUI(delegate
                 {
                     Config.Dock.AutoCollectAndRestoreDesktop = !Config.Dock.AutoCollectAndRestoreDesktop;
+                    SyncWatchdogState();
                     AppDataStore.Save(Config);
                 });
             };
@@ -1889,6 +2165,10 @@ namespace GlassDesk
             restoreShortcuts.Click += delegate { InvokeUI(RestoreAllHiddenDesktopShortcuts); };
             _trayMenu.Items.Add(restoreShortcuts);
 
+            Forms.ToolStripMenuItem pinLayoutMi = new Forms.ToolStripMenuItem(L.T("layout_capture_menu"));
+            pinLayoutMi.Click += delegate { InvokeUI(CaptureAndPinDesktopLayoutInteractive); };
+            _trayMenu.Items.Add(pinLayoutMi);
+
             Forms.ToolStripMenuItem openCfgDir = new Forms.ToolStripMenuItem(L.T("tray_open_cfg"));
             openCfgDir.Click += delegate
             {
@@ -1900,6 +2180,16 @@ namespace GlassDesk
             startupMi.Checked = StartupHelper.IsEnabled();
             startupMi.Click += delegate { StartupHelper.SetEnabled(!StartupHelper.IsEnabled()); };
             _trayMenu.Items.Add(startupMi);
+
+            Forms.ToolStripMenuItem checkUpdMi = new Forms.ToolStripMenuItem(L.T("tray_check_update"));
+            checkUpdMi.Click += delegate
+            {
+                InvokeUI(delegate
+                {
+                    if (Updater != null) Updater.CheckNowAsync(true);
+                });
+            };
+            _trayMenu.Items.Add(checkUpdMi);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
@@ -1942,16 +2232,18 @@ namespace GlassDesk
         private void AddTrayFeatherItem(Forms.ToolStripMenuItem parent, string label, int blend)
         {
             bool isFeather = string.Equals(Config.GlobalTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            bool isSideless = ThemeEngine.IsSidelessBorder(Config.GlobalTheme);
             Forms.ToolStripMenuItem mi = new Forms.ToolStripMenuItem(label);
-            mi.Checked = isFeather && Config.GlobalTheme.FeatherBlend == blend;
+            mi.Checked = (isFeather || isSideless) && Config.GlobalTheme.FeatherBlend == blend;
             mi.Click += delegate
             {
                 InvokeUI(delegate
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
-                    next.BorderMode = "feather";
+                    if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
                     next.FeatherBlend = blend;
                     UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
                 });
             };
             parent.DropDownItems.Add(mi);
@@ -2001,6 +2293,12 @@ namespace GlassDesk
         {
             byte r, g, b;
             ThemeEngine.ResolveRgb(theme.ColorPreset, theme.CustomHex, out r, out g, out b);
+            IntPtr hIcon;
+            return CreateTrayIcon(r, g, b, out hIcon);
+        }
+
+        private static Icon CreateTrayIcon(byte r, byte g, byte b, out IntPtr hIcon)
+        {
             Color c1 = Color.FromArgb(245, Math.Min(255, r + 28), Math.Min(255, g + 28), Math.Min(255, b + 28));
             Color c2 = Color.FromArgb(255, Math.Max(0, r - 30), Math.Max(0, g - 30), Math.Max(0, b - 30));
 
@@ -2025,7 +2323,7 @@ namespace GlassDesk
                         }
                     }
                 }
-                IntPtr hIcon = bmp.GetHicon();
+                hIcon = bmp.GetHicon();
                 return Icon.FromHandle(hIcon);
             }
         }
@@ -2036,10 +2334,43 @@ namespace GlassDesk
         private static Mutex _singleInstanceMutex;
 
         [STAThread]
-        public static void Main()
+        public static void Main(string[] args)
         {
-            bool createdNew;
-            _singleInstanceMutex = new Mutex(true, "GlassDesk_AllInOne_SingleInstance_Mutex", out createdNew);
+            // Zero-CPU single-file kernel watchdog mode (loads NO WPF assemblies, exits on clean shutdown)
+            if (args != null && args.Length >= 2 && string.Equals(args[0], "--watchdog", StringComparison.OrdinalIgnoreCase))
+            {
+                int mainPid;
+                if (int.TryParse(args[1], out mainPid) && mainPid > 0)
+                {
+                    DesktopWatchdog.RunWatchdogLoop(mainPid);
+                }
+                return;
+            }
+
+            bool isUpdateRestart = false;
+            if (args != null)
+            {
+                for (int i = 0; i < args.Length; i++)
+                {
+                    if (string.Equals(args[i], "--updated-from", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(args[i], "--update-failed", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isUpdateRestart = true;
+                        break;
+                    }
+                }
+            }
+
+            bool createdNew = false;
+            int attempts = isUpdateRestart ? 12 : 1;
+            for (int a = 0; a < attempts; a++)
+            {
+                _singleInstanceMutex = new Mutex(true, "GlassDesk_AllInOne_SingleInstance_Mutex", out createdNew);
+                if (createdNew) break;
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = null;
+                if (a + 1 < attempts) Thread.Sleep(250);
+            }
             if (!createdNew)
             {
                 return;
@@ -2050,14 +2381,14 @@ namespace GlassDesk
                 Application app = new Application();
                 app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 GlassDeskHost host = new GlassDeskHost();
-                host.Start();
+                host.Start(args);
                 app.Run();
             }
             finally
             {
                 if (_singleInstanceMutex != null)
                 {
-                    _singleInstanceMutex.ReleaseMutex();
+                    try { _singleInstanceMutex.ReleaseMutex(); } catch { }
                     _singleInstanceMutex.Dispose();
                 }
             }
