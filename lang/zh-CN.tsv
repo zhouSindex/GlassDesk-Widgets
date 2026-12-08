@@ -1,0 +1,931 @@
+add_app	浏览添加应用...
+app_name	琉璃桌面
+apply	确定应用
+auto_collect	启动自动收纳 / 退出自动恢复桌面原位
+balloon_text	顶部应用传送带与右上角 3×3 文件收纳箱已浮现在壁纸上方（右键组件或本图标可随时换色、排序、切语言）。
+balloon_title	琉璃桌面 GlassDesk 已就绪
+blend_100	极致无界（100% · 全羽化无缝融背景）
+blend_30	轻柔融入（30% · 无硬边微柔化）
+blend_55	自然融入（55% · 推荐柔和过渡）
+blend_80	深度融入（80% · 轻薄淡雾轮廓）
+blend_custom_slider	自定义融合度滑块 (0-100% · 当前 {0}%)...
+blend_slider_sideless	左右两端淡出融合度（无侧边光带）
+border_blend_menu	雾化融入程度
+border_custom	自定义颜色描边（实时取色）...
+border_feather	雾化 / 无描边（与背景自然过渡）
+border_lace	花边装饰描边
+border_lace_auto_color	恢复自动珠光色
+border_lace_color	自定义花边颜色...
+border_lace_menu	花边样式
+border_normal	正常描边（柔和玻璃细边）
+border_sideless	无侧边（双平行玻璃面）
+box_btn_close	单独关闭文件收纳箱（可在传送带或托盘重开）
+box_btn_collapse	收起侧边栏抽屉
+box_btn_menu	更多设置与配色
+box_btn_new_folder	新建文件夹
+box_drop_ask_hint	松手后选择：移动 / 复制 / 仅创建入口
+box_drop_btn_copy	复制到收纳箱
+box_drop_btn_link	仅创建入口
+box_drop_btn_move	移动到收纳箱
+box_drop_copy	松开复制到收纳箱
+box_drop_dlg_h1	即将添加 {0} 个项目到文件收纳箱
+box_drop_dlg_note	提示：传送带管理快捷方式，文件收纳箱存放真实文件。请选择本次操作方式：
+box_drop_dlg_title	选择放入收纳箱的方式
+box_drop_link	仅创建入口 (.lnk)
+box_drop_mod_hint	Shift 移动 · Ctrl 复制 · Alt 仅创建入口
+box_drop_move	松开移入收纳箱
+box_drop_remember_cb	记住此选择（按住 Ctrl/Alt/Shift 仍可临时切换）
+box_drop_target_fmt	目标目录：{0}
+box_empty_1	把桌面文件或文件夹拖进来
+box_empty_2	3×3 宫格收纳 · 滚轮上下翻找
+box_handle_tip	点击拉出文件收纳箱（拖文件到边缘也可自动弹开 · 右键设置）
+box_header_tip	按住标题栏可自由拖动位置（右键可锁定或归位）
+box_import_partial_msg	部分项目未能完成收纳：\n{0}
+box_import_partial_title	收纳提示
+box_mode_card	桌面卡片模式（3×3 自由拖动）
+box_mode_menu	收纳箱模式
+box_mode_sidebar_left	侧边栏抽屉模式（吸附左侧）
+box_mode_sidebar_right	侧边栏抽屉模式（吸附右侧 · 默认）
+box_move_back_err	移回桌面失败：\n{0}
+box_new_folder_err	创建文件夹失败：\n{0}
+box_new_folder_prompt	请输入新文件夹名称：
+box_new_folder_title	新建文件夹
+box_recycle_err	移至回收站失败：\n{0}
+box_recycle_msg	确定将“{0}”移至回收站吗？
+box_recycle_title	确认移至回收站
+box_rename_err	重命名失败：\n{0}
+box_rename_prompt	请输入新名称：
+box_rename_title	重命名
+box_search_clear_tip	清除搜索 (Esc)
+box_search_empty	未找到匹配“{0}”的文件
+box_search_placeholder	搜索文件或文件夹...
+box_sweep_confirm	\n确定将它们全部移入文件收纳箱吗？
+box_sweep_found	发现桌面上有 {0} 个普通文件/文件夹（已跳过快捷方式）：
+box_sweep_more	... 等共 {0} 项
+box_sweep_none	当前桌面上没有需要收纳的普通文件或文件夹了（已自动跳过快捷方式）。
+box_sweep_title	一键收纳桌面文件
+box_tile_tip_dir	{0}\n文件夹 · 修改于 {1}\n双击打开 · 按住可拖出
+box_tile_tip_file	{0}\n{1} · 修改于 {2}\n双击打开 · 按住可拖出
+box_title	文件收纳箱
+btn_cancel	取消
+btn_close	关闭
+btn_settings_tip	打开全部设置中心
+cancel	取消
+cancel_restore	取消还原
+cfg_warn_corrupt_locked	主配置文件受损且暂无可用备份，原文件已隔离为 {0}；为防覆盖，已暂停自动保存。
+cfg_warn_newer_schema	检测到更高版本的配置文件，已备份原件并启用只读保护，避免旧版覆盖新字段。
+cfg_warn_recovered_bak	检测到主配置文件受损，已自动隔离原文件并从备份 (.bak) 完整恢复。
+cfg_warn_title	琉璃桌面 · 配置安全提示
+close_filebox	关闭文件收纳箱
+close_filebox_hint	关闭文件收纳箱（可在传送带或托盘重开）
+color_picker_live_suffix	（移动鼠标实时预览）
+color_picker_swatch_tip	#{0:X2}{1:X2}{2:X2}（悬停预览，点击锁定）
+corner_0	直角利落 (0px)
+corner_10	标准圆角 (10px · 默认)
+corner_20	柔和圆润 (20px)
+corner_32	大圆角浮岛 (32px)
+corner_4	精致微圆角 (4px)
+corner_dlg_label	圆角曲率半径
+corner_dlg_title	传送带圆角曲率（拖动实时预览）
+corner_pill	胶囊全圆角（药丸形）
+corner_slider	自定义曲率滑块（实时调节）...
+creeper_confirm_toast	再点一次引爆苦力怕彩蛋（桌面图标将弹跳约 5 秒，按 Esc 随时还原）
+custom_color	自定义实时取色...
+disp_recovered_toast	显示器配置已变更，已将离开屏幕的组件按比例移回主屏
+dlg_browse_app_filter	应用与快捷方式 (*.lnk;*.exe;*.url)|*.lnk;*.exe;*.url|所有文件 (*.*)|*.*
+dlg_browse_app_title	选择要添加到传送带的应用或快捷方式
+dlg_del_dock_min_msg	最少需要保留 1 条默认传送带，无法全部删除。
+dlg_del_dock_msg	确定删除传送带“{0}”吗？
+dlg_del_dock_msg_items	确定删除传送带“{0}”吗？\n\n其中 {1} 个从桌面收纳的快捷方式将自动原位还原回桌面。
+dlg_del_dock_title	确认删除传送带
+dlg_launch_fail_title	启动提示
+dlg_new_dock_prompt	请输入新传送带的名称（例如：办公工具、游戏启动台）：
+dlg_new_dock_title	新建传送带
+dlg_open_fail_msg	无法打开 {0}：\n{1}
+dlg_rename_dock_prompt	请输入新的传送带名称：
+dlg_rename_dock_title	重命名传送带
+dlg_restore_done_msg	已将 {0} 个快捷方式还原到桌面原位并刷新图标缓存（若个别历史条目无旧坐标，排好后可点「记录当前桌面布局」锁定）。
+dlg_restore_done_title	还原完成
+dlg_restore_none_msg	当前没有需要还原的桌面快捷方式。
+dlg_shortcut_missing_msg	找不到目标文件：\n{0}\n\n可右键移除该图标后重新拖入。
+dlg_shortcut_missing_title	快捷方式已失效
+dock_all_apps	全部
+dock_badge_tip	双击可重命名此传送带
+dock_btn_collapse	收起传送带抽屉
+dock_default_name	默认传送带
+dock_delete	🗑 删除此传送带
+dock_display_menu	传送带显示模式
+dock_drop_hint	+ 松开添加到应用传送带
+dock_empty	将应用快捷方式或程序拖到这里，即可开始使用
+dock_grip_tip	单击展开/收起全部图标 · 按住拖动可移动位置
+dock_grip_tip_locked	单击展开/收起全部图标（多行网格视图）
+dock_handle_tip	点击拉出应用传送带（拖应用到顶边也可自动弹开 · 右键设置）
+dock_hide_names	隐藏应用名称（仅保留图标）
+dock_hide_names_desc	同步隐藏所属九宫格弹窗的应用名，图标自动微放大居中并收窄高度，悬停仍显示完整名称
+dock_hide_names_title	隐藏应用名称，只保留纯图标
+dock_icon_tip	{0}\n单击打开 · 按住左右拖拽排序 · 右键管理
+dock_manage_menu	传送带管理（{0}）
+dock_mode_drawer	顶部抽屉模式（靠近顶边拉出）
+dock_mode_normal	桌面常驻模式
+dock_new	＋ 新建传送带...
+dock_rename	✎ 重命名此传送带...
+dock_reorder_undo_toast	已调整顺序 · 点击撤销 (Ctrl+Z)
+dock_resize_tip	按住左右拖动可自由调节传送带长度
+dock_show_name_badge	显示左上角名称标签
+dock_title	琉璃桌面 · 应用传送带
+dock_use_custom_style	使用独立自定义样式（不随全局主题）
+drop_mode_copy	复制到收纳箱
+drop_mode_move	移动到收纳箱
+drop_mode_shortcut	仅创建入口
+easter_exit_hint	鼠标左键点击任意处或按 Esc 立即退出恢复
+exit_app	退出琉璃桌面
+feather_dlg_label	雾化边缘融合程度
+feather_dlg_title	雾化描边融合度（拖动实时预览）
+fest_creeper_tip	点击引爆苦力怕！把图标炸飞到桌面弹跳（左键或 Esc 立即恢复）
+fest_easter_tip	点击触发节日小彩蛋 ✨
+fest_enable	开启节日氛围系统
+fest_hero_hold_tip	短按：星光特效 · 长按 0.55 秒：开启全屏 3D 粒子彩蛋秀
+fest_mode_auto	自动匹配（按当前时间与地区 · {0}）
+fest_mode_christmas	圣诞节 · 冬夜星灯与飘雪
+fest_mode_halloween	万圣节 · 南瓜烛光与幽紫星火
+fest_mode_mid_autumn	中秋节 · 满月桂影与孔明灯
+fest_mode_minecraft	我的世界 · 像素草方块与经验球
+fest_mode_naiwa	奶蛙趣味 · 雷霆大笑互动（点奶蛙发声）
+fest_mode_new_year	元旦跨年 · 星夜礼花与香槟流光
+fest_mode_sakura	樱花季 · 暮春落樱与暖灯微风
+fest_mode_spring_festival	春节 · 锦绣灯笼与金箔烟花
+fest_mode_starry	星空 · 昼夜流转（白昼黑金浑天仪 / 黑夜紫晶新月）
+fest_mode_valentine	情人节 · 玫瑰花瓣与柔光爱心
+fest_naiwa_pack	🔊 奶蛙原声音效包（8 段试听）
+fest_naiwa_tip	点我随机触发 8 段原声「雷霆奶蛙大笑」⚡
+fest_naiwa_trigger	⚡ 戳一下奶蛙（随机 8 段原声盲盒）
+fest_name_christmas	圣诞季
+fest_name_halloween	万圣节
+fest_name_mid_autumn	中秋节
+fest_name_minecraft	我的世界
+fest_name_naiwa	奶蛙趣味
+fest_name_new_year	元旦跨年
+fest_name_none	当前无匹配节日
+fest_name_sakura	樱花季
+fest_name_spring_festival	春节
+fest_name_starry	星空昼夜
+fest_name_valentine	情人节
+fest_note_opacity	说明：节日主题跟随透明度，不受自定义颜色影响
+frost_clear	清透磨砂（~30% 推荐）
+frost_custom_slider	自定义透明度滑块 (0-100% · 当前 {0}%)...
+frost_ice	极透轻磨砂（~18%）
+frost_none	纯透明无背景（0%）
+frost_rich	浓郁雾面（~65%）
+frost_soft	柔和磨砂（~45%）
+hide_dock	隐藏传送带（可在托盘恢复）
+import_wizard	从桌面选择导入快捷方式...
+inst_conflict_msg	检测到另一个琉璃桌面实例（{0}）正在管理当前桌面：\n{1}\n\n便携版与安装版不能同时管理同一桌面。请先右键系统托盘图标退出已有实例后再启动。
+inst_conflict_title	琉璃桌面已在运行
+inst_mode_installed	安装版
+inst_mode_portable	便携版
+lace_cloud	东方古风回纹
+lace_cyber	赛博切角光纹
+lace_petal	樱花花瓣花边
+lace_scallop	法式蕾丝波浪
+lace_starlight	星月星尘花边
+lace_vine	欧式雕花藤蔓
+layout_capture_btn	记录当前桌面布局
+layout_capture_empty	未能读取到桌面上的可见图标（若图标已全部收纳，请先点击「立即还原桌面图标」排好后再记录）。
+layout_capture_menu	📌 记录当前桌面布局
+layout_capture_ok	已精确记录当前桌面 {0} 个图标的原始坐标与排序！下次退出或强杀进程时将严格按此位置还原。
+layout_capture_partial	已记录当前桌面可见的 {0} 个图标坐标（另有 {1} 个快捷方式正收纳在传送带中，保留各自原坐标）。\n\n提示：如需重新校准所有历史图标位置，请先点「立即还原桌面图标」→ 在桌面排好顺序 → 再点本按钮。
+layout_capture_title	桌面布局快照
+lock_pos	锁定位置（防止误拖）
+mat_card_title	玻璃材质风格（磨砂 / 液态玻璃）
+mat_desc	液态玻璃采用高通透水晶折射、菲涅尔亮边、顶部弧形镜面高光与克制棱镜微彩边，鼠标滑过呈现柔和追光反光（静止自动休眠零耗电）。
+mat_frosted	磨砂玻璃
+mat_label	当前材质
+mat_liquid	液态玻璃（水晶折射）
+menu_border	描边样式
+menu_color	配色色系
+menu_corner	圆角曲率
+menu_dir_left	向左滚动
+menu_dir_right	向右滚动
+menu_direction	滚动方向
+menu_festival	节日氛围主题
+menu_frost	磨砂透明度
+menu_language	语言 / Language
+menu_manage_order	管理应用顺序...
+menu_material	玻璃材质
+menu_open_item	打开 {0}
+menu_pause	暂停滚动
+menu_pin_item	固定到左侧（翻页/滚动不动）
+menu_reflection	水面倒影
+menu_remove_one	从传送带移除 {0}
+menu_restore_one	还原 {0} 到桌面
+menu_resume	继续滚动
+menu_scroll_mode	滚动模式
+menu_speed	滚动速度
+menu_speed_fast	轻快流动
+menu_speed_med	柔和适中（推荐）
+menu_speed_slow	舒缓慢速
+menu_speed_turbo	高速传送
+menu_tray_corner	传送带圆角曲率
+menu_tray_refl	传送带水面倒影
+menu_undo_reorder	撤销上次排序 (Ctrl+Z)
+menu_unpin_item	取消固定
+menu_width	长条宽度
+menu_width_l	宽幅 (1040px)
+menu_width_m	标准 (820px)
+menu_width_s	紧凑 (580px)
+menu_width_xl	超宽 (1280px)
+mode_loop	循环滚动（传送带模式）
+mode_paged	非循环 · 循环换页（按钮 + 滚轮翻页）
+mode_static	非循环 · 自由滑动（滚轮左右滚动）
+move_desktop	移回桌面
+msg_error	错误
+msg_no_new_shortcuts	当前桌面上没有找到新的应用快捷方式（.lnk / .url）。
+msg_pick_shortcuts_title	选择桌面快捷方式
+msg_tip	提示
+msg_warn_title	提示
+new_folder_menu	新建文件夹...
+ok	确定
+opacity_dlg_label	整体界面透明度
+opacity_dlg_title	自定义玻璃透明度（拖动实时预览）
+open_filebox	打开文件收纳箱
+open_storage_dir	打开收纳箱真实目录
+order_bottom	置底
+order_done	完成
+order_down	下移
+order_remove	移除
+order_sort_az	按名称 A-Z
+order_sub	拖动列表项或点击右侧按钮调整顺序，修改会实时同步到传送带
+order_title	管理应用顺序
+order_top	置顶
+order_up	上移
+page_next_tip	下一页（循环翻页 · 也支持鼠标滚轮）
+page_prev_tip	上一页（循环翻页 · 也支持鼠标滚轮）
+paged_wheel_tip	滚动鼠标滚轮循环翻页（单击切下一页）
+perf_batt_active_banner	当前正在使用电池供电：已临时启用「低功耗 (30 FPS)」省电运行，插电后将自动恢复「{0}」（手动切档可立即解除）。
+perf_batt_btn_override	本次用「{0}」
+perf_batt_btn_resume_low	恢复省电
+perf_batt_bypassed_banner	电池供电中 · 已按你的手动选择临时以「{0}」运行（下次重新拔电时恢复自动省电）。
+perf_batt_low_desc	笔记本使用电池时临时降至 30 FPS 静态玻璃，插电后无损恢复原档位（台式机无电池不触发）
+perf_batt_low_title	拔电时自动临时切换低功耗
+perf_card_title	性能与帧率设置（消除卡顿 · 核显优化）
+perf_fps_desc	所有动画均按真实时间步长驱动，切换帧率不会改变滚动速度；静止或抽屉收起时自动休眠渲染循环。
+perf_fps_label	帧率上限（30 ~ 无上限）
+perf_fps_unlimited	无上限
+perf_fps_unlimited_long	无上限（跟随屏幕最高刷新率）
+perf_fs_avoid_desc	仅对运行全屏应用的显示器取消置顶抢焦点与抽屉弹出，不影响副屏组件
+perf_fs_avoid_title	全屏游戏或演示时避让
+perf_impact_balanced	• 交互帧率上限：60 FPS（完全静止时零重绘）\n• 玻璃与倒影：缓存玻璃背景；若开启倒影则静态缓存渲染、不逐帧波动\n• 主题动画：悬停/滚动/交互时播放，空闲自动停播
+perf_impact_custom_hdr	当前为「自定义」帧率（基于「{0}」档 · 保留原始外观偏好）：
+perf_impact_hdr	当前档位影响（{0} · 无损上限层，不改写已保存的外观偏好）：
+perf_impact_high	• 交互帧率上限：最高 120 FPS（完全静止时零重绘）\n• 玻璃与倒影：允许动态水波倒影与高分材质噪点，限制刷新频率\n• 主题动画：适量常驻粒子，仅渲染可见区域
+perf_impact_low	• 交互帧率上限：30 FPS（完全静止时零重绘）\n• 玻璃与倒影：静态玻璃，运行时临时关闭倒影与动态模糊\n• 主题动画：静态装饰，停止常驻粒子与光泽跟随
+perf_impact_ultra	• 交互帧率上限：跟随屏幕刷新率（完全静止时零重绘）\n• 玻璃与倒影：高质量 5 层水波倒影与完整液态折射\n• 主题动画：完整特效，仍保留全屏避让与锁屏暂停
+perf_lock_pause_desc	系统锁屏或断开会话时立即停止所有绘制循环，解锁后自动恢复
+perf_lock_pause_title	锁屏时暂停动画
+perf_manual_custom_hint	手动调整帧率后会显示「自定义」状态，绝不会永久覆盖你原有的倒影与外观设置。
+perf_rec_badge	推荐
+perf_smooth_desc	关闭实时 DWM 模糊、动态水波与持续节日粒子动画循环，静止时真正 0 FPS 休眠，大幅降低 CPU/GPU 占用
+perf_smooth_title	低功耗 / 流畅模式（核显与笔记本推荐）
+perf_tier_balanced	中性能
+perf_tier_balanced_short	缓存玻璃 · 空闲停播
+perf_tier_high	高性能
+perf_tier_high_short	动态倒影 · 适量粒子
+perf_tier_low	低功耗
+perf_tier_low_short	静态玻璃 · 停常驻粒子
+perf_tier_ultra	极致体验
+perf_tier_ultra_fps	屏幕刷新率
+perf_tier_ultra_short	高质量折射 · 完整特效
+picker_border_sub	鼠标划过色盘即可实时预览边框描边颜色，点击锁定
+picker_border_title	自定义描边颜色
+picker_color_sub	鼠标划过色盘即可实时预览整个界面变色，点击锁定颜色
+picker_color_title	实时磨砂调色盘
+picker_confirm_launch	确认并启动
+picker_public_desktop	公共桌面
+pill_tag	胶囊
+pin_desktop	贴在桌面壁纸上（不遮挡窗口）
+pin_top	始终悬浮置顶
+popup_app_count	{0} 个应用
+popup_empty	当前传送带还没有图标，可将快捷方式拖到这里
+popup_icon_tip	{0}\n单击打开并收起 · 按住拖拽排序 · 右键管理
+preset_cream_white	奶油米白
+preset_ice_blue	海盐冰蓝
+preset_lavender	薰衣草淡紫
+preset_mint_green	薄荷抹茶
+preset_mist_gray	琉璃浅灰
+preset_obsidian_dark	曜石烟黑
+preset_sakura_pink	樱花粉桃
+preset_sunset_orange	落日暖橙
+quick_micro	微圆
+quick_pill	胶囊
+quick_round	圆润
+quick_square	直角
+quick_std	标准
+rec_batch_partial	已还原 {0} 项，另有 {1} 项还原失败（副本与索引已保留，请查看列表中的失败原因并重试或导出）。
+rec_btn_export	导出…
+rec_btn_locate	定位副本
+rec_btn_retry	重试还原
+rec_empty	当前暂无已托管的快捷方式记录。
+rec_err_fmt	失败原因：{0}
+rec_export_ok	已安全导出副本到：\n{0}
+rec_h1	托管快捷方式溯源与安全恢复
+rec_meta_fmt	来源：{0}  |  副本ID：{1}  |  原坐标：{2}
+rec_open_box	打开收纳箱文件夹
+rec_open_idx	定位恢复索引
+rec_origin_public	公共桌面
+rec_restore_all	一键还原全部已收纳
+rec_st_failed	还原失败
+rec_st_kept	保留在桌面
+rec_st_managed	待还原
+rec_st_restored	已还原
+rec_summary_fmt	共记录 {0} 项 · 当前待还原 {1} 项 · 失败 {2} 项（关闭「自动收纳」不影响随时恢复已收纳项目）
+rec_title	快捷方式恢复管理器
+recycle	移至回收站
+refl_enable	开启水面倒影
+refl_high	高画质 · 动态水波纹（极致）
+refl_low	低画质 · 节能静态（零额外开销）
+refl_med	中画质 · 柔波微光（推荐）
+refresh	刷新列表
+rename	重命名...
+reset_box_pos	还原到屏幕右上角
+reset_dock_pos	还原到屏幕顶部居中
+restore_all	还原已隐藏的桌面快捷方式
+restore_fail_delete_dock	有 {0} 个已收纳的桌面快捷方式还原失败。为防止数据丢失，已取消删除此传送带并保留未还原项目。
+restore_fail_keep_msg	未能将「{0}」安全还原到桌面，为避免快捷方式丢失已保留该记录。\n\n请检查源文件或桌面写入权限后重试。
+restore_suffix	还原
+reveal_explorer	在资源管理器中定位
+set_app_border_card	描边样式、花边装饰与边缘融合
+set_app_border_custom	自定义彩色描边
+set_app_border_feather	雾化无边框融合
+set_app_border_label	描边模式
+set_app_border_normal	正常细描边
+set_app_border_pick_btn	选择自定义描边颜色...
+set_app_color_card	玻璃主题色（节日开启时节日色优先）
+set_app_color_picker_btn	打开实时自定义调色盘...
+set_app_custom_box_desc	关闭后文件收纳箱将自动跟随全局样式（需点「应用」生效）
+set_app_custom_box_title	为文件收纳箱启用独立样式
+set_app_custom_dock_desc	关闭后该传送带将恢复跟随全局主题与节日氛围
+set_app_custom_dock_draft_desc	开启后此传送带保留独立外观，修改「全部传送带」时默认不会被覆盖（需点「应用」生效）
+set_app_custom_dock_title	为「{0}」启用独立自定义样式
+set_app_editing_label	当前编辑的外观对象
+set_app_feather_label	雾化边缘融合度（拖动自动切换雾化预览）
+set_app_get_ttb_btn	可选：安装 TranslucentTB（解锁 0% 全透明 / 液态模糊）
+set_app_opacity_card	玻璃不透明度（0% 完全透明 ~ 100% 浓郁玻璃）
+set_app_opacity_label	当前不透明度
+set_app_overwrite_custom_chk	同时覆盖已有独立样式的组件（共 {0} 个：{1}）
+set_app_rec_card	推荐极简风格（做减法 · 纯粹玻璃）
+set_app_scope_card	配色目标与多组件联动
+set_app_sync_box_desc	未启用独立样式的传送带始终自动跟随全局主题
+set_app_sync_box_title	文件收纳箱同步跟随全局主题
+set_app_sync_tb_desc	跟随全局配色、材质、透明度与节日氛围自动同步底部任务栏
+set_app_sync_tb_desc_ttb	当前引擎：TranslucentTB（全透明 / 液态高斯模糊 / 亚克力磨砂 + 顶线实时同步）
+set_app_sync_tb_desc_ttb_stopped	检测到 TranslucentTB 未运行：已回退 Windows 11 原生染色，并同步更新其配置文件
+set_app_sync_tb_desc_win10	当前引擎：Windows 原生亚克力 / 液态玻璃（零依赖，退出自动还原）
+set_app_sync_tb_desc_win11	当前引擎：Windows 11 原生亚克力任务栏染色（保持应用浅/深色不变，退出自动还原）
+set_app_sync_tb_title	同步 Windows 底部任务栏样式
+set_app_target_box	文件收纳箱独立样式
+set_app_target_global	全局统一主题
+set_apply_effect_hint	应用后生效
+set_audio_mute_desc	关闭后可静音奶娃语音与苦力怕/节日粒子合成音效
+set_audio_mute_title	静音所有彩蛋与主题音效
+set_audio_vol_label	主题与彩蛋音效音量
+set_box_basic_card	收纳箱显示与侧边栏抽屉
+set_box_drop_ask	每次询问（推荐）
+set_box_drop_default_label	拖入文件时的默认操作
+set_box_lock_desc	桌面卡片模式下防止误拖动
+set_box_lock_title	锁定卡片位置
+set_box_mode_card	桌面独立卡片
+set_box_mode_left	左侧边栏抽屉
+set_box_mode_right	右侧边栏抽屉
+set_box_null_hint	文件收纳箱配置不可用。
+set_box_open_dir_btn	打开收纳箱文件夹
+set_box_open_err	无法打开目录：{0}
+set_box_path_prefix	收纳目录：{0}
+set_box_snap_btn	归位到右上角
+set_box_sort_card	文件排序与快捷目录
+set_box_sort_fr	文件夹优先 · 最新修改
+set_box_sort_label	排序规则
+set_box_sort_name	按名称 A→Z
+set_box_sort_size	按体积从大到小
+set_box_sort_type	按文件类型
+set_box_vis_desc	集中管理桌面普通文件与文件夹（不混淆应用快捷方式）
+set_box_vis_title	显示文件收纳箱
+set_brand_title	琉璃桌面
+set_btn_apply	应用
+set_btn_revert	撤销修改
+set_card_about	关于与支持
+set_card_box_behavior	文件收纳箱 · 行为
+set_card_box_disp	文件收纳箱 · 显示
+set_card_danger	危险区
+set_card_danger_sub	以下操作会重置配置或卸载应用，不会删除文件收纳箱中的真实文件
+set_card_dock_disp	传送带 · 显示
+set_card_dock_mgr	传送带管理
+set_card_dock_motion	传送带 · 运动
+set_card_lang_info	多语言说明
+set_card_lang_ui	界面语言
+set_card_recovery	恢复与向导
+set_card_sound	声音
+set_card_startup	启动与后台
+set_card_update	自动更新
+set_close_draft_continue	继续编辑
+set_close_draft_discard	放弃
+set_close_draft_msg	当前有 {0} 项修改正在桌面实时预览，尚未写入配置。选择「放弃」将把桌面全部还原为修改前状态：
+set_close_draft_title	有未保存的设置修改
+set_disp_summary	已检测到 {0} 台显示器 · 主屏工作区 {1}×{2} DIP · 当前缩放 {3}%（切换单双屏或 125%/150% 缩放时将自动找回越界窗口）
+set_display_mode	显示模式
+set_dock_autocollect_desc	还原时绝不覆盖桌面已有同名不同文件，并自动刷新图标缓存
+set_dock_autocollect_title	启动自动收纳桌面图标，退出原位还原
+set_dock_badge_desc	在传送带左上角显示极简名牌（双击名牌也可直接重命名）
+set_dock_badge_title	显示左上角名称标签
+set_dock_basic_card	显示与窗口行为（{0}）
+set_dock_center_btn	归位顶部居中
+set_dock_current_prefix	当前对象：{0}
+set_dock_custom_desc	开启后此传送带可单独设置颜色、透明度与描边，不跟随全局主题
+set_dock_custom_title	使用独立自定义样式
+set_dock_del_last_tip	至少保留 1 条传送带，无法删除最后一条
+set_dock_delete_btn	删除此传送带
+set_dock_dir_label	流动方向
+set_dock_dir_left	向左滚动
+set_dock_dir_right	向右滚动
+set_dock_edit_style_btn	前往定制「{0}」专属外观...
+set_dock_empty_hint	当前没有传送带，点击右侧按钮新建一条。
+set_dock_fallback_name	传送带 {0}
+set_dock_lock_desc	防止误拖动改变自由悬浮位置（仍可拖左右边缘调宽度）
+set_dock_lock_title	锁定传送带位置
+set_dock_mgr_card	多传送带管理（当前共 {0} 条 · 最少保留 1 条）
+set_dock_mode_drawer	顶部抽屉模式（悬停弹出）
+set_dock_mode_float	桌面自由悬浮
+set_dock_new_btn	新建传送带...
+set_dock_order_btn	管理图标排序...
+set_dock_pause_desc	保持图标静止，随时恢复流动
+set_dock_pause_title	暂停循环滚动
+set_dock_pin_tip	提示：右键传送带图标可「固定到左侧」（滚轮翻页或循环滚动时保持静止）；拖拽排序后可按 Ctrl+Z 或点击底部提示撤销。
+set_dock_radius_label	圆角半径
+set_dock_refl_desc	底部生成动态波纹倒影（日常极简默认关闭，可按需开启）
+set_dock_refl_high	高 · 丝滑水波
+set_dock_refl_low	低 · 静态省电
+set_dock_refl_med	中 · 柔波
+set_dock_refl_quality	倒影画质
+set_dock_refl_title	图标水面倒影
+set_dock_rename_btn	重命名「{0}」...
+set_dock_rename_short	重命名
+set_dock_restore_btn	立即还原桌面图标
+set_dock_run_loop	无限循环滚动
+set_dock_run_mode	运行模式
+set_dock_run_paged	循环分页（滚轮翻页）
+set_dock_run_static	静止滚轮浏览
+set_dock_scroll_card	滚动、分页与速度
+set_dock_select_label	选择要配置的传送带
+set_dock_speed_label	滚动速度
+set_dock_tools_card	快捷方式收纳与管理工具
+set_dock_vis_desc	关闭后可随时从系统托盘或设置中心重新开启
+set_dock_vis_title	显示此传送带
+set_dock_visual_card	尺寸、圆角与水面倒影（也可直接拖左/右边缘调宽度）
+set_dock_width_label	传送带长度
+set_dock_wizard_btn	桌面快捷方式导入向导...
+set_easter_enable_desc	关闭后长按圣诞树/金龙/星空或点击苦力怕不再触发全屏演出（全屏游戏或演示时自动避让）
+set_easter_enable_title	开启英雄饰件全屏互动彩蛋
+set_easter_reduce_flash_desc	限制日冕耀斑与爆闪峰值曝光，柔和苦力怕爆炸闪光，适合光敏或夜间环境
+set_easter_reduce_flash_title	减弱彩蛋强闪光（光敏友好）
+set_fest_audio_card	雷霆奶蛙 · 8 款原声大笑音效包试听
+set_fest_audio_rnd_btn	随机触发雷霆奶蛙暴笑
+set_fest_clip_fmt	原声 #{0}
+set_fest_ctrl_card	节日氛围总控（独立配色 · 跟随全局透明度）
+set_fest_enable_desc	日常模式默认关闭保持极简，开启后展示可点击 3D 摆件与背景粒子（均位于图标之下）
+set_fest_enable_title	开启节日 / 趣味主题系统
+set_fest_pick_card	选择节日与趣味主题（点击即刻切换 · 点击桌面摆件有彩蛋）
+set_fest_reg_auto	自动识别
+set_fest_reg_cn	中国大陆
+set_fest_reg_jp	日本
+set_fest_reg_kr	韩国
+set_fest_reg_tw	中国港澳台
+set_fest_reg_us	欧美通用
+set_fest_region_label	日期与地区规则
+set_fest_scale_desc	实时缩放外框饰件（60%–150%），每套主题仅最具代表性的主饰件微放大约 1.4×。若传送带紧贴屏幕顶部，顶部饰件会自动防裁切缩放。
+set_fest_scale_label	饰件大小（默认 60% 最小精致档）
+set_fest_tile_auto	智能日历自动切换
+set_fest_tile_christmas	圣诞节 · 雪人姜饼屋
+set_fest_tile_halloween	万圣节 · 南瓜黑猫幽灵
+set_fest_tile_mid_autumn	中秋节 · 满月玉兔莲灯
+set_fest_tile_minecraft	我的世界 · 立体像素
+set_fest_tile_naiwa	雷霆奶蛙 · 互动原声
+set_fest_tile_new_year	元旦 · 皇冠香槟礼花
+set_fest_tile_sakura	樱花季 · 樱枝鸟居风铃
+set_fest_tile_spring_festival	春节 · 宫灯宝塔祥龙
+set_fest_tile_starry	星空 · 昼夜流转
+set_fest_tile_valentine	情人节 · 玫瑰爱心熊
+set_files_count.one	{0} 个文件
+set_files_count.other	{0} 个文件
+set_follow_sys_desc	自动读取系统模式（浅色→薰衣草淡紫，深色→曜石烟黑）；系统切换时仅读取已应用配置
+set_follow_sys_title	跟随系统浅色 / 深色外观
+set_footer_clean	已应用 · 桌面、任务栏与预览已同步
+set_footer_dirty	实时预览中 · {0} 项未保存（点「应用」保存并同步任务栏，退出不保存将还原）
+set_footer_sys_instant	当前页即时生效 · 外观与主题暂无未应用草稿
+set_gen_credit	琉璃桌面 GlassDesk {0}  ·  MIT 开源  ·  3D 节日图标致谢 Icons8 (https://icons8.com) 与 Microsoft Fluent Emoji (MIT)
+set_gen_credit_tip	点击访问 icons8.com
+set_gen_lang_card	界面语言（实时切换全部菜单与窗口）
+set_gen_reset_confirm_msg	确定将外观颜色、透明度、描边、节日及显示偏好恢复为极简液态默认值吗？（不会删除你收纳的文件和应用图标）
+set_gen_reset_confirm_title	恢复默认配置
+set_gen_reset_pos_btn	全部组件重置位置
+set_gen_startup_desc	写入当前用户启动项，登录桌面后静默加载小组件
+set_gen_startup_title	开机自动启动琉璃桌面
+set_gen_sys_card	系统启动与重置维护
+set_grp_border_size	边框与尺寸
+set_grp_box_title	文件收纳箱
+set_grp_color_opacity	颜色与透明度
+set_grp_display_title	位置与显示器
+set_grp_dock_title	传送带管理（共 {0} 条）
+set_grp_lang_audio_title	语言与音效
+set_grp_perf_title	性能预设与功耗保护
+set_grp_reflection	倒影
+set_grp_startup_recovery_title	启动、更新与桌面恢复
+set_grp_taskbar	任务栏联动
+set_grp_theme_basic	基本主题设置
+set_grp_theme_downloaded	已下载与内置离线主题
+set_grp_theme_store	主题商店
+set_hide_names_focus_desc	隐藏静态应用文字；鼠标悬停或键盘 Tab / 方向键聚焦时自动浮现名称
+set_install_mode_installed_fmt	当前运行模式：安装版（目录：{0}）
+set_install_mode_portable_fmt	当前运行模式：便携版（单文件离线直接运行，不强制写入程序目录）
+set_lang_community_badge	社区翻译 · {0}%
+set_lang_complete_badge	完整支持
+set_lang_contribute_btn	参与社区翻译 (GitHub)
+set_lang_instant_hint	3 种完整支持（简体中文 / 繁體中文 / English）+ 9 种社区语言（未翻译条目自动回退英文）。切换后界面即时生效，点击底部「应用」即可永久保存。
+set_nav_app	外观
+set_nav_app_sub	传送带与收纳箱布局、琉璃材质、主题与官方商店
+set_nav_lang	语言
+set_nav_lang_sub	界面语言与区域字体回退（切换即时生效）
+set_nav_sys	系统
+set_nav_sys_sub	启动、性能、显示、更新与数据恢复
+set_nav3_appearance	外观与样式
+set_nav3_appearance_sub	实时显示在桌面：点击「应用」后写入配置并同步任务栏，直接退出将自动还原
+set_nav3_system	系统与设置
+set_nav3_system_sub	传送带、文件收纳箱、性能四档、显示器找回、语言音效与恢复（实时预览，点应用保存）
+set_nav3_themes	主题和商店
+set_nav3_themes_sub	基本主题设置、已下载离线主题与官方主题商店（桌面实时预览，点应用保存）
+set_picker_draft_sub	拖动或悬停将实时显示在桌面，点击设置页「应用」前不会写入配置
+set_pinned_target_lbl	编辑对象
+set_preview_draft_tag	草稿预览
+set_preview_icons_only	纯图标
+set_preview_label	实时预览
+set_preview_radius	圆角 {0}px
+set_preview_rec_btn	一键套用极简液态推荐
+set_preview_rec_desc	淡紫液态玻璃 · 27% 不透明度 · 23px 圆角 · 纯图标 · 无倒影 · 关闭日常花边与装饰
+set_preview_rec_draft_btn	载入极简预设到预览
+set_preview_refl_on	倒影开
+set_preview_with_names	含名称
+set_refl_capped_note	提示：当前处于「{0}」性能档，你的倒影开关已保留，但运行时会抑制逐帧波纹以节省功耗。
+set_row_import_wiz_desc	从桌面选择需要导入到传送带的快捷方式
+set_row_pin_layout_desc	锁定当前桌面图标坐标快照，以便日后精准恢复
+set_row_rec_mgr_desc	查看每条快捷方式的备份来源、还原状态并单项重试
+set_row_reset_desc	将外观、性能与开关恢复为出厂默认值（不删除收纳箱文件）
+set_row_restore_all_desc	将所有已收纳的快捷方式原位放回桌面，保留原文件名
+set_row_setup_wiz_desc	重新打开引导向导，调整风格、桌面收纳与任务栏联动
+set_row_uninst_desc	安全还原已收纳的桌面快捷方式与任务栏外观后移除程序
+set_side_rule_hint	全局设置全部实时显示在桌面，点击「应用」才保存，不点应用退出自动还原；右键菜单可直接即时切换。
+set_starry_card	星空主题 · 昼夜视觉切换
+set_starry_phase_desc	当前形态：{0}。点击切换按钮会自动启用星空主题，点击浑天仪或紫晶新月可触发宇宙彩蛋爆发。
+set_starry_phase_label	昼夜形态
+set_store_phase3_desc	后续将通过 GitHub 官方 catalog.json 按需获取主题包（支持下载与应用分离、SHA-256 与路径安全校验、最低程序版本声明）。已升级用户的星空及全部内置主题将继续永久支持离线使用。
+set_store_phase3_title	官方主题商店将在第 3 期上线
+set_subtab_themes_store	主题与商店
+set_subtab_widgets_style	组件与样式
+set_tag_custom	独立
+set_tag_follow_sys	跟随系统
+set_theme_clear_cache	清理预览缓存
+set_theme_disk_meta	已下载商店包 {0} 个（{1}）· 预览缓存 {2} · 内存缓存 {3} 图 / {4} 画刷
+set_theme_load_high	高动效
+set_theme_load_low	轻负担
+set_theme_load_med	中负担
+set_theme_my_layout_chk	用我的布局预览
+set_theme_offline_meta	离线可用 10 套官方主题 · 当前缓存：{0} 张精灵图 / {1} 项玻璃画刷（自动上限保护）
+set_theme_scope_audio	配色/饰件/语音包
+set_theme_scope_auto	按日期自动
+set_theme_scope_hero	配色/饰件/彩蛋动效
+set_theme_scope_starry	配色/边框/昼夜/粒子
+set_theme_scope_std	配色/饰件/粒子
+set_wall_dark	深色
+set_wall_light	浅色
+set_wall_twilight	暮紫
+set_zorder_desk	固定在桌面底层
+set_zorder_label	窗口层级
+set_zorder_top	始终悬浮置顶
+settings_live_badge	所有修改实时生效并自动保存
+settings_nav_appearance	外观与玻璃
+settings_nav_box	文件收纳箱
+settings_nav_dock	应用传送带
+settings_nav_festival	节日与趣味
+settings_nav_general	通用与语言
+settings_reset_defaults	恢复默认配置
+settings_title	琉璃桌面 · 全局设置中心
+setup_brand_fresh	{0} · 首次配置向导
+setup_brand_title	琉璃桌面
+setup_brand_upgrade	{0} · 保留旧配置升级
+setup_btn_back	上一步
+setup_btn_custom_flow	自定义安装（逐步设置）
+setup_btn_edit_back	返回修改
+setup_btn_finish_portable	完成配置并启动
+setup_btn_install_now	验证并安装
+setup_btn_jump_summary	跳至摘要
+setup_btn_next	下一步
+setup_btn_recommended_flow	推荐安装（跳至摘要）
+setup_err_cancelled	已取消安装。
+setup_err_drive_missing	所选盘符或根目录不存在，请重新选择。
+setup_err_path_empty	安装路径不能为空，请选择一个可写目录。
+setup_err_path_invalid	安装路径格式无效，请重新选择目录。
+setup_err_path_protected	为保护系统安全，不能安装到 Windows 系统目录内。
+setup_err_path_unwritable	当前账户对此目录没有写入权限，请选择用户目录或点击「浏览…」。
+setup_err_rolled_back	安装未完成：{0}\n桌面、任务栏和启动项均保持原样，草稿已保留，你可以排查后直接重试。
+setup_err_src_missing	无法读取当前运行的 GlassDesk.exe 源文件。
+setup_err_verify_corrupt	暂存程序体积异常或损坏，已终止安装。
+setup_err_verify_hash	SHA-256 校验不一致，已自动回滚。
+setup_err_verify_missing	暂存主程序缺失，已终止安装。
+setup_err_verify_pe	文件头校验失败（非有效 Windows 可执行程序）。
+setup_footer_installed	安装目标：{0}
+setup_footer_portable	便携版离线运行（不复制程序文件）
+setup_no	关闭
+setup_prog_apply	校验通过，正在写入配置与桌面选项…
+setup_prog_cancelling	正在安全取消并清理暂存文件…
+setup_prog_check	正在校验目标路径权限…
+setup_prog_copy	正在安全暂存主程序…
+setup_prog_done	全部完成！
+setup_prog_verify	正在校验 PE 文件头与 SHA-256 摘要…
+setup_recommended_tag	推荐
+setup_s1_browse	浏览…
+setup_s1_installed_desc	安装到当前用户应用目录，支持开始菜单入口、标准卸载入口与平滑升级。
+setup_s1_installed_title	安装版（推荐）
+setup_s1_mode_card	运行形态
+setup_s1_path_card	安装目录（仅使用当前用户可写路径）
+setup_s1_path_ok	目录验证通过，可安全写入。
+setup_s1_path_ok_space	目录可写 · 磁盘可用空间：{0}
+setup_s1_portable_desc	直接从当前位置离线运行，不复制程序文件，不写系统卸载项。
+setup_s1_portable_info_body	当前程序位置：{0}\n配置与托管快捷方式副本保存在当前用户 AppData 目录，离线也可正常使用。
+setup_s1_portable_info_title	当前便携运行路径
+setup_s1_portable_title	便携版（离线运行）
+setup_s1_upgrade_keep_note	检测到已有配置（{0} 条传送带 · 收纳箱：{1}）：升级将自动保留多条传送带顺序、独立样式、原快捷方式记录与主题，不会重复导入。
+setup_s2_auto_collect	以后自动收纳桌面新增的快捷方式（默认关闭，仅收纳明确受支持的快捷方式）
+setup_s2_create_entry	创建琉璃桌面快捷入口（桌面）
+setup_s2_create_startmenu	创建开始菜单快捷方式
+setup_s2_expand_hdr	展开逐项勾选快捷方式（已选 {0} / {1}，公共桌面项默认不勾选）
+setup_s2_extra_card	后续自动收纳与快捷入口
+setup_s2_keep_desc	复制快捷方式入口到传送带，同时桌面图标原封不动。
+setup_s2_keep_title	保留桌面并导入（默认）
+setup_s2_list_empty	当前未扫描到可导入的桌面快捷方式（普通文件与文件夹已自动跳过）。
+setup_s2_list_title	桌面快捷方式清单（已选 {0} / {1}）
+setup_s2_mode_card	桌面快捷方式处理方式
+setup_s2_move_desc	校验副本可用后移出桌面，普通文件与文件夹绝不触碰，随时可一键还原。
+setup_s2_move_title	仅在传送带显示（安全收纳）
+setup_s2_skip_desc	保持桌面与现有传送带清单不变，后续可随时拖入应用或重新运行导入。
+setup_s2_skip_title	暂不导入
+setup_s3_card	开机启动选项
+setup_s3_enable_title	随 Windows 自动启动琉璃桌面
+setup_s3_expand_desc	关闭后，随系统静默自启时传送带与收纳箱将折叠在屏幕边缘，不打扰桌面。
+setup_s3_expand_title	开机自启后自动展开组件
+setup_s3_fresh_hint	新安装默认关闭；仅创建当前用户自启项，卸载时自动清理。
+setup_s3_upgrade_hint	已自动继承你当前系统的开机启动设置，可在此调整。
+setup_s4_box_card	文件收纳箱形态与存储目录
+setup_s4_box_drawer	侧边抽屉（推荐）
+setup_s4_box_drawer_desc	贴边折叠隐藏，点击或拖入文件自动滑出。
+setup_s4_box_off	暂关闭
+setup_s4_box_off_desc	不显示收纳箱窗口，以后可随时开启。
+setup_s4_box_pinned	桌面常驻
+setup_s4_box_pinned_desc	作为 3×3 玻璃卡片常驻桌面，随手存取。
+setup_s4_box_safe_note	安全提示：上方路径为真实文件存放目录，关闭或卸载收纳箱组件绝不会删除其中的任何文件。
+setup_s4_loop_desc	图标缓慢匀速循环展示，悬停自动暂停，适合多应用浏览。
+setup_s4_loop_title	循环滚动
+setup_s4_paged_desc	图标静止排版，通过滚轮或翻页按钮清晰切换页面（固定项不动）。
+setup_s4_paged_title	分页模式
+setup_s4_scroll_card	传送带滚动方式（实时模拟演示）
+setup_s5_card	选择运行性能档位
+setup_s5_later_hint	所有档位在桌面静止无活动动画时均自动休眠停绘；完成后可随时在设置页更改或自定义帧率。
+setup_s6_choices_card	选择初始样式
+setup_s6_keep_desc	完全保留你旧版中的配色、独立样式与星空/节日主题（离线直接可用）。
+setup_s6_keep_title	保留当前已有样式与主题
+setup_s6_liquid_desc	琉璃经典 27% 淡紫液态折射玻璃，百搭各类壁纸。
+setup_s6_liquid_title	极简液态淡紫
+setup_s6_obsidian_desc	低反射曜石烟黑质感，夜间与暗色桌面视觉舒适。
+setup_s6_obsidian_title	曜石深空玻璃
+setup_s6_preview_card	外观实时预览
+setup_s6_sakura_desc	温柔樱花粉磨砂质感搭配细腻花瓣蕾丝描边。
+setup_s6_sakura_title	樱花磨砂花边
+setup_s6_starry_desc	白昼星盘切角与暗夜深空流星自动随本地时间切换。
+setup_s6_starry_title	星空昼夜（离线内置）
+setup_s6_sys_desc	自动匹配 Windows 浅色与深色模式，液态玻璃通透清爽。
+setup_s6_sys_title	跟随系统外观（默认）
+setup_s7_atomic_note	原子校验保护：仅在主程序复制、PE 格式与 SHA-256 校验全部通过后，才会更新快捷方式、启动项与配置。若中断或取消，桌面与任务栏保持原样，可随时重试。
+setup_s7_boot_expand	启动后展开
+setup_s7_boot_fold	启动后折叠贴边
+setup_s7_row_layout	布局与收纳箱
+setup_s7_row_mode	运行与安装位置
+setup_s7_row_perf_style	性能与外观
+setup_s7_row_shortcuts	桌面快捷方式
+setup_s7_row_size	预计写入体积
+setup_s7_row_startup	开机启动
+setup_s7_size_zero	0 KB（便携模式不复制主程序）
+setup_s7_summary_card	即将生效的配置摘要
+setup_s7_val_installed	安装版 → {0}
+setup_s7_val_portable	便携版（当前目录离线运行）
+setup_s7_val_shortcuts	导入 {0} 项（{1}）· 以后自动收纳新增：{2}
+setup_side_safe_note	安全承诺：程序未校验通过前不会改动桌面、任务栏或启动项；每步草稿自动保留。
+setup_step1_sub	选择安装版或便携离线运行。推荐安装与自定义安装共用同一份配置草稿。
+setup_step1_title	安装位置
+setup_step2_sub	默认保留桌面图标并导入传送带；可展开逐项勾选，并单独决定是否自动收纳新增项。
+setup_step2_title	桌面快捷方式
+setup_step3_sub	新安装默认关闭开机启动，升级安装自动继承你此前的选择。
+setup_step3_title	开机启动
+setup_step4_sub	对比循环滚动与分页演示，并选择文件收纳箱显示方式与实际存储目录。
+setup_step4_title	布局与收纳箱
+setup_step5_sub	推荐选择中性能（60 FPS）；安装完成后可随时在设置页微调。
+setup_step5_title	性能档位
+setup_step6_sub	默认跟随系统浅/深色模式，并支持实时浅/深色壁纸预览。
+setup_step6_title	外观样式
+setup_step7_sub	核对即将生效的变更摘要；你可以随时返回任意步骤修改。
+setup_step7_title	确认与安装
+setup_win_title	琉璃桌面 · 安装与配置向导
+setup_yes	开启
+sort_folders_recent	文件夹优先 · 最新在前（默认）
+sort_mode	排序方式
+sort_name	按名称排序
+sort_recent	按最新修改时间
+star_btn_copy_link	复制项目地址
+star_btn_github	前往 GitHub 点 Star
+star_btn_later	下次再说
+star_btn_never	不再提示
+star_copied_short	已复制到剪贴板
+star_dlg_copied_fallback	未能自动唤起浏览器，已将项目地址复制到剪贴板，你可以手动粘贴打开。
+star_dlg_h1_install	琉璃桌面已准备就绪！
+star_dlg_h1_milestone	感谢陪伴！你已使用琉璃桌面达 {0} 次
+star_dlg_manual_fallback	请手动在浏览器打开：{0}
+star_dlg_privacy	说明：仅在本地保存你的选择，不会自动联网打卡，也不会上报任何隐私或使用统计。
+star_dlg_sub	如果它让你的桌面更清爽顺手，欢迎前往 GitHub 主页点一颗 Star 支持开源作者。
+star_dlg_title	支持琉璃桌面 · GlassDesk
+starry_mode_auto	自动 (06:00–18:00)
+starry_mode_day	预览白昼 · 黑金
+starry_mode_night	预览黑夜 · 紫晶
+starry_phase_day_full	白昼 · 黑金浑天仪（3D 旋转刻度环 + 鎏金四芒星悬停 + 星轨玻璃文件夹）
+starry_phase_day_short	白昼黑金
+starry_phase_night_full	黑夜 · 紫晶新月（多面水晶折射 + 飘逸星云丝带 + 紫晶菱星悬停 + 银河文件夹）
+starry_phase_night_short	黑夜紫晶
+startup	开机自动启动琉璃桌面
+store_btn_apply	应用
+store_btn_cancel_dl	取消下载
+store_btn_delete	删除
+store_btn_detail	详情与预览
+store_btn_download	下载主题
+store_btn_preview_layout	用我的布局预览
+store_btn_preview_short	预览
+store_compat_fail	需升级至 v{0}+
+store_compat_ok	兼容（需 v{0}+）
+store_del_confirm_msg	确定要删除本地主题包「{0}」吗？以后可随时从主题商店重新下载。
+store_del_confirm_title	删除已下载的主题包
+store_del_done_msg	已安全删除主题包「{0}」。
+store_del_in_use_msg	主题「{0}」正在被以下组件使用：\n{1}\n\n删除前会先将这些组件安全切回默认极简样式，确认切换成功后再删除本地包。是否继续？
+store_detail_changes_lbl	此主题将修改：
+store_detail_meta_line	版本：v{0}  ·  大小：{1}  ·  动画负担：{2}  ·  来源：{3}
+store_downloaded_subhdr	已下载的商店主题包（支持离线随时切换）
+store_err_cancelled	已取消下载，当前主题未受影响。
+store_err_ext_blocked	拦截到不受支持的文件类型：{0}（仅允许图片、音频与 JSON 配置）。
+store_err_hash_mismatch	主题包 SHA-256 校验失败，当前正在使用的主题不受影响。
+store_err_img_invalid	图片资源无法解码：{0}
+store_err_img_too_large	图片 {0} 尺寸超过 {1}px 安全上限。
+store_err_incompatible	该主题需要琉璃桌面 v{0} 或更高版本（当前 v{1}）。
+store_err_manifest_invalid	主题包清单 manifest.json 无效或缺少必要字段。
+store_err_manifest_missing	主题压缩包缺少 manifest.json。
+store_err_network	网络连接失败或超时，当前主题保持正常工作，请稍后重试。
+store_err_origin_blocked	主题包来源不在官方受信任 HTTPS 白名单内，已拒绝下载。
+store_err_pack_id_invalid	主题包 ID 含非法字符，已被安全拦截。
+store_err_path_escape	检测到越界路径或目录穿越，已拦截安装。
+store_err_size_exceeded	文件 {0} 超出单文件体积上限（4 MB）。
+store_err_total_size_exceeded	主题包解压总体积超出安全上限（24 MB）。
+store_err_zip_corrupt	主题包压缩格式损坏，当前主题未受影响。
+store_err_zip_limit	主题包文件数量超过安全上限（最多 64 项）。
+store_err_zip_missing	找不到已下载的主题压缩包。
+store_filter_all	全部主题
+store_filter_avail	未下载
+store_filter_dl	已下载
+store_filter_empty	当前筛选下暂无主题包。
+store_in_use_tag	使用中
+store_local_preview_note	个人桌面预览完全在本机生成，不会上传任何桌面图标或配置信息。
+store_offline_builtin_hint	官方精选离线目录就绪（联网后可点「刷新商店」拉取 GitHub 最新上架主题）。
+store_offline_cached_hint	当前处于离线模式：正显示上次缓存的官方目录，已下载与内置主题均可正常应用。
+store_online_hint	已连接 GitHub 官方主题目录（仅上架官方审核包；下载与应用分离，支持路径与内容校验）。
+store_refresh_btn	刷新商店
+store_refreshing	刷新中…
+store_scope_animation	动画效果
+store_scope_audio	主题音效
+store_scope_border	边框
+store_scope_color	配色
+store_scope_decor	装饰元素
+store_scope_material	玻璃材质
+store_status_cancelling	正在取消下载…
+store_status_dl_done	下载校验完成！当前桌面未自动改动，点击「应用」即可启用。
+store_status_dl_fail	下载未完成：{0}
+store_status_downloading	正在下载并校验官方主题包…
+store_status_downloading_short	下载中…
+sweep_desktop	一键收纳桌面现有文件/文件夹...
+sync_all	传送带与文件收纳箱样式同步
+sync_taskbar	同时联动 Windows 底部任务栏样式
+tray_check_update	检查更新...
+tray_move_to_primary	将组件移回主屏
+tray_open_cfg	打开软件配置与数据目录
+tray_open_settings	⚙ 打开全部设置...
+tray_pin_all_desk	全部贴在壁纸上方（不挡窗口）
+tray_pin_all_top	全部悬浮置顶（随时可见）
+tray_recovery_mgr	快捷方式恢复记录与导出…
+tray_reset_all	一键归位（顶部居中 + 右上角）
+tray_setup_wizard	安装 / 迁移向导…
+tray_show_box	显示右上角 3×3 文件收纳箱
+tray_show_dock	显示顶部应用传送带
+tray_tip	琉璃桌面 GlassDesk（右键管理 / 双击置顶查看）
+tray_uninstall	恢复桌面 / 卸载琉璃桌面…
+undo_toast_btn	撤销
+undo_toast_removed	已移出「{0}」
+uninst_body	我们会把收纳的快捷方式放回桌面，保留收纳箱里的文件。你也可以先恢复桌面，稍后再决定。
+uninst_box_inside_warn	已检测到收纳箱目录位于程序目录内：卸载时只会删除琉璃桌面自身文件，绝不会删除你的收纳箱内容。
+uninst_box_keep_title	• 文件收纳箱真实内容将完整保留：
+uninst_btn_continue	继续卸载
+uninst_btn_restore	先恢复桌面
+uninst_done_installed	卸载完成！已还原 {0} 个快捷方式，清理了本程序创建的启动项与程序文件。\n\n文件收纳箱内容已完整保留在：\n{1}
+uninst_done_portable	清理完成！已还原 {0} 个快捷方式、恢复任务栏并移除自启项。当前为便携版，你可以随时手动删除 GlassDesk.exe。\n\n文件收纳箱内容已完整保留在：\n{1}
+uninst_feedback_lbl	愿意告诉我们哪里不合适吗？（选填，可跳过；仅保存在本机）
+uninst_h1	要卸载琉璃桌面吗？
+uninst_none	未创建
+uninst_open_folder	打开文件夹
+uninst_restore_failed_halt	有 {0} 个快捷方式还原失败！为防止资料丢失，已暂停删除程序文件，并保留所有副本与 recovery_index.json。\n\n请在接下来的窗口中重试或手动导出。
+uninst_restored_keep_app	已恢复 {0} 个快捷方式到桌面并停止自动收纳，琉璃桌面尚未卸载。
+uninst_stat_shortcuts	• 待还原到桌面的托管快捷方式：{0} 项（同名冲突自动保留新旧文件，绝不覆盖）
+uninst_stat_startup	• 开机自启项（仅清理本程序创建的条目）：{0}
+uninst_tb_conflict_h	检测到你曾手动修改过 {0} 外观，卸载时如何处理？
+uninst_tb_keep_manual	保留我当前的手动任务栏设置（推荐）
+uninst_tb_restore_orig	还原为使用琉璃桌面之前的备份外观
+uninst_win_title	卸载琉璃桌面 · GlassDesk
+uninst_yes_remove	已启用（卸载时清理）
+upd_auto_desc	发现新版本并校验通过后自动替换重启，config.json 与所有自定义样式 100% 保留（保留旧版 .bak 自动回滚）
+upd_auto_title	开启定时自动检查并静默更新
+upd_balloon_need_admin	发现新版本 v{0}，因当前目录需要管理员权限，请打开设置页点击「立即检查更新」确认升级。
+upd_balloon_rollback	新版本替换失败，已自动回滚至原版本并保持全部配置不变。
+upd_balloon_success	已自动更新到 v{0}，原有样式与全部配置已完整继承！
+upd_balloon_title	琉璃桌面 · 自动更新
+upd_btn_check	立即检查更新
+upd_btn_checking	正在检查更新...
+upd_card_title	自动更新（GitHub Releases · 完整继承原样式）
+upd_int_168	每周一次
+upd_int_24	每 24 小时
+upd_int_48	每 48 小时
+upd_interval_label	检查更新频率
+upd_meta_line	当前版本：v{0}  ·  上次检查：{1}
+upd_mirror_desc	直连 GitHub 官方源失败时自动尝试加速镜像，并进行 PE 架构与 SHA-256 完整性校验
+upd_mirror_title	网络加速镜像兜底
+upd_never_checked	尚未检查
+upd_status_applying	校验通过，正在无缝更新至 v{0} 并重启...
+upd_status_available	发现新版本 v{0}（自动更新已关闭，可手动点击更新）
+upd_status_busy_other	另一个更新任务正在进行中，请稍候。
+upd_status_checking	正在连接 GitHub 检查最新版本...
+upd_status_dl_err	更新包下载失败，请检查网络后重试。
+upd_status_downgrade_blocked	已拦截旧版本降级包，当前版本保持不变。
+upd_status_downloading	发现新版本 v{0}，正在后台下载并校验...
+upd_status_failed	检查更新出错：{0}
+upd_status_hash_err	更新包 SHA-256 校验未通过，已出于安全取消更新。
+upd_status_hash_missing	未找到匹配的官方 SHA-256 校验值，已出于安全取消自动更新（请前往 GitHub 手动核验下载）。
+upd_status_latest	当前已是最新版本 (v{0})
+upd_status_need_admin	发现新版本 v{0}，当前目录需要管理员权限，请点击「立即检查更新」手动授权。
+upd_status_net_err	无法连接到更新服务器，请稍后重试。
+upd_status_timeout	下载更新超时，已清理临时文件（30 分钟后自动重试，也可手动重试）。
+upd_status_untrusted_mirror	已拦截不受信任的镜像元数据或下载地址（需直连 GitHub 验证版本或校验和）。
+upd_status_verify_err	更新文件完整性校验失败，已取消替换。
+upd_status_version_mismatch	安装包内部版本号与发布标签不一致，已拒绝安装。
+watchdog_desc	启用单文件 0% CPU 内核等待守护：即使在任务管理器强制结束进程或意外崩溃，也会自动原位还原快捷方式并刷新图标
+watchdog_title	强杀进程守护还原（任务管理器结束任务兜底）
+wiz3_finish_btn	开始使用琉璃桌面
+wiz3_full_opts_link	需要自定义安装目录、性能档位或逐项勾选？打开完整 7 步高级向导
+wiz3_skip_btn	跳过此步
+wiz3_step1_desc	挑选一套喜欢的毛玻璃质感，之后随时可在设置中心自由切换与微调。
+wiz3_step1_title	1. 选择桌面风格
+wiz3_step2_assurance	安全承诺：仅处理勾选的快捷方式，随时可在托盘「恢复桌面」一键原位还原。
+wiz3_step2_desc	选择是否将桌面快捷方式导入传送带。所有收纳记录均受原子备份保护，随时可一键原位还原，绝不删除真实文件。
+wiz3_step2_title	2. 桌面快捷方式收纳
+wiz3_step3_desc	决定是否将系统任务栏与琉璃桌面配色联动（默认关闭），以及运行方式。
+wiz3_step3_title	3. 任务栏联动与启动方式
+wiz3_style_frosted_desc	柔和磨砂亚克力，深浅壁纸下均有高对比度
+wiz3_style_frosted_title	柔光磨砂
+wiz3_style_liquid_desc	通透高光液态玻璃，清爽不遮挡壁纸
+wiz3_style_liquid_title	极简液态
+wiz3_style_starry_desc	白天金色日冕、夜晚紫晶银河，随昼夜自动流转
+wiz3_style_starry_title	星辰昼夜
+wiz3_tb_desc	开启后会修改 Windows 系统强调色以匹配琉璃材质，程序退出或卸载时会自动还原为原系统配色。
+wiz3_tb_title	开启任务栏外观联动（默认关闭）
+wiz3_title	欢迎使用琉璃桌面 GlassDesk
+wizard_auto_new_cb	以后自动收纳桌面新增快捷方式（默认关闭；公共桌面项不自动移出）
+wizard_confirm_0	不导入并启动
+wizard_confirm_n	确认导入 ({0})
+wizard_count	已选择 {0} / {1} 个桌面应用
+wizard_desel_all	取消全选
+wizard_h1	欢迎使用琉璃桌面 · 选择应用快捷方式
+wizard_hide_cb	验证传送带可正常启动后，自动从桌面隐藏已选中的快捷方式
+wizard_hide_note	安全保障：先完整复制并校验目标程序有效再隐藏桌面原图标；退出或右键可自动还原回原位。
+wizard_mode_keep	保留桌面并导入（推荐默认）
+wizard_mode_move	仅在传送带显示（核对副本后从桌面移出，可随时还原）
+wizard_pub_badge	公共桌面
+wizard_public	公共桌面
+wizard_sel_all	全选
+wizard_skip	暂不导入
+wizard_sub	默认已全选桌面上的应用快捷方式，你可以取消不需要的项，确认后立即放入顶部传送带。
+wizard_title	琉璃桌面 · 选择放入传送带的应用

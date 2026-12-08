@@ -1,0 +1,286 @@
+add_app	앱 찾아보기 추가...
+app_name	GlassDesk
+apply	적용
+auto_collect	시작 시 자동 수납 / 종료 시 원위치 복원
+balloon_text	상단 앱 컨베이어와 우측 상단 3×3 파일 보관함이 배경화면 위에 표시되었습니다.
+balloon_title	GlassDesk 준비 완료
+blend_100	완전 무경계 (100%)
+blend_30	약하게 (30%)
+blend_55	자연스럽게 (55% 권장)
+blend_80	깊게 (80%)
+blend_custom_slider	사용자 지정 블렌드 슬라이더 (0-100% · {0}%)...
+blend_slider_sideless	좌우 끝 페이드 너비 (사이드리스)
+border_blend_menu	배경 융합 정도
+border_custom	사용자 지정 테두리 색...
+border_feather	페더 / 테두리 없음 (배경 융합)
+border_lace	레이스 장식 테두리
+border_lace_auto_color	자동 펄 톤
+border_lace_color	레이스 색상...
+border_lace_menu	레이스 패턴
+border_normal	기본 유리 테두리
+border_sideless	사이드리스 (상하 평행 유리)
+box_btn_close	파일 보관함만 닫기
+box_btn_collapse	사이드바 서랍 접기
+box_btn_menu	설정 및 테마
+box_btn_new_folder	새 폴더
+box_drop_copy	놓아서 보관함으로 복사
+box_drop_move	놓아서 보관함으로 이동
+box_empty_1	파일이나 폴더를 여기로 드롭하세요
+box_empty_2	3×3 그리드 · 마우스 휠로 스크롤
+box_handle_tip	클릭하여 파일 보관함 열기 (파일을 가장자리로 끌면 자동 열림)
+box_header_tip	제목 표시줄을 드래그하여 이동
+box_mode_card	바탕화면 카드 모드 (3×3 자유 이동)
+box_mode_menu	보관함 모드
+box_mode_sidebar_left	사이드바 서랍 (왼쪽 가장자리)
+box_mode_sidebar_right	사이드바 서랍 (오른쪽 가장자리 · 기본)
+box_search_clear_tip	검색 지우기 (Esc)
+box_search_empty	"{0}"와(과) 일치하는 파일 없음
+box_search_placeholder	파일 또는 폴더 검색...
+box_title	파일 보관함
+btn_settings_tip	전체 설정 센터 열기
+cancel	취소
+cancel_restore	취소
+close_filebox	파일 보관함 닫기
+close_filebox_hint	파일 보관함 닫기
+corner_0	직각 (0px)
+corner_10	표준 (10px)
+corner_20	부드럽게 (20px)
+corner_32	큰 둥글기 (32px)
+corner_4	미세 둥글기 (4px)
+corner_dlg_label	반경
+corner_dlg_title	모서리 둥글기 (실시간)
+corner_pill	캡슐형
+corner_slider	사용자 지정 슬라이더...
+custom_color	실시간 색상 선택기...
+dock_all_apps	전체
+dock_badge_tip	더블클릭하여 이름 변경
+dock_btn_collapse	컨베이어 서랍 접기
+dock_delete	이 컨베이어 삭제
+dock_display_menu	컨베이어 표시 모드
+dock_drop_hint	+ 놓아서 컨베이어에 추가
+dock_empty	앱 바로가기를 여기에 드롭하세요
+dock_grip_tip	클릭하여 모든 아이콘 보기 · 드래그하여 위치 이동
+dock_grip_tip_locked	클릭하여 전체 아이콘 그리드 열기/닫기
+dock_handle_tip	클릭하여 컨베이어 열기 (앱을 상단으로 끌면 자동 열림)
+dock_hide_names	앱 이름 숨기기 (아이콘만)
+dock_hide_names_desc	9점 팝업에도 자동 동기화되며 아이콘을 살짝 키워 중앙 정렬하고 높이를 줄입니다 (호버 시 이름 표시)
+dock_hide_names_title	앱 이름 숨기고 아이콘만 표시
+dock_icon_tip	{0}\n클릭 실행 · 좌우 드래그 순서변경 · 우클릭 관리
+dock_manage_menu	컨베이어 관리 ({0})
+dock_mode_drawer	상단 서랍 모드 (위쪽 가장자리에서 열기)
+dock_mode_normal	바탕화면 상시 표시
+dock_new	+ 새 컨베이어...
+dock_rename	이름 바꾸기...
+dock_resize_tip	좌우로 드래그하여 길이 조절
+dock_show_name_badge	왼쪽 상단에 이름 배지 표시
+dock_title	GlassDesk · 앱 컨베이어
+dock_use_custom_style	독립 사용자 지정 스타일 사용
+exit_app	GlassDesk 종료
+feather_dlg_label	가장자리 블렌드 정도
+feather_dlg_title	페더 블렌드 강도 (실시간 미리보기)
+fest_easter_tip	클릭하면 축제 이스터에그 ✨
+fest_enable	축제 분위기 시스템 켜기
+fest_mode_auto	날짜 및 지역 자동 감지 ({0})
+fest_mode_christmas	크리스마스 · 전구 & 눈 내리는 밤
+fest_mode_halloween	할로윈 · 호박 불빛과 도깨비불
+fest_mode_mid_autumn	추석 · 보름달과 풍등
+fest_mode_minecraft	마인크래프트 · 픽셀 블록 & 경험치 구슬
+fest_mode_naiwa	나이와(奶蛙) · 인터랙티브 폭소 테마
+fest_mode_new_year	새해 · 자정 불꽃놀이와 샴페인 빛
+fest_mode_sakura	벚꽃 시즌 · 흩날리는 벚꽃잎
+fest_mode_spring_festival	설날 · 붉은 초롱과 금박 불꽃
+fest_mode_valentine	밸런타인 · 장미 꽃잎과 하트 빛
+fest_naiwa_tip	클릭하면 나이와 원본 폭소 재생!
+fest_naiwa_trigger	나이와 폭소 사운드 재생
+fest_name_christmas	크리스마스 시즌
+fest_name_halloween	할로윈
+fest_name_mid_autumn	추석
+fest_name_minecraft	마인크래프트
+fest_name_naiwa	나이와
+fest_name_new_year	새해
+fest_name_none	진행 중인 축제 없음
+fest_name_sakura	벚꽃 시즌
+fest_name_spring_festival	설날
+fest_name_valentine	밸런타인
+fest_note_opacity	투명도 연동 · 색상 프리셋과 독립 적용
+frost_clear	맑은 유리 (~30% 권장)
+frost_custom_slider	사용자 지정 투명도 슬라이더 (0-100% · {0}%)...
+frost_ice	초투명 (~18%)
+frost_none	완전 투명 (0%)
+frost_rich	진한 매트 (~65%)
+frost_soft	부드러운 유리 (~45%)
+hide_dock	컨베이어 숨기기
+import_wizard	바탕화면 바로가기 선택 가져오기...
+lace_cloud	동양 구름문
+lace_cyber	사이버 브래킷
+lace_petal	벚꽃 잎
+lace_scallop	프렌치 스캘럽
+lace_starlight	별달 스타더스트
+lace_vine	유럽 덩굴
+layout_capture_btn	📌 현재 바탕화면 배치 기록
+layout_capture_empty	보이는 바탕화면 아이콘이 없습니다. 먼저 복원 후 정렬하고 다시 눌러주세요.
+layout_capture_menu	📌 현재 바탕화면 배치 기록
+layout_capture_ok	바탕화면 아이콘 {0}개의 정확한 좌표와 순서를 저장했습니다! 종료·강제 종료 시 그대로 복원합니다.
+layout_capture_partial	현재 보이는 아이콘 {0}개를 기록했습니다 ({1}개는 컨베이어에 보관 중). 전체 보정은 복원 → 정렬 → 다시 기록 순으로 진행하세요.
+layout_capture_title	바탕화면 배치 스냅샷
+lock_pos	위치 잠금
+mat_card_title	유리 재질 스타일 (서리 / 리퀴드 글래스)
+mat_desc	고투명 크리스털 굴절, 프레넬 테두리 광택, 상단 곡면 하이라이트, 절제된 프리즘 분산 및 커서 추적 반사광을 제공합니다 (유휴 시 자동 절전).
+mat_frosted	서리 유리 (Frosted)
+mat_label	현재 재질
+mat_liquid	리퀴드 글래스 (Liquid)
+menu_border	테두리 스타일
+menu_color	색상 테마
+menu_corner	모서리 둥글기
+menu_dir_left	왼쪽으로
+menu_dir_right	오른쪽으로
+menu_direction	스크롤 방향
+menu_festival	축제 · 시즌 테마
+menu_frost	불투명도
+menu_language	언어 / Language
+menu_manage_order	앱 순서 관리...
+menu_material	유리 재질
+menu_open_item	{0} 열기
+menu_pause	스크롤 일시정지
+menu_reflection	수면 반사
+menu_remove_one	{0} 제거
+menu_restore_one	{0} 바탕화면으로 복원
+menu_resume	스크롤 재개
+menu_scroll_mode	스크롤 모드
+menu_speed	스크롤 속도
+menu_speed_fast	빠르게
+menu_speed_med	보통 (권장)
+menu_speed_slow	느리게
+menu_speed_turbo	매우 빠르게
+menu_tray_corner	컨베이어 모서리 둥글기
+menu_tray_refl	컨베이어 수면 반사
+menu_width	가로 너비
+mode_loop	순환 자동 스크롤
+mode_paged	고정 · 순환 페이지 전환 (버튼 + 휠)
+mode_static	고정 · 휠 자유 스크롤
+move_desktop	바탕화면으로 되돌리기
+new_folder_menu	새 폴더...
+ok	확인
+opacity_dlg_label	전체 투명도
+opacity_dlg_title	유리 투명도 조절 (실시간 미리보기)
+open_filebox	파일 보관함 열기
+open_storage_dir	보관함 폴더 열기
+order_bottom	맨 아래
+order_done	완료
+order_down	아래로
+order_remove	제거
+order_sort_az	이름순
+order_sub	항목을 드래그하거나 버튼으로 순서를 변경하세요
+order_title	앱 순서 관리
+order_top	맨 위
+order_up	위로
+page_next_tip	다음 페이지 (순환 · 마우스 휠 지원)
+page_prev_tip	이전 페이지 (순환 · 마우스 휠 지원)
+paged_wheel_tip	마우스 휠로 페이지 순환 (클릭 시 다음 페이지)
+perf_card_title	성능 및 프레임 속도 설정
+perf_fps_desc	모든 애니메이션은 실제 시간(dt) 기준으로 동작해 FPS가 바뀌어도 속도가 동일합니다. 유휴 시 자동 절전됩니다.
+perf_fps_label	프레임 속도 제한 (30 ~ 무제한)
+perf_fps_unlimited	무제한
+perf_fps_unlimited_long	무제한 (모니터 최대 주사율)
+perf_smooth_desc	실시간 DWM 블러와 물결 슬라이스를 꺼서 GPU 부하를 크게 줄이고 유리 그라데이션과 선명한 글자를 유지합니다
+perf_smooth_title	부드러움 모드 (저전력 / 내장 그래픽)
+picker_border_sub	마우스를 움직여 테두리 색을 실시간 미리보기
+picker_border_title	사용자 지정 테두리 색상
+picker_color_sub	팔레트 위로 마우스를 움직이면 즉시 미리보기 됩니다
+picker_color_title	실시간 색상 선택기
+pill_tag	캡슐
+pin_desktop	배경화면 위에 고정
+pin_top	항상 위에 표시
+popup_app_count	{0}개 앱
+popup_empty	아이콘이 없습니다 — 바로 가기를 여기에 끌어다 놓으세요
+popup_icon_tip	{0}\n클릭하여 실행 및 닫기 · 드래그 정렬 · 우클릭 메뉴
+preset_cream_white	크림 화이트
+preset_ice_blue	아이스 블루
+preset_lavender	라벤더
+preset_mint_green	민트 말차
+preset_mist_gray	미스트 그레이
+preset_obsidian_dark	옵시디언 다크
+preset_sakura_pink	사쿠라 핑크
+preset_sunset_orange	선셋 오렌지
+quick_micro	미세
+quick_pill	캡슐
+quick_round	둥글
+quick_square	직각
+quick_std	표준
+recycle	휴지통으로 이동
+refl_enable	수면 반사 켜기
+refl_high	높음 · 실시간 물결
+refl_low	낮음 · 정적 (절전)
+refl_med	보통 · 은은한 물결 (권장)
+refresh	새로 고침
+rename	이름 바꾸기...
+reset_box_pos	우측 상단으로 초기화
+reset_dock_pos	상단 중앙으로 초기화
+restore_all	숨긴 바탕화면 바로가기 복원
+reveal_explorer	탐색기에서 표시
+settings_live_badge	모든 변경 사항은 즉시 적용 및 자동 저장됩니다
+settings_nav_appearance	외관 및 유리
+settings_nav_box	파일 보관함
+settings_nav_dock	컨베이어
+settings_nav_festival	시즌 및 테마
+settings_nav_general	일반 및 언어
+settings_reset_defaults	기본값 복원
+settings_title	GlassDesk · 설정 센터
+sort_folders_recent	폴더 우선 · 최신순
+sort_mode	정렬 기준
+sort_name	이름순
+sort_recent	최근 수정순
+startup	Windows 시작 시 자동 실행
+sweep_desktop	바탕화면 파일 일괄 정리...
+sync_all	컨베이어와 보관함 스타일 동기화
+sync_taskbar	작업 표시줄 동기화 (TranslucentTB)
+tray_check_update	업데이트 확인...
+tray_open_cfg	설정 폴더 열기
+tray_open_settings	⚙ 전체 설정...
+tray_pin_all_desk	모두 배경화면 위에 고정
+tray_pin_all_top	모두 항상 위에 표시
+tray_reset_all	모든 위치 초기화
+tray_show_box	3×3 파일 보관함 표시
+tray_show_dock	상단 컨베이어 표시
+tray_tip	GlassDesk (우클릭 메뉴 / 더블클릭 앞면 표시)
+upd_auto_desc	검증된 새 버전을 자동 교체·재시작하며 config.json 및 모든 스타일을 100% 유지합니다 (.bak 자동 롤백)
+upd_auto_title	주기적 자동 확인 및 백그라운드 업데이트
+upd_balloon_rollback	업데이트에 실패하여 이전 버전으로 자동 복구되었습니다.
+upd_balloon_success	v{0}(으)로 업데이트되었습니다! 기존 테마와 설정이 모두 유지되었습니다.
+upd_balloon_title	GlassDesk · 자동 업데이트
+upd_btn_check	🔄 지금 업데이트 확인
+upd_btn_checking	확인 중...
+upd_card_title	자동 업데이트 (GitHub Releases · 스타일 유지)
+upd_int_168	매주
+upd_int_24	24시간마다
+upd_int_48	48시간마다
+upd_interval_label	확인 주기
+upd_meta_line	현재 버전: v{0}  ·  마지막 확인: {1}
+upd_mirror_desc	GitHub 직접 연결 실패 시 미러를 자동 시도하며 PE 및 SHA-256 무결성 검증을 수행합니다
+upd_mirror_title	미러 서버 자동 대체
+upd_never_checked	없음
+upd_status_applying	검증 완료! v{0}(으)로 업데이트 후 재시작합니다...
+upd_status_available	새 버전 v{0} 사용 가능 (자동 업데이트 꺼짐)
+upd_status_checking	GitHub에서 최신 버전을 확인하는 중...
+upd_status_dl_err	다운로드에 실패했습니다.
+upd_status_downloading	v{0} 다운로드 및 검증 중...
+upd_status_failed	업데이트 확인 오류: {0}
+upd_status_hash_err	SHA-256 해시 불일치로 업데이트를 취소했습니다.
+upd_status_latest	최신 버전입니다 (v{0})
+upd_status_need_admin	v{0} 업데이트에 관리자 권한이 필요합니다. 지금 확인을 눌러 진행하세요.
+upd_status_net_err	업데이트 서버에 연결할 수 없습니다.
+upd_status_verify_err	실행 파일 무결성 검증에 실패했습니다.
+watchdog_desc	0% CPU 커널 대기 모드로 작업 관리자에서 강제 종료해도 원래 위치와 아이콘을 자동 복원합니다
+watchdog_title	강제 종료 복원 감시기
+wizard_confirm_0	비우고 시작
+wizard_confirm_n	확인 ({0})
+wizard_count	{0} / {1}개 선택됨
+wizard_desel_all	전체 해제
+wizard_h1	컨베이어에 넣을 바로가기 선택
+wizard_hide_cb	실행 확인 후 바탕화면에서 선택한 아이콘 숨기기
+wizard_hide_note	프로그램 종료 시 자동으로 원래 위치에 복원됩니다.
+wizard_public	공용 바탕화면
+wizard_sel_all	전체 선택
+wizard_skip	건너뛰기
+wizard_sub	원하지 않는 앱의 체크를 해제한 뒤 확인을 누르세요.
+wizard_title	GlassDesk · 앱 선택

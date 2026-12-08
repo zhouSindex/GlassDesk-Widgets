@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Aplicar
+auto_collect	Coletar ao Iniciar / Restaurar ao Sair
+blend_slider_sideless	Suavização esq./dir. (Sem laterais)
+border_blend_menu	Nível de Fusão
+border_custom	Cor da Borda Personalizada...
+border_feather	Suave / Sem Borda
+border_lace	Renda decorativa
+border_lace_auto_color	Tom pérola auto
+border_lace_color	Cor da renda...
+border_lace_menu	Estilo de renda
+border_normal	Borda Normal
+border_sideless	Sem laterais (Bordas paralelas)
+box_btn_close	Fechar Caixa de Arquivos
+box_btn_new_folder	Nova Pasta
+box_empty_1	Arraste arquivos ou pastas aqui
+box_title	Caixa de Arquivos
+cancel	Cancelar
+cancel_restore	Cancelar
+close_filebox	Fechar Caixa de Arquivos
+close_filebox_hint	Fechar Caixa de Arquivos
+dock_all_apps	Tudo
+dock_empty	Arraste atalhos aqui
+dock_grip_tip	Clique: ver todos os ícones · Arraste: mover
+dock_grip_tip_locked	Clique para abrir/fechar todos os ícones
+dock_hide_names	Ocultar nomes (Só ícones)
+dock_hide_names_desc	Sincroniza com a grade 3×3: ícones maiores centralizados, barra mais baixa e nome ao passar o mouse
+dock_hide_names_title	Ocultar nomes dos apps (Só ícones)
+exit_app	Sair do GlassDesk
+fest_easter_tip	Clique para surpresa festiva ✨
+hide_dock	Ocultar Esteira
+import_wizard	Importar Atalhos...
+lace_cloud	Nuvem oriental
+lace_cyber	Cantos cyber
+lace_petal	Pétala sakura
+lace_scallop	Renda francesa
+lace_starlight	Luz estelar
+lace_vine	Ramo botânico
+layout_capture_btn	📌 Salvar layout do desktop
+layout_capture_empty	Nenhum ícone visível encontrado na área de trabalho.
+layout_capture_menu	📌 Salvar layout atual da área de trabalho
+layout_capture_ok	Posições exatas de {0} ícones salvas com sucesso!
+layout_capture_partial	{0} ícones visíveis salvos ({1} ocultos continuam preservados).
+layout_capture_title	Layout da área de trabalho
+lock_pos	Travar Posição
+mat_card_title	Material de vidro (Fosco / Líquido)
+mat_desc	Vidro líquido cristalino com borda Fresnel, brilho curvo, prisma sutil e reflexo seguindo o cursor (hiberna em repouso).
+mat_frosted	Vidro fosco
+mat_label	Material ativo
+mat_liquid	Vidro líquido (Cristal)
+menu_border	Estilo de Borda
+menu_color	Tema de Cor
+menu_corner	Raio dos Cantos
+menu_direction	Direção
+menu_frost	Opacidade
+menu_language	Idioma
+menu_manage_order	Organizar Ordem dos Apps...
+menu_material	Material de vidro
+menu_reflection	Reflexo na Água
+menu_scroll_mode	Modo de Rolagem
+menu_speed	Velocidade
+menu_tray_corner	Raio dos Cantos
+menu_tray_refl	Reflexo na Água
+menu_width	Largura
+mode_loop	Esteira Contínua
+mode_static	Fixo (Roda do Mouse)
+new_folder_menu	Nova Pasta...
+open_filebox	Abrir Caixa de Arquivos
+order_done	Concluir
+order_title	Organizar Ordem dos Apps
+paged_wheel_tip	Use a roda do mouse para trocar de página
+perf_card_title	Desempenho e FPS
+perf_fps_desc	Animações usam tempo real (dt). O renderizador entra em repouso quando inativo.
+perf_fps_label	Limite de FPS (30 ~ Ilimitado)
+perf_fps_unlimited	Ilimitado
+perf_fps_unlimited_long	Ilimitado (máx. do monitor)
+perf_smooth_desc	Desativa desfoque DWM ao vivo e ondas de água para maior fluidez
+perf_smooth_title	Modo fluido (baixo consumo / iGPU)
+picker_border_title	Cor da Borda
+picker_color_title	Seletor de Cor ao Vivo
+pin_desktop	Fixar sobre o Papel de Parede
+pin_top	Sempre no Topo
+popup_app_count	{0} apps
+popup_empty	Sem ícones — arraste atalhos para cá
+popup_icon_tip	{0}\nClique: abrir · Arraste: ordenar · Botão direito: menu
+refl_enable	Ativar Reflexo na Água
+refl_high	Alta · Ondas
+refl_low	Baixa · Estático
+refl_med	Média · Suave
+restore_all	Restaurar Atalhos Ocultos
+startup	Iniciar com o Windows
+tray_check_update	Verificar atualizações...
+tray_reset_all	Redefinir Posições
+tray_show_box	Mostrar Caixa 3×3
+tray_show_dock	Mostrar Esteira Superior
+upd_auto_desc	Preserva config.json e todos os estilos (com rollback .bak)
+upd_auto_title	Verificar e atualizar silenciosamente
+upd_balloon_rollback	Falha ao atualizar — versão anterior restaurada.
+upd_balloon_success	Atualizado para v{0}! Todos os estilos e ajustes foram mantidos.
+upd_balloon_title	GlassDesk · Atualização
+upd_btn_check	🔄 Verificar agora
+upd_btn_checking	Verificando...
+upd_card_title	Atualização automática (GitHub Releases)
+upd_int_168	Semanal
+upd_int_24	A cada 24h
+upd_int_48	A cada 48h
+upd_interval_label	Intervalo
+upd_meta_line	Atual: v{0}  ·  Última verif.: {1}
+upd_mirror_desc	Tenta o GitHub oficial primeiro; usa espelhos só em falha, com validação PE/SHA-256
+upd_mirror_title	Espelho alternativo
+upd_never_checked	Nunca
+upd_status_applying	Verificado! Atualizando para v{0} e reiniciando...
+upd_status_available	Versão v{0} disponível (auto-atualização desligada)
+upd_status_checking	Verificando atualizações no GitHub...
+upd_status_dl_err	Falha no download.
+upd_status_downloading	Baixando e verificando v{0}...
+upd_status_failed	Erro: {0}
+upd_status_hash_err	Erro SHA-256 — atualização cancelada.
+upd_status_latest	Você já está na versão mais recente (v{0})
+upd_status_need_admin	v{0} requer permissão de administrador.
+upd_status_net_err	Não foi possível conectar ao servidor.
+upd_status_verify_err	Falha na verificação de integridade.
+watchdog_desc	Espera de kernel 0% CPU que restaura atalhos e ícones mesmo se encerrado no Gerenciador de Tarefas
+watchdog_title	Guarda de restauração (fechamento forçado)

@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Áp dụng
+auto_collect	Tự thu gọn khi mở / Khôi phục khi thoát
+blend_slider_sideless	Độ mờ dần trái/phải (Không viền bên)
+border_blend_menu	Mức độ hòa nền
+border_custom	Màu viền tùy chỉnh...
+border_feather	Mờ / Không viền
+border_lace	Viền ren trang trí
+border_lace_auto_color	Tự động ánh ngọc
+border_lace_color	Màu viền ren...
+border_lace_menu	Kiểu viền ren
+border_normal	Viền kính chuẩn
+border_sideless	Không viền bên (2 cạnh song song)
+box_btn_close	Đóng Hộp Lưu Trữ
+box_btn_new_folder	Thư mục mới
+box_empty_1	Kéo thả tệp hoặc thư mục vào đây
+box_title	Hộp Lưu Trữ
+cancel	Hủy
+cancel_restore	Hủy
+close_filebox	Đóng Hộp Lưu Trữ
+close_filebox_hint	Đóng Hộp Lưu Trữ
+dock_all_apps	Tất cả
+dock_empty	Kéo thả lối tắt vào đây
+dock_grip_tip	Nhấp: xem tất cả biểu tượng · Kéo: di chuyển
+dock_grip_tip_locked	Nhấp để mở/đóng lưới tất cả biểu tượng
+dock_hide_names	Ẩn tên ứng dụng (Chỉ icon)
+dock_hide_names_desc	Đồng bộ với cửa sổ lưới 3×3: phóng nhẹ và căn giữa icon, gọn chiều cao, di chuột vẫn hiện tên đầy đủ
+dock_hide_names_title	Ẩn tên ứng dụng, chỉ giữ biểu tượng
+exit_app	Thoát GlassDesk
+fest_easter_tip	Bấm để mở bất ngờ lễ hội ✨
+hide_dock	Ẩn thanh ứng dụng
+import_wizard	Chọn lối tắt từ Desktop...
+lace_cloud	Mây hồi văn
+lace_cyber	Góc cắt cyber
+lace_petal	Cánh hoa anh đào
+lace_scallop	Ren sò Pháp
+lace_starlight	Sao trăng lấp lánh
+lace_vine	Dây leo cổ điển
+layout_capture_btn	📌 Lưu bố cục Desktop
+layout_capture_empty	Không tìm thấy biểu tượng nào trên Desktop.
+layout_capture_menu	📌 Lưu bố cục Desktop hiện tại
+layout_capture_ok	Đã lưu chính xác tọa độ và thứ tự của {0} biểu tượng Desktop!
+layout_capture_partial	Đã lưu {0} biểu tượng đang hiện ({1} lối tắt đang thu gọn vẫn được giữ nguyên).
+layout_capture_title	Ảnh chụp bố cục Desktop
+lock_pos	Khóa vị trí
+mat_card_title	Chất liệu kính (Kính mờ / Kính lỏng)
+mat_desc	Kính lỏng pha lê trong suốt với viền Fresnel, ánh phản chiếu cong, tán sắc lăng kính nhẹ và tia sáng theo chuột (tự ngủ khi rảnh).
+mat_frosted	Kính mờ (Frosted)
+mat_label	Chất liệu hiện tại
+mat_liquid	Kính lỏng (Liquid Glass)
+menu_border	Kiểu viền
+menu_color	Màu chủ đề
+menu_corner	Độ bo góc
+menu_direction	Hướng cuộn
+menu_frost	Độ mờ kính
+menu_language	Ngôn ngữ
+menu_manage_order	Sắp xếp thứ tự ứng dụng...
+menu_material	Chất liệu kính
+menu_reflection	Phản chiếu mặt nước
+menu_scroll_mode	Chế độ cuộn
+menu_speed	Tốc độ cuộn
+menu_tray_corner	Độ bo góc
+menu_tray_refl	Phản chiếu mặt nước
+menu_width	Chiều rộng
+mode_loop	Cuộn vòng liên tục
+mode_static	Cố định (cuộn bằng con lăn)
+new_folder_menu	Thư mục mới...
+open_filebox	Mở Hộp Lưu Trữ
+order_done	Xong
+order_title	Sắp xếp thứ tự ứng dụng
+paged_wheel_tip	Lăn chuột để chuyển trang vòng lặp (bấm trang sau)
+perf_card_title	Hiệu năng & Tốc độ khung hình (FPS)
+perf_fps_desc	Mọi chuyển động dùng thời gian thực (dt). Tự động ngủ khi đứng yên.
+perf_fps_label	Giới hạn FPS (30 ~ Không giới hạn)
+perf_fps_unlimited	Không giới hạn
+perf_fps_unlimited_long	Không giới hạn (tối đa màn hình)
+perf_smooth_desc	Tắt làm mờ DWM trực tiếp và gợn sóng động để giảm tải GPU tối đa
+perf_smooth_title	Chế độ mượt (tiết kiệm / iGPU)
+picker_border_title	Màu viền tùy chỉnh
+picker_color_title	Bảng màu trực tiếp
+pin_desktop	Ghim trên hình nền
+pin_top	Luôn nổi trên cùng
+popup_app_count	{0} ứng dụng
+popup_empty	Chưa có biểu tượng — kéo thả lối tắt vào đây
+popup_icon_tip	{0}\nNhấp: mở & đóng · Kéo: sắp xếp · Chuột phải: menu
+refl_enable	Bật phản chiếu mặt nước
+refl_high	Cao · Gợn sóng
+refl_low	Thấp · Tĩnh
+refl_med	Trung bình · Nhẹ
+restore_all	Khôi phục lối tắt đã ẩn
+startup	Khởi động cùng Windows
+tray_check_update	Kiểm tra cập nhật...
+tray_reset_all	Đặt lại vị trí
+tray_show_box	Hiện hộp 3×3
+tray_show_dock	Hiện thanh ứng dụng
+upd_auto_desc	Giữ nguyên 100% config.json và giao diện cũ (có sao lưu .bak tự hoàn tác)
+upd_auto_title	Tự động kiểm tra và cập nhật ngầm
+upd_balloon_rollback	Cập nhật thất bại, đã tự động khôi phục phiên bản cũ.
+upd_balloon_success	Đã cập nhật lên v{0}! Toàn bộ giao diện và cài đặt đã được giữ nguyên.
+upd_balloon_title	GlassDesk · Tự động cập nhật
+upd_btn_check	🔄 Kiểm tra ngay
+upd_btn_checking	Đang kiểm tra...
+upd_card_title	Tự động cập nhật (GitHub Releases)
+upd_int_168	Hàng tuần
+upd_int_24	Mỗi 24 giờ
+upd_int_48	Mỗi 48 giờ
+upd_interval_label	Tần suất kiểm tra
+upd_meta_line	Hiện tại: v{0}  ·  Lần cuối: {1}
+upd_mirror_desc	Ưu tiên GitHub chính thức, chỉ dùng mirror khi lỗi (kiểm tra PE & SHA-256)
+upd_mirror_title	Dự phòng máy chủ mirror
+upd_never_checked	Chưa kiểm tra
+upd_status_applying	Đã xác minh! Đang cập nhật v{0} và khởi động lại...
+upd_status_available	Có bản mới v{0} (tự cập nhật đang tắt)
+upd_status_checking	Đang kiểm tra bản mới trên GitHub...
+upd_status_dl_err	Tải xuống thất bại.
+upd_status_downloading	Đang tải và xác minh v{0}...
+upd_status_failed	Lỗi kiểm tra: {0}
+upd_status_hash_err	Sai mã SHA-256 — đã hủy cập nhật.
+upd_status_latest	Bạn đang dùng bản mới nhất (v{0})
+upd_status_need_admin	Cần quyền Quản trị viên để cài v{0}.
+upd_status_net_err	Không thể kết nối máy chủ cập nhật.
+upd_status_verify_err	Tệp cập nhật không hợp lệ.
+watchdog_desc	Tiến trình chờ kernel 0% CPU tự động khôi phục lối tắt và làm mới icon ngay cả khi đóng bằng Task Manager
+watchdog_title	Bảo vệ khôi phục khi buộc đóng

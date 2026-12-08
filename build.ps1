@@ -1,82 +1,151 @@
+param(
+    [string]$OutExe = "",
+    [switch]$SkipTests,
+    [switch]$WarnAsError
+)
 $ErrorActionPreference = "Stop"
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $wpf = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF"
-$outExe = Join-Path $dir "GlassDesk.exe"
-$assets = Join-Path $dir "assets"
+if ([string]::IsNullOrEmpty($OutExe)) {
+    $OutExe = Join-Path $dir "GlassDesk.exe"
+}
+$assets  = Join-Path $dir "assets"
+$langDir = Join-Path $dir "lang"
 
-$festResArgs = @()
-$festDir = Join-Path $assets "fest"
-if (Test-Path $festDir) {
-    Get-ChildItem $festDir -Filter "*.png" | Sort-Object Name | ForEach-Object {
-        $festResArgs += "/resource:$($_.FullName),GlassDesk.fest.$($_.Name)"
+# 1. Validate all lang/*.tsv files (complete-locale key parity + {0} placeholder parity) and GZip-embed
+$langResArgs = @()
+$gzStage = Join-Path ([System.IO.Path]::GetTempPath()) ("glassdesk_lang_gz_" + $PID)
+if (Test-Path $gzStage) { Remove-Item $gzStage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $gzStage | Out-Null
+
+function Read-TsvDict([string]$path) {
+    $d = @{}
+    $lines = [System.IO.File]::ReadAllLines($path, [System.Text.Encoding]::UTF8)
+    foreach ($ln in $lines) {
+        if ([string]::IsNullOrEmpty($ln)) { continue }
+        $tab = $ln.IndexOf("`t")
+        if ($tab -le 0) { continue }
+        $d[$ln.Substring(0, $tab)] = $ln.Substring($tab + 1)
     }
+    return $d
 }
 
-$cscArgs = @(
-    "/nologo",
-    "/target:winexe",
-    "/platform:x64",
-    "/optimize+",
-    "/codepage:65001",
-    "/win32icon:$(Join-Path $dir 'app.ico')",
-    "/win32manifest:$(Join-Path $dir 'app.manifest')",
-    "/resource:$(Join-Path $assets 'naiwa_main.mp3'),GlassDesk.naiwa_main.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_laugh01.mp3'),GlassDesk.naiwa_laugh01.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_extra.mp3'),GlassDesk.naiwa_extra.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_clip02.mp3'),GlassDesk.naiwa_clip02.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_clip03.mp3'),GlassDesk.naiwa_clip03.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_clip04.mp3'),GlassDesk.naiwa_clip04.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_clip05.mp3'),GlassDesk.naiwa_clip05.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_clip13.mp3'),GlassDesk.naiwa_clip13.mp3",
-    "/resource:$(Join-Path $assets 'naiwa_cut_idle.png'),GlassDesk.naiwa_cut_idle.png",
-    "/resource:$(Join-Path $assets 'naiwa_cut_heart.png'),GlassDesk.naiwa_cut_heart.png",
-    "/resource:$(Join-Path $assets 'naiwa_cut_belly.png'),GlassDesk.naiwa_cut_belly.png",
-    "/resource:$(Join-Path $assets 'naiwa_cut_laugh.png'),GlassDesk.naiwa_cut_laugh.png"
-) + $festResArgs + @(
-    "/out:$outExe",
-    "/r:System.dll",
-    "/r:System.Core.dll",
-    "/r:System.Drawing.dll",
-    "/r:System.IO.Compression.dll",
-    "/r:System.IO.Compression.FileSystem.dll",
-    "/r:System.Runtime.Serialization.dll",
-    "/r:System.Windows.Forms.dll",
-    "/r:System.Xaml.dll",
-    "/r:Microsoft.VisualBasic.dll",
-    "/r:$wpf\WindowsBase.dll",
-    "/r:$wpf\PresentationCore.dll",
-    "/r:$wpf\PresentationFramework.dll",
-    (Join-Path $dir 'Localization.cs'),
-    (Join-Path $dir 'DesignTokens.cs'),
-    (Join-Path $dir 'RuntimeServices.cs'),
-    (Join-Path $dir 'Core.cs'),
-    (Join-Path $dir 'DesktopLayoutManager.cs'),
-    (Join-Path $dir 'DataSafetyWindows.cs'),
-    (Join-Path $dir 'ThemeStoreManager.cs'),
-    (Join-Path $dir 'SetupWizardWindow.cs'),
-    (Join-Path $dir 'QuickFirstRunWizardWindow.cs'),
-    (Join-Path $dir 'AutoUpdater.cs'),
-    (Join-Path $dir 'FestivalEngine.cs'),
-    (Join-Path $dir 'StarryThemeRenderer.cs'),
-    (Join-Path $dir 'FestivalEasterEggStageWindow.cs'),
-    (Join-Path $dir 'FestivalFrameDecorWindow.cs'),
-    (Join-Path $dir 'FirstRunPickerWindow.cs'),
-    (Join-Path $dir 'LiveColorPickerWindow.cs'),
-    (Join-Path $dir 'OrderManagerWindow.cs'),
-    (Join-Path $dir 'SettingsWindow.cs'),
-    (Join-Path $dir 'AllIconsPopupWindow.cs'),
-    (Join-Path $dir 'ConveyorDrawerHandleWindow.cs'),
-    (Join-Path $dir 'ConveyorWindow.cs'),
-    (Join-Path $dir 'SidebarHandleWindow.cs'),
-    (Join-Path $dir 'FileBoxWindow.cs'),
-    (Join-Path $dir 'AppMain.cs')
-)
-
-& $csc @cscArgs
-
-if ($LASTEXITCODE -ne 0) {
-    throw "Compilation failed with exit code $LASTEXITCODE"
+function Get-PlaceholderSignature([string]$val) {
+    $matches = [regex]::Matches($val, '\{([0-9]+)(?::[^}]*)?\}')
+    $ids = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($m in $matches) { [void]$ids.Add($m.Groups[1].Value) }
+    $arr = @($ids | Sort-Object { [int]$_ })
+    return ($arr -join ',')
 }
-$fi = Get-Item $outExe
-Write-Output "Build succeeded: $($fi.FullName) ($([Math]::Round($fi.Length / 1KB, 1)) KB, embedded $($festResArgs.Count) festival PNGs)"
+
+try {
+    if (-not (Test-Path $langDir)) { throw "Missing lang/ directory: $langDir" }
+    $enPath = Join-Path $langDir "en.tsv"
+    if (-not (Test-Path $enPath)) { throw "Missing master language file: $enPath" }
+    $enDict = Read-TsvDict $enPath
+
+    $tsvFiles = @(Get-ChildItem -Path $langDir -Filter "*.tsv" | Sort-Object Name)
+    $completeLocales = @("en", "zh-CN", "zh-TW")
+    foreach ($tf in $tsvFiles) {
+        $code = [System.IO.Path]::GetFileNameWithoutExtension($tf.Name)
+        $dict = Read-TsvDict $tf.FullName
+
+        # Check complete locales have 0 missing keys vs en.tsv
+        if ($completeLocales -contains $code) {
+            foreach ($k in $enDict.Keys) {
+                if (-not $dict.ContainsKey($k) -or [string]::IsNullOrEmpty($dict[$k])) {
+                    throw "Localization build gate FAILED: lang\$($tf.Name) is missing key '$k'"
+                }
+            }
+        }
+        # Check placeholder {0},{1}... parity against en.tsv for EVERY translated key
+        foreach ($k in $dict.Keys) {
+            if ($enDict.ContainsKey($k)) {
+                $sigEn  = Get-PlaceholderSignature $enDict[$k]
+                $sigCur = Get-PlaceholderSignature $dict[$k]
+                if ($sigEn -ne $sigCur) {
+                    throw "Localization placeholder mismatch in lang\$($tf.Name) key '$k': expected '{$sigEn}' got '{$sigCur}'"
+                }
+            }
+        }
+
+        # GZip compress into temp staging folder for csc /resource
+        $gzPath = Join-Path $gzStage ($code + ".tsv.gz")
+        $rawBytes = [System.IO.File]::ReadAllBytes($tf.FullName)
+        $fsOut = [System.IO.File]::Create($gzPath)
+        $gz = New-Object System.IO.Compression.GZipStream($fsOut, [System.IO.Compression.CompressionLevel]::Optimal)
+        $gz.Write($rawBytes, 0, $rawBytes.Length)
+        $gz.Dispose()
+        $fsOut.Dispose()
+        $langResArgs += "/resource:$gzPath,GlassDesk.lang.$code.tsv.gz"
+    }
+
+    # 2. Gather festival PNG resources
+    $festResArgs = @()
+    $festDir = Join-Path $assets "fest"
+    if (Test-Path $festDir) {
+        Get-ChildItem $festDir -Filter "*.png" | Sort-Object Name | ForEach-Object {
+            $festResArgs += "/resource:$($_.FullName),GlassDesk.fest.$($_.Name)"
+        }
+    }
+
+    # 3. Discover C# sources cleanly (supports both src/ modular layout and root fallback)
+    $srcDir = Join-Path $dir "src"
+    if (Test-Path $srcDir) {
+        $csArgs = @("/recurse:$srcDir\*.cs")
+    } else {
+        $csArgs = @(Get-ChildItem -Path $dir -Filter "*.cs" | Sort-Object Name | ForEach-Object { $_.FullName })
+    }
+
+    $cscArgs = @(
+        "/nologo",
+        "/target:winexe",
+        "/platform:x64",
+        "/optimize+",
+        "/warn:4",
+        "/codepage:65001",
+        "/win32icon:$(Join-Path $dir 'app.ico')",
+        "/win32manifest:$(Join-Path $dir 'app.manifest')",
+        "/resource:$(Join-Path $assets 'naiwa_main.mp3'),GlassDesk.naiwa_main.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_laugh01.mp3'),GlassDesk.naiwa_laugh01.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_extra.mp3'),GlassDesk.naiwa_extra.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_clip02.mp3'),GlassDesk.naiwa_clip02.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_clip03.mp3'),GlassDesk.naiwa_clip03.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_clip04.mp3'),GlassDesk.naiwa_clip04.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_clip05.mp3'),GlassDesk.naiwa_clip05.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_clip13.mp3'),GlassDesk.naiwa_clip13.mp3",
+        "/resource:$(Join-Path $assets 'naiwa_cut_idle.png'),GlassDesk.naiwa_cut_idle.png",
+        "/resource:$(Join-Path $assets 'naiwa_cut_heart.png'),GlassDesk.naiwa_cut_heart.png",
+        "/resource:$(Join-Path $assets 'naiwa_cut_belly.png'),GlassDesk.naiwa_cut_belly.png",
+        "/resource:$(Join-Path $assets 'naiwa_cut_laugh.png'),GlassDesk.naiwa_cut_laugh.png"
+    ) + $festResArgs + $langResArgs + @(
+        "/out:$OutExe",
+        "/r:System.dll",
+        "/r:System.Core.dll",
+        "/r:System.Drawing.dll",
+        "/r:System.IO.Compression.dll",
+        "/r:System.IO.Compression.FileSystem.dll",
+        "/r:System.Runtime.Serialization.dll",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.Xaml.dll",
+        "/r:Microsoft.VisualBasic.dll",
+        "/r:$wpf\WindowsBase.dll",
+        "/r:$wpf\PresentationCore.dll",
+        "/r:$wpf\PresentationFramework.dll"
+    ) + $csArgs
+
+    if ($WarnAsError) { $cscArgs = @("/warnaserror+") + $cscArgs }
+
+    $cscOut = & $csc @cscArgs 2>&1
+    $cscOut | ForEach-Object { Write-Output $_ }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Compilation failed with exit code $LASTEXITCODE"
+    }
+
+    $fi = Get-Item $OutExe
+    Write-Output "Build succeeded: $($fi.FullName) ($([Math]::Round($fi.Length / 1KB, 1)) KB, embedded $($festResArgs.Count) festival PNGs, $($langResArgs.Count) GZip TSV locales)"
+}
+finally {
+    if (Test-Path $gzStage) { Remove-Item $gzStage -Recurse -Force -ErrorAction SilentlyContinue }
+}

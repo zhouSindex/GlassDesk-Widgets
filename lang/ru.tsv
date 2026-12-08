@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Применить
+auto_collect	Собирать при запуске / Восстанавливать при выходе
+blend_slider_sideless	Затухание по краям (Без боков)
+border_blend_menu	Степень слияния
+border_custom	Свой цвет рамки...
+border_feather	Размытие / Без рамки
+border_lace	Ажурная рамка
+border_lace_auto_color	Авто-жемчуг
+border_lace_color	Цвет кружева...
+border_lace_menu	Узор кружева
+border_normal	Обычная рамка
+border_sideless	Без боков (Параллельные грани)
+box_btn_close	Закрыть хранилище
+box_btn_new_folder	Новая папка
+box_empty_1	Перетащите файлы или папки сюда
+box_title	Хранилище файлов
+cancel	Отмена
+cancel_restore	Отмена
+close_filebox	Закрыть хранилище
+close_filebox_hint	Закрыть хранилище
+dock_all_apps	Все
+dock_empty	Перетащите ярлыки сюда
+dock_grip_tip	Клик: все значки · Перетаскивание: переместить
+dock_grip_tip_locked	Нажмите, чтобы показать/скрыть все значки
+dock_hide_names	Скрыть подписи (Только значки)
+dock_hide_names_desc	Синхронизируется с сеткой 3×3: значки крупнее по центру, компактная высота, имя в подсказке
+dock_hide_names_title	Скрыть названия (Только значки)
+exit_app	Выход из GlassDesk
+fest_easter_tip	Нажмите для сюрприза ✨
+hide_dock	Скрыть ленту
+import_wizard	Импорт ярлыков...
+lace_cloud	Восточн. узор
+lace_cyber	Кибер-уголки
+lace_petal	Лепестки сакуры
+lace_scallop	Франц. кружево
+lace_starlight	Звёзды и луна
+lace_vine	Лоза и листья
+layout_capture_btn	📌 Запомнить рабочий стол
+layout_capture_empty	Видимые значки рабочего стола не найдены.
+layout_capture_menu	📌 Запомнить раскладку рабочего стола
+layout_capture_ok	Точные координаты {0} значков сохранены!
+layout_capture_partial	Сохранено {0} видимых значков ({1} скрытых в панели сохранены отдельно).
+layout_capture_title	Снимок рабочего стола
+lock_pos	Заблокировать позицию
+mat_card_title	Материал стекла (Матовое / Жидкое)
+mat_desc	Прозрачное жидкое стекло с кромкой Френеля, верхним бликом, лёгкой призмой и бликом за курсором (засыпает в простое).
+mat_frosted	Матовое стекло
+mat_label	Текущий материал
+mat_liquid	Жидкое стекло (Кристалл)
+menu_border	Стиль рамки
+menu_color	Цветовая тема
+menu_corner	Скругление углов
+menu_direction	Направление
+menu_frost	Прозрачность
+menu_language	Язык
+menu_manage_order	Порядок приложений...
+menu_material	Материал стекла
+menu_reflection	Отражение в воде
+menu_scroll_mode	Режим прокрутки
+menu_speed	Скорость
+menu_tray_corner	Скругление углов
+menu_tray_refl	Отражение в воде
+menu_width	Ширина
+mode_loop	Непрерывная лента
+mode_static	Фиксированный (колёсико)
+new_folder_menu	Новая папка...
+open_filebox	Открыть хранилище
+order_done	Готово
+order_title	Порядок приложений
+paged_wheel_tip	Листайте страницы колесом мыши (клик — далее)
+perf_card_title	Производительность и FPS
+perf_fps_desc	Анимация зависит от реального времени (dt). В простое цикл рендера засыпает.
+perf_fps_label	Лимит FPS (30 ~ Без лимита)
+perf_fps_unlimited	Без лимита
+perf_fps_unlimited_long	Без лимита (макс. монитора)
+perf_smooth_desc	Отключает DWM-размытие и анимацию волн, сохраняя стиль и чёткий текст
+perf_smooth_title	Плавный режим (iGPU / экономия)
+picker_border_title	Цвет рамки
+picker_color_title	Живая палитра цветов
+pin_desktop	Закрепить поверх обоев
+pin_top	Поверх всех окон
+popup_app_count	{0} прил.
+popup_empty	Нет значков — перетащите ярлыки сюда
+popup_icon_tip	{0}\nКлик: открыть · Перетаскивание: порядок · ПКМ: меню
+refl_enable	Включить отражение
+refl_high	Высокое · Волны
+refl_low	Низкое · Статика
+refl_med	Среднее · Блик
+restore_all	Восстановить ярлыки
+startup	Запуск с Windows
+tray_check_update	Проверить обновления...
+tray_reset_all	Сбросить позиции
+tray_show_box	Показать хранилище 3×3
+tray_show_dock	Показать ленту
+upd_auto_desc	Сохраняет config.json и все ваши стили на 100% (резервная копия .bak)
+upd_auto_title	Проверять и обновлять автоматически
+upd_balloon_rollback	Ошибка обновления — выполнен откат к прошлой версии.
+upd_balloon_success	Обновлено до v{0}! Все темы и настройки сохранены.
+upd_balloon_title	GlassDesk · Обновление
+upd_btn_check	🔄 Проверить сейчас
+upd_btn_checking	Проверка...
+upd_card_title	Автообновление (GitHub Releases)
+upd_int_168	Еженедельно
+upd_int_24	Каждые 24ч
+upd_int_48	Каждые 48ч
+upd_interval_label	Интервал проверки
+upd_meta_line	Версия: v{0}  ·  Проверка: {1}
+upd_mirror_desc	Сначала GitHub, при ошибке — зеркала с проверкой PE и SHA-256
+upd_mirror_title	Резервные зеркала
+upd_never_checked	Никогда
+upd_status_applying	Проверено! Обновление до v{0} и перезапуск...
+upd_status_available	Доступна v{0} (автообновление выкл.)
+upd_status_checking	Проверка обновлений на GitHub...
+upd_status_dl_err	Ошибка загрузки.
+upd_status_downloading	Загрузка и проверка v{0}...
+upd_status_failed	Ошибка: {0}
+upd_status_hash_err	Ошибка SHA-256 — обновление отменено.
+upd_status_latest	У вас последняя версия (v{0})
+upd_status_need_admin	Для v{0} нужны права администратора.
+upd_status_net_err	Не удалось подключиться к серверу.
+upd_status_verify_err	Ошибка целостности файла.
+watchdog_desc	Сторож ядра (0% CPU) восстановит ярлыки и их иконки даже после снятия задачи в Диспетчере
+watchdog_title	Защита при принудительном закрытии

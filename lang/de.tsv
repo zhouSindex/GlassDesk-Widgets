@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Übernehmen
+auto_collect	Beim Start sammeln / Beim Beenden wiederherstellen
+blend_slider_sideless	Verlauf links/rechts (Ohne Seiten)
+border_blend_menu	Übergangsstärke
+border_custom	Eigene Rahmenfarbe...
+border_feather	Weich / Rahmenlos
+border_lace	Spitzen-Rahmen
+border_lace_auto_color	Auto-Perlmutt
+border_lace_color	Spitzenfarbe...
+border_lace_menu	Spitzenmuster
+border_normal	Normaler Glasrand
+border_sideless	Ohne Seiten (Parallele Kanten)
+box_btn_close	Datei-Box schließen
+box_btn_new_folder	Neuer Ordner
+box_empty_1	Dateien oder Ordner hier ablegen
+box_title	Datei-Box
+cancel	Abbrechen
+cancel_restore	Abbrechen
+close_filebox	Datei-Box schließen
+close_filebox_hint	Datei-Box schließen
+dock_all_apps	Alle
+dock_empty	Verknüpfungen hier ablegen
+dock_grip_tip	Klick: alle Symbole · Ziehen: Leiste bewegen
+dock_grip_tip_locked	Klick zum Öffnen/Schließen aller Symbole
+dock_hide_names	App-Namen ausblenden (Nur Symbole)
+dock_hide_names_desc	Synchron mit dem 3×3-Popup: größere zentrierte Symbole, schlankere Leiste, Name bleibt per Tooltip
+dock_hide_names_title	App-Namen ausblenden (Nur Symbole)
+exit_app	GlassDesk beenden
+fest_easter_tip	Klicken für Festtags-Überraschung ✨
+hide_dock	Laufband ausblenden
+import_wizard	Verknüpfungen importieren...
+lace_cloud	Wolkenband
+lace_cyber	Cyber-Ecken
+lace_petal	Kirschblüte
+lace_scallop	Muschelspitze
+lace_starlight	Sternenlicht
+lace_vine	Rankenmuster
+layout_capture_btn	📌 Desktop-Layout speichern
+layout_capture_empty	Keine sichtbaren Desktop-Symbole gefunden.
+layout_capture_menu	📌 Desktop-Layout speichern
+layout_capture_ok	Exakte Positionen von {0} Desktop-Symbolen gespeichert!
+layout_capture_partial	{0} sichtbare Symbole gespeichert ({1} versteckte bleiben erhalten).
+layout_capture_title	Desktop-Layout-Schnappschuss
+lock_pos	Position sperren
+mat_card_title	Glasmaterial (Milchglas / Flüssigglas)
+mat_desc	Hochklares Flüssigglas mit Fresnel-Rand, gewölbtem Glanzbogen, dezentem Prisma und Maus-Lichtreflex (schläft im Leerlauf).
+mat_frosted	Milchglas
+mat_label	Aktives Material
+mat_liquid	Flüssigglas (Kristall)
+menu_border	Rahmenstil
+menu_color	Farbthema
+menu_corner	Eckenradius
+menu_direction	Richtung
+menu_frost	Glas-Deckkraft
+menu_language	Sprache
+menu_manage_order	App-Reihenfolge verwalten...
+menu_material	Glasmaterial
+menu_reflection	Wasserreflexion
+menu_scroll_mode	Scrollmodus
+menu_speed	Geschwindigkeit
+menu_tray_corner	Eckenradius
+menu_tray_refl	Wasserreflexion
+menu_width	Breite
+mode_loop	Endlos-Laufband
+mode_static	Statisch (Mausrad)
+new_folder_menu	Neuer Ordner...
+open_filebox	Datei-Box öffnen
+order_done	Fertig
+order_title	App-Reihenfolge verwalten
+paged_wheel_tip	Mausrad zum Blättern (Klick für nächste Seite)
+perf_card_title	Leistung & Bildrate (FPS)
+perf_fps_desc	Alle Animationen nutzen echte Zeit (dt). Im Leerlauf pausiert die Render-Schleife automatisch.
+perf_fps_label	FPS-Limit (30 ~ Unbegrenzt)
+perf_fps_unlimited	Unbegrenzt
+perf_fps_unlimited_long	Unbegrenzt (Monitor-Max)
+perf_smooth_desc	Deaktiviert Live-DWM-Unschärfe & Wasserwellen für maximale Geschwindigkeit
+perf_smooth_title	Flüssig-Modus (Energiesparen / iGPU)
+picker_border_title	Rahmenfarbe
+picker_color_title	Live-Farbwähler
+pin_desktop	Über Hintergrundbild fixieren
+pin_top	Immer im Vordergrund
+popup_app_count	{0} Apps
+popup_empty	Keine Symbole — Verknüpfungen hierher ziehen
+popup_icon_tip	{0}\nKlick: starten · Ziehen: sortieren · Rechtsklick: Menü
+refl_enable	Wasserreflexion aktivieren
+refl_high	Hoch · Wellen
+refl_low	Niedrig · Statisch
+refl_med	Mittel · Sanft
+restore_all	Verknüpfungen wiederherstellen
+startup	Mit Windows starten
+tray_check_update	Nach Updates suchen...
+tray_reset_all	Positionen zurücksetzen
+tray_show_box	3×3 Datei-Box anzeigen
+tray_show_dock	App-Laufband anzeigen
+upd_auto_desc	Behält config.json und alle Designs vollständig bei (mit .bak-Rollback)
+upd_auto_title	Automatisch prüfen und still aktualisieren
+upd_balloon_rollback	Update fehlgeschlagen — vorherige Version wiederhergestellt.
+upd_balloon_success	Auf v{0} aktualisiert! Alle Designs und Einstellungen wurden übernommen.
+upd_balloon_title	GlassDesk · Auto-Update
+upd_btn_check	🔄 Jetzt prüfen
+upd_btn_checking	Prüfe...
+upd_card_title	Auto-Update (GitHub Releases)
+upd_int_168	Wöchentlich
+upd_int_24	Alle 24h
+upd_int_48	Alle 48h
+upd_interval_label	Prüfintervall
+upd_meta_line	Aktuell: v{0}  ·  Zuletzt geprüft: {1}
+upd_mirror_desc	Nutzt zuerst GitHub, sonst Spiegelserver mit PE- & SHA-256-Prüfung
+upd_mirror_title	Mirror-Fallback bei Netzwerkfehler
+upd_never_checked	Nie
+upd_status_applying	Geprüft! Aktualisiere auf v{0} und starte neu...
+upd_status_available	Version v{0} verfügbar (Auto-Update aus)
+upd_status_checking	Suche auf GitHub nach Updates...
+upd_status_dl_err	Download fehlgeschlagen.
+upd_status_downloading	Lade & prüfe v{0}...
+upd_status_failed	Update-Fehler: {0}
+upd_status_hash_err	SHA-256 stimmt nicht überein — abgebrochen.
+upd_status_latest	Aktuellste Version installiert (v{0})
+upd_status_need_admin	v{0} benötigt Administratorrechte.
+upd_status_net_err	Update-Server nicht erreichbar.
+upd_status_verify_err	Integritätsprüfung fehlgeschlagen.
+watchdog_desc	0%-CPU-Kernel-Wächter stellt Symbole und Reihenfolge selbst bei erzwungenem Beenden wieder her
+watchdog_title	Wächter für Task-Manager-Abbruch

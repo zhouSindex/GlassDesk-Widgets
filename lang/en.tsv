@@ -1,0 +1,931 @@
+add_app	Browse & Add App...
+app_name	GlassDesk
+apply	Apply
+auto_collect	Auto-Collect on Start & Restore on Exit
+balloon_text	App Conveyor & 3×3 File Box are now floating above your wallpaper. Right-click to customize colors, order & language.
+balloon_title	GlassDesk is Ready
+blend_100	Seamless Mist (100%)
+blend_30	Subtle Blend (30%)
+blend_55	Natural Blend (55% Recommended)
+blend_80	Deep Blend (80%)
+blend_custom_slider	Custom Feather Blend Slider (0-100% · {0}%)...
+blend_slider_sideless	Left/Right Fade Width (Sideless Ribbon)
+border_blend_menu	Feather Blend Strength
+border_custom	Custom Border Color (Live)...
+border_feather	Feathered / Borderless Blend
+border_lace	Decorative Lace
+border_lace_auto_color	Auto Pearl Tint
+border_lace_color	Custom Lace Color...
+border_lace_menu	Lace Pattern
+border_normal	Normal Glass Hairline
+border_sideless	Sideless (Top & Bottom Rails)
+box_btn_close	Close File Box (reopen from Conveyor or Tray)
+box_btn_collapse	Collapse Sidebar Drawer
+box_btn_menu	Settings & Theme
+box_btn_new_folder	New Folder
+box_drop_ask_hint	Release to choose: Move / Copy / Shortcut
+box_drop_btn_copy	Copy to FileBox
+box_drop_btn_link	Shortcut Only
+box_drop_btn_move	Move to FileBox
+box_drop_copy	Release to copy into File Box
+box_drop_dlg_h1	Adding {0} item(s) to FileBox
+box_drop_dlg_note	Note: Conveyors manage shortcuts, while FileBox holds real files. Choose how to handle these items:
+box_drop_dlg_title	Choose How to Add to FileBox
+box_drop_link	Create shortcut only (.lnk)
+box_drop_mod_hint	Shift: Move · Ctrl: Copy · Alt: Shortcut only
+box_drop_move	Release to move into File Box
+box_drop_remember_cb	Remember choice (Ctrl/Alt/Shift still override)
+box_drop_target_fmt	Target folder: {0}
+box_empty_1	Drop desktop files or folders here
+box_empty_2	3×3 Grid Box · Scroll with mouse wheel
+box_handle_tip	Click to open File Box drawer (drag files to edge to auto-open · Right-click for options)
+box_header_tip	Drag title bar to move (Right-click to lock or reset)
+box_import_partial_msg	Some items could not be moved:\n{0}
+box_import_partial_title	Import Notice
+box_mode_card	Desktop Card Mode (3×3 Draggable)
+box_mode_menu	File Box Mode
+box_mode_sidebar_left	Sidebar Drawer (Left Edge)
+box_mode_sidebar_right	Sidebar Drawer (Right Edge · Default)
+box_move_back_err	Failed to move back to Desktop:\n{0}
+box_new_folder_err	Failed to create folder:\n{0}
+box_new_folder_prompt	Enter new folder name:
+box_new_folder_title	New Folder
+box_recycle_err	Failed to move to Recycle Bin:\n{0}
+box_recycle_msg	Move "{0}" to the Recycle Bin?
+box_recycle_title	Move to Recycle Bin
+box_rename_err	Rename failed:\n{0}
+box_rename_prompt	Enter new name:
+box_rename_title	Rename
+box_search_clear_tip	Clear search (Esc)
+box_search_empty	No files matching "{0}"
+box_search_placeholder	Search files or folders...
+box_sweep_confirm	\nMove all of them into the File Box?
+box_sweep_found	Found {0} regular file(s)/folder(s) on the Desktop (shortcuts skipped):
+box_sweep_more	... {0} items total
+box_sweep_none	No regular files or folders on the Desktop to sweep (shortcuts are skipped automatically).
+box_sweep_title	Sweep Desktop Files
+box_tile_tip_dir	{0}\nFolder · Modified {1}\nDouble-click to open · Drag out
+box_tile_tip_file	{0}\n{1} · Modified {2}\nDouble-click to open · Drag out
+box_title	File Box
+btn_cancel	Cancel
+btn_close	Close
+btn_settings_tip	Open All Settings
+cancel	Cancel
+cancel_restore	Cancel
+cfg_warn_corrupt_locked	config.json was corrupted with no valid backup (quarantined as {0}); auto-save paused to prevent overwrite.
+cfg_warn_newer_schema	Detected a newer config schema; backed up original and enabled read-only protection.
+cfg_warn_recovered_bak	Corrupted config.json was quarantined and automatically recovered from backup (.bak).
+cfg_warn_title	GlassDesk Config Safety
+close_filebox	Close File Box
+close_filebox_hint	Close File Box (reopen from Conveyor or Tray)
+color_picker_live_suffix	 (Hover for live preview)
+color_picker_swatch_tip	#{0:X2}{1:X2}{2:X2} (Hover to preview, click to lock)
+corner_0	Sharp (0px)
+corner_10	Standard (10px · Default)
+corner_20	Smooth (20px)
+corner_32	Floating Island (32px)
+corner_4	Subtle (4px)
+corner_dlg_label	Corner Radius
+corner_dlg_title	Conveyor Corner Radius (Live)
+corner_pill	Full Capsule (Pill)
+corner_slider	Custom Radius Slider (Live)...
+creeper_confirm_toast	Click again to detonate Creeper Easter egg (~5s desktop bounce, Esc to restore)
+custom_color	Live Custom Color Picker...
+disp_recovered_toast	Display layout changed; off-screen widgets were moved proportionally to the primary monitor
+dlg_browse_app_filter	Apps & Shortcuts (*.lnk;*.exe;*.url)|*.lnk;*.exe;*.url|All Files (*.*)|*.*
+dlg_browse_app_title	Select apps or shortcuts to add
+dlg_del_dock_min_msg	At least 1 conveyor must be kept.
+dlg_del_dock_msg	Delete conveyor "{0}"?
+dlg_del_dock_msg_items	Delete conveyor "{0}"?\n\n{1} collected desktop shortcut(s) will be restored safely to the Desktop first.
+dlg_del_dock_title	Delete Conveyor
+dlg_launch_fail_title	Launch Error
+dlg_new_dock_prompt	Enter a name for the new conveyor (e.g., Work Tools, Games):
+dlg_new_dock_title	New Conveyor
+dlg_open_fail_msg	Unable to open {0}:\n{1}
+dlg_rename_dock_prompt	Enter a new conveyor name:
+dlg_rename_dock_title	Rename Conveyor
+dlg_restore_done_msg	Restored {0} shortcuts back to the Desktop and refreshed icon cache. (For legacy items without saved coordinates, arrange them and click "Snapshot Layout".)
+dlg_restore_done_title	Restore Complete
+dlg_restore_none_msg	There are no hidden desktop shortcuts to restore.
+dlg_shortcut_missing_msg	Target file not found:\n{0}\n\nRight-click to remove this icon and drag it in again.
+dlg_shortcut_missing_title	Shortcut Missing
+dock_all_apps	All
+dock_badge_tip	Double-click to rename this conveyor
+dock_btn_collapse	Collapse Conveyor Drawer
+dock_default_name	Default Conveyor
+dock_delete	Delete This Conveyor
+dock_display_menu	Conveyor Display Mode
+dock_drop_hint	+ Drop to add to Conveyor
+dock_empty	Drop app shortcuts or executables here to get started
+dock_grip_tip	Click to view all icons · Drag to move conveyor
+dock_grip_tip_locked	Click to expand/collapse all icons grid
+dock_handle_tip	Click to open Conveyor drawer (drag apps to top edge to auto-open · Right-click for options)
+dock_hide_names	Hide App Names (Icons Only)
+dock_hide_names_desc	Syncs with its 9-dot popup: slightly enlarges & centers icons, trims dock height, keeps full hover tooltip
+dock_hide_names_title	Hide App Names (Icons Only)
+dock_icon_tip	{0}\nClick to launch · Drag horizontally to reorder · Right-click for menu
+dock_manage_menu	Manage Conveyor ({0})
+dock_mode_drawer	Top Drawer Mode (Pull from Top Edge)
+dock_mode_normal	Always Visible on Desktop
+dock_new	+ New Conveyor...
+dock_rename	Rename This Conveyor...
+dock_reorder_undo_toast	Order changed - Click to undo (Ctrl+Z)
+dock_resize_tip	Drag horizontally to resize conveyor width
+dock_show_name_badge	Show Top-Left Name Badge
+dock_title	GlassDesk · App Conveyor
+dock_use_custom_style	Use Independent Custom Style
+drop_mode_copy	Copy to FileBox
+drop_mode_move	Move to FileBox
+drop_mode_shortcut	Create shortcut only
+easter_exit_hint	Left-click anywhere or press Esc to exit and restore
+exit_app	Exit GlassDesk
+feather_dlg_label	Edge Feather Strength
+feather_dlg_title	Feathered Edge Blend (Live Preview)
+fest_creeper_tip	Click to trigger Creeper blast! Bounces icons across desktop (click or Esc to restore)
+fest_easter_tip	Click for festival surprise ✨
+fest_enable	Enable Festival Atmosphere
+fest_hero_hold_tip	Click: sparkle burst · Hold 0.55s: full-screen 3D particle show
+fest_mode_auto	Auto by Date & Region ({0})
+fest_mode_christmas	Christmas · Fairy Lights & Snowfall
+fest_mode_halloween	Halloween · Pumpkin Glow & Mystic Wisps
+fest_mode_mid_autumn	Mid-Autumn · Full Moon & Sky Lanterns
+fest_mode_minecraft	Minecraft · Pixel Grass, Torches & XP Orbs
+fest_mode_naiwa	Naiwa Meme · Interactive Thunder Laugh
+fest_mode_new_year	New Year · Midnight Fireworks & Champagne
+fest_mode_sakura	Sakura Season · Drifting Cherry Blossoms
+fest_mode_spring_festival	Lunar New Year · Red Lanterns & Gold Foil
+fest_mode_starry	Starry Cosmos · Day Gold Armillary / Night Crystal Moon
+fest_mode_valentine	Valentine's Day · Rose Petals & Soft Hearts
+fest_naiwa_pack	Naiwa Original Sound Pack (8 Clips)
+fest_naiwa_tip	Click me for random original Naiwa Thunder Laugh (8 clips)!
+fest_naiwa_trigger	Trigger Random Naiwa Laugh (8 Original Clips)
+fest_name_christmas	Christmas Season
+fest_name_halloween	Halloween
+fest_name_mid_autumn	Mid-Autumn
+fest_name_minecraft	Minecraft
+fest_name_naiwa	Naiwa Fun
+fest_name_new_year	New Year
+fest_name_none	No Active Holiday Today
+fest_name_sakura	Sakura Season
+fest_name_spring_festival	Lunar New Year
+fest_name_starry	Starry Cosmos
+fest_name_valentine	Valentine's Day
+fest_note_opacity	Follows glass opacity · Independent of color preset
+frost_clear	Frosted Clear (~30% Recommended)
+frost_custom_slider	Custom Opacity Slider (0-100% · {0}%)...
+frost_ice	Ultra Clear (~18%)
+frost_none	Transparent (0%)
+frost_rich	Rich Matte (~65%)
+frost_soft	Soft Frost (~45%)
+hide_dock	Hide Conveyor (reopen from Tray)
+import_wizard	Import Desktop Shortcuts...
+inst_conflict_msg	Another GlassDesk instance ({0}) is already managing this desktop:\n{1}\n\nPortable and installed editions cannot manage the same desktop at the same time. Please exit the existing instance from the system tray first.
+inst_conflict_title	GlassDesk Is Already Running
+inst_mode_installed	Installed
+inst_mode_portable	Portable
+lace_cloud	Oriental Cloud
+lace_cyber	Cyber Brackets
+lace_petal	Sakura Petal
+lace_scallop	French Scallop
+lace_starlight	Celestial Star
+lace_vine	Botanical Vine
+layout_capture_btn	Save Current Desktop Layout
+layout_capture_empty	No visible desktop icons found. Restore hidden shortcuts first, arrange them, then click again.
+layout_capture_menu	📌 Pin Current Desktop Layout
+layout_capture_ok	Pinned exact coordinates and order for {0} desktop icons! Future exits or force-kills will strictly restore this layout.
+layout_capture_partial	Pinned {0} visible desktop icons ({1} collected shortcuts remain safely tracked).\n\nTip: to calibrate legacy icons, click Restore Desktop Shortcuts → arrange them → click Pin Current Desktop Layout.
+layout_capture_title	Desktop Layout Snapshot
+lock_pos	Lock Position
+mat_card_title	Glass Material (Frosted / Liquid Glass)
+mat_desc	Liquid Glass blends high-clarity crystal refraction, Fresnel rim brightening, curved specular meniscus, subtle prismatic edge dispersion, and cursor-tracking glint (auto-sleeps when idle).
+mat_frosted	Frosted Glass
+mat_label	Active Material
+mat_liquid	Liquid Glass (Crystal)
+menu_border	Border Style
+menu_color	Color Theme
+menu_corner	Corner Radius
+menu_dir_left	Scroll Left
+menu_dir_right	Scroll Right
+menu_direction	Scroll Direction
+menu_festival	Festival Themes
+menu_frost	Frost Opacity
+menu_language	Language
+menu_manage_order	Manage App Order...
+menu_material	Glass Material
+menu_open_item	Open {0}
+menu_pause	Pause Scrolling
+menu_pin_item	Pin to left (stay fixed)
+menu_reflection	Water Reflection
+menu_remove_one	Remove {0} from Conveyor
+menu_restore_one	Restore {0} to Desktop
+menu_resume	Resume Scrolling
+menu_scroll_mode	Scroll Mode
+menu_speed	Scroll Speed
+menu_speed_fast	Brisk
+menu_speed_med	Balanced (Recommended)
+menu_speed_slow	Slow & Calm
+menu_speed_turbo	Turbo
+menu_tray_corner	Conveyor Corner Radius
+menu_tray_refl	Conveyor Reflection
+menu_undo_reorder	Undo Last Reorder (Ctrl+Z)
+menu_unpin_item	Unpin from left
+menu_width	Bar Width
+menu_width_l	Wide (1040px)
+menu_width_m	Standard (820px)
+menu_width_s	Compact (580px)
+menu_width_xl	Ultra-Wide (1280px)
+mode_loop	Looping Conveyor (Auto-Scroll)
+mode_paged	Non-Looping · Cyclic Pages (Buttons + Wheel)
+mode_static	Non-Looping · Free Wheel Scroll
+move_desktop	Move Back to Desktop
+msg_error	Error
+msg_no_new_shortcuts	No new desktop shortcuts (.lnk / .url) were found.
+msg_pick_shortcuts_title	Select Desktop Shortcuts
+msg_tip	Notice
+msg_warn_title	Notice
+new_folder_menu	New Folder...
+ok	OK
+opacity_dlg_label	UI Opacity Level
+opacity_dlg_title	Custom Glass Opacity (Live Preview)
+open_filebox	Open File Box
+open_storage_dir	Open Storage Folder
+order_bottom	Bottom
+order_done	Done
+order_down	Down
+order_remove	Remove
+order_sort_az	Sort A-Z
+order_sub	Drag items or use buttons to reorder; updates Conveyor live
+order_title	Manage App Order
+order_top	Top
+order_up	Up
+page_next_tip	Next Page (Cyclic · Mouse Wheel supported)
+page_prev_tip	Previous Page (Cyclic · Mouse Wheel supported)
+paged_wheel_tip	Scroll mouse wheel to cycle pages (click for next)
+perf_batt_active_banner	On battery: temporarily using Low Power (30 FPS). Will restore {0} on AC (click a tier to override now).
+perf_batt_btn_override	Use {0} Now
+perf_batt_btn_resume_low	Resume Saver
+perf_batt_bypassed_banner	On battery: overridden to run {0} for this session (auto low-power resumes next time you unplug).
+perf_batt_low_desc	Temporarily switches laptops to 30 FPS static glass on battery and restores on AC (ignored on desktops)
+perf_batt_low_title	Auto low-power on battery
+perf_card_title	Performance & Frame Rate (Low-Latency / iGPU)
+perf_fps_desc	All motion uses real delta-time (dt), so scroll speed stays identical at every FPS. Rendering sleeps automatically when idle.
+perf_fps_label	Frame Rate Limit (30 ~ Unlimited)
+perf_fps_unlimited	Unlimited
+perf_fps_unlimited_long	Unlimited (Monitor Max Refresh)
+perf_fs_avoid_desc	Per-monitor detection: suppresses topmost pop-outs & animations only on the fullscreen display
+perf_fs_avoid_title	Avoid focus in fullscreen apps
+perf_impact_balanced	- Cap: 60 FPS (0 redraw when idle)\n- Glass & reflection: Cached glass; static reflection if enabled\n- Theme animation: Plays during interaction, stops when idle
+perf_impact_custom_hdr	Custom frame rate (based on {0} - saved preferences preserved):
+perf_impact_hdr	Active preset impact ({0} - non-destructive runtime cap):
+perf_impact_high	- Cap: up to 120 FPS (0 redraw when idle)\n- Glass & reflection: Dynamic wave reflection with throttled refresh\n- Theme animation: Moderate ambient particles, visible area only
+perf_impact_low	- Cap: 30 FPS (0 redraw when idle)\n- Glass & reflection: Static glass, dynamic reflection temporarily suppressed\n- Theme animation: Static decor, ambient particles stopped
+perf_impact_ultra	- Cap: native monitor refresh rate (0 redraw when idle)\n- Glass & reflection: High-quality 5-slice reflection & full refraction\n- Theme animation: Full effects with fullscreen avoidance & lock pause
+perf_lock_pause_desc	Stop all render loops immediately when locked and resume automatically upon unlock
+perf_lock_pause_title	Pause animations on lock screen
+perf_manual_custom_hint	Manually adjusting FPS switches the label to Custom without overwriting your saved appearance settings.
+perf_rec_badge	Rec
+perf_smooth_desc	Disables live DWM blur, water ripple slices, and continuous festival animation loops for true 0 FPS idle sleep.
+perf_smooth_title	Low-Power / Smooth Mode (Recommended for iGPU)
+perf_tier_balanced	Balanced
+perf_tier_balanced_short	Cached glass, pause when idle
+perf_tier_high	High
+perf_tier_high_short	Dynamic reflection & particles
+perf_tier_low	Low Power
+perf_tier_low_short	Static glass, no ambient particles
+perf_tier_ultra	Ultra
+perf_tier_ultra_fps	Native Hz
+perf_tier_ultra_short	Full refraction & effects
+picker_border_sub	Hover to preview border color live; click to lock
+picker_border_title	Custom Border Color
+picker_color_sub	Hover across the palette to preview live; click to lock
+picker_color_title	Live Frosted Color Picker
+picker_confirm_launch	Confirm & Launch
+picker_public_desktop	Public Desktop
+pill_tag	Pill
+pin_desktop	Pin to Wallpaper (Never cover windows)
+pin_top	Always on Top
+popup_app_count	{0} apps
+popup_empty	No icons yet — drop shortcuts or apps here
+popup_icon_tip	{0}\nClick to launch & close · Drag to reorder · Right-click for menu
+preset_cream_white	Cream White
+preset_ice_blue	Ice Blue
+preset_lavender	Lavender
+preset_mint_green	Mint Matcha
+preset_mist_gray	Mist Gray
+preset_obsidian_dark	Obsidian Dark
+preset_sakura_pink	Sakura Pink
+preset_sunset_orange	Sunset Orange
+quick_micro	Micro
+quick_pill	Pill
+quick_round	Round
+quick_square	Sharp
+quick_std	Std
+rec_batch_partial	Restored {0} item(s), {1} failed (backups and index preserved; review errors to retry or export).
+rec_btn_export	Export...
+rec_btn_locate	Locate
+rec_btn_retry	Retry
+rec_empty	No managed shortcut records yet.
+rec_err_fmt	Error: {0}
+rec_export_ok	Exported shortcut copy safely to:\n{0}
+rec_h1	Managed Shortcut Provenance & Recovery
+rec_meta_fmt	Source: {0}  |  Copy ID: {1}  |  Pos: {2}
+rec_open_box	Open FileBox Folder
+rec_open_idx	Locate Recovery Index
+rec_origin_public	Public Desktop
+rec_restore_all	Restore All Collected
+rec_st_failed	Failed
+rec_st_kept	Kept
+rec_st_managed	Collected
+rec_st_restored	Restored
+rec_summary_fmt	{0} tracked · {1} awaiting restore · {2} failed (turning off auto-collect never blocks restoring collected items)
+rec_title	Shortcut Recovery Manager
+recycle	Move to Recycle Bin
+refl_enable	Enable Water Reflection
+refl_high	High · Dynamic Ripples
+refl_low	Low · Static (Zero CPU)
+refl_med	Medium · Gentle Shimmer (Recommended)
+refresh	Refresh
+rename	Rename...
+reset_box_pos	Reset to Top Right
+reset_dock_pos	Reset to Top Center
+restore_all	Restore Hidden Desktop Shortcuts
+restore_fail_delete_dock	{0} managed desktop shortcut(s) failed to restore. Deleting this conveyor was cancelled to prevent losing shortcuts.
+restore_fail_keep_msg	Could not safely restore "{0}" to the Desktop. The entry has been kept to prevent losing your shortcut.\n\nPlease check the source file or Desktop write permissions and try again.
+restore_suffix	Restored
+reveal_explorer	Show in Explorer
+set_app_border_card	Border Style, Decorative Lace & Edge Fade
+set_app_border_custom	Custom Color
+set_app_border_feather	Feathered Fade
+set_app_border_label	Border Mode
+set_app_border_normal	Thin Hairline
+set_app_border_pick_btn	Pick Border Color...
+set_app_color_card	Glass Tint Color (overridden when Festival mode is on)
+set_app_color_picker_btn	Open Live Color Picker...
+set_app_custom_box_desc	Turn off to follow global appearance automatically (takes effect on Apply)
+set_app_custom_box_title	Use independent style for FileBox
+set_app_custom_dock_desc	When off, this conveyor follows the global theme and festival palette.
+set_app_custom_dock_draft_desc	Keep an independent style for this conveyor; global edits leave it intact unless explicitly overwritten
+set_app_custom_dock_title	Use custom style for "{0}"
+set_app_editing_label	Editing Target
+set_app_feather_label	Feather Edge Blend (switches to feathered preview)
+set_app_get_ttb_btn	Optional: Get TranslucentTB (0% clear & liquid blur)
+set_app_opacity_card	Glass Opacity (0% Clear ~ 100% Rich)
+set_app_opacity_label	Current Opacity
+set_app_overwrite_custom_chk	Also overwrite widgets with custom styles ({0}: {1})
+set_app_rec_card	Recommended Minimal Preset
+set_app_scope_card	Target Scope & Sync
+set_app_sync_box_desc	Conveyors without a custom style always follow the global theme.
+set_app_sync_box_title	Sync File Box with global theme
+set_app_sync_tb_desc	Automatically syncs your bottom taskbar with the active tint, material, opacity, and festival theme.
+set_app_sync_tb_desc_ttb	Active engine: TranslucentTB (live clear / liquid blur / frosted acrylic & top-line sync).
+set_app_sync_tb_desc_ttb_stopped	TranslucentTB is installed but stopped: using native Win11 tint while keeping its config in sync.
+set_app_sync_tb_desc_win10	Active engine: Native Windows acrylic / liquid glass (zero dependencies, auto-restores on exit).
+set_app_sync_tb_desc_win11	Active engine: Native Windows 11 acrylic taskbar tint (keeps app light/dark mode, auto-restores on exit).
+set_app_sync_tb_title	Sync Windows Taskbar Style
+set_app_target_box	File Box Style
+set_app_target_global	Global Theme
+set_apply_effect_hint	Takes effect on Apply
+set_audio_mute_desc	Silences voice clips and synthesized hero Easter-egg sound effects
+set_audio_mute_title	Mute all Easter-egg & theme sounds
+set_audio_vol_label	Effect & voice volume
+set_box_basic_card	File Box Display & Sidebar Drawer
+set_box_drop_ask	Ask every time (Recommended)
+set_box_drop_default_label	Default action when dropping files
+set_box_lock_desc	Prevents accidental dragging in floating card mode.
+set_box_lock_title	Lock card position
+set_box_mode_card	Floating Card (3×3)
+set_box_mode_left	Left Sidebar Drawer
+set_box_mode_right	Right Sidebar Drawer
+set_box_null_hint	FileBox configuration is unavailable.
+set_box_open_dir_btn	Open Storage Folder
+set_box_open_err	Could not open folder: {0}
+set_box_path_prefix	Storage folder: {0}
+set_box_snap_btn	Snap to Top Right
+set_box_sort_card	Sorting & Storage Folder
+set_box_sort_fr	Folders First · Recent
+set_box_sort_label	Sort By
+set_box_sort_name	Name (A–Z)
+set_box_sort_size	Size (Largest)
+set_box_sort_type	File Type
+set_box_vis_desc	Organize desktop files and folders separately from app shortcuts.
+set_box_vis_title	Show File Box
+set_brand_title	GlassDesk
+set_btn_apply	Apply
+set_btn_revert	Revert
+set_card_about	About & Support
+set_card_box_behavior	FileBox · Behavior
+set_card_box_disp	FileBox · Display
+set_card_danger	Danger Zone
+set_card_danger_sub	Resets preferences or uninstalls GlassDesk; real files in FileBox are never deleted
+set_card_dock_disp	Conveyor · Display
+set_card_dock_mgr	Conveyor Management
+set_card_dock_motion	Conveyor · Motion
+set_card_lang_info	Language Info
+set_card_lang_ui	Interface Language
+set_card_recovery	Recovery & Wizards
+set_card_sound	Sound
+set_card_startup	Startup & Background
+set_card_update	Updates
+set_close_draft_continue	Keep Editing
+set_close_draft_discard	Discard
+set_close_draft_msg	You have {0} unsaved change(s) currently previewing live on desktop. Choosing Discard restores everything to its prior state:
+set_close_draft_title	Unsaved Settings Changes
+set_disp_summary	Detected {0} display(s) - primary work area {1}x{2} DIP at {3}% scale (auto-recovers off-screen windows on display/DPI changes)
+set_display_mode	Display Mode
+set_dock_autocollect_desc	Restores original coordinates safely (never overwrites existing different files) and refreshes icon cache.
+set_dock_autocollect_title	Auto-collect desktop shortcuts on launch, restore on exit
+set_dock_badge_desc	Displays a compact nameplate pill (double-click to rename).
+set_dock_badge_title	Show top-left nameplate badge
+set_dock_basic_card	Display & Window Behavior ({0})
+set_dock_center_btn	Reset to Top Center
+set_dock_current_prefix	Selected: {0}
+set_dock_custom_desc	Customize tint, opacity, and border independently from the global theme.
+set_dock_custom_title	Use independent custom style
+set_dock_del_last_tip	At least one conveyor must remain
+set_dock_delete_btn	Delete Conveyor
+set_dock_dir_label	Scroll Direction
+set_dock_dir_left	Scroll Left
+set_dock_dir_right	Scroll Right
+set_dock_edit_style_btn	Customize "{0}" Appearance...
+set_dock_empty_hint	No conveyors yet. Create one to start organizing desktop apps.
+set_dock_fallback_name	Conveyor {0}
+set_dock_lock_desc	Prevents accidental dragging (left/right edge resize still works).
+set_dock_lock_title	Lock conveyor position
+set_dock_mgr_card	Conveyors ({0} active · at least 1 required)
+set_dock_mode_drawer	Top Drawer (Hover Reveal)
+set_dock_mode_float	Floating on Desktop
+set_dock_new_btn	New Conveyor...
+set_dock_order_btn	Manage Icon Order...
+set_dock_pause_desc	Keep icons still and resume whenever you like.
+set_dock_pause_title	Pause loop scrolling
+set_dock_pin_tip	Tip: Right-click any icon to pin it to the left (stays fixed while scrolling/paging). Press Ctrl+Z after drag-reordering to undo.
+set_dock_radius_label	Corner Radius
+set_dock_refl_desc	Adds mirror ripple reflections beneath icons (off by default for minimal look).
+set_dock_refl_high	High · Ripple
+set_dock_refl_low	Low · Static
+set_dock_refl_med	Medium · Soft
+set_dock_refl_quality	Reflection Quality
+set_dock_refl_title	Water Reflection
+set_dock_rename_btn	Rename "{0}"...
+set_dock_rename_short	Rename
+set_dock_restore_btn	Restore Desktop Shortcuts
+set_dock_run_loop	Continuous Loop
+set_dock_run_mode	Scroll Mode
+set_dock_run_paged	Cyclic Paged (Wheel)
+set_dock_run_static	Static (Wheel Scroll)
+set_dock_scroll_card	Scrolling, Paging & Speed
+set_dock_select_label	Active Conveyor
+set_dock_speed_label	Scroll Speed
+set_dock_tools_card	Desktop Shortcut Management
+set_dock_vis_desc	Re-enable anytime from the system tray or Settings Center.
+set_dock_vis_title	Show this conveyor
+set_dock_visual_card	Size, Corner Radius & Reflection (or drag left/right edges)
+set_dock_width_label	Conveyor Width
+set_dock_wizard_btn	Shortcut Import Wizard...
+set_easter_enable_desc	When disabled, hero ornaments will not launch full-screen shows (always suppressed during fullscreen apps)
+set_easter_enable_title	Enable Hero Full-Screen Easter Eggs
+set_easter_reduce_flash_desc	Caps peak flare/flash exposure and softens Creeper blast flash for photosensitivity comfort
+set_easter_reduce_flash_title	Reduce Easter Egg Flash (Photosensitivity-Safe)
+set_fest_audio_card	Thunder Frog · 8 Laugh Sound Clips
+set_fest_audio_rnd_btn	Play Random Laugh
+set_fest_clip_fmt	Laugh Clip #{0}
+set_fest_ctrl_card	Festival Atmosphere (follows global opacity)
+set_fest_enable_desc	Off by default for a clean desk. Turn on for interactive behind-icon 3D ornaments and particles.
+set_fest_enable_title	Enable festival & fun decorations
+set_fest_pick_card	Festival & Fun Themes (click any ornament for a surprise)
+set_fest_reg_auto	Auto
+set_fest_reg_cn	China (Mainland)
+set_fest_reg_jp	Japan
+set_fest_reg_kr	Korea
+set_fest_reg_tw	HK / MO / TW
+set_fest_reg_us	Global / US
+set_fest_region_label	Calendar Region
+set_fest_scale_desc	Scale outer ornaments in real time (60%–150%). Only each theme's signature hero piece is slightly enlarged (~1.4x). Top pieces shrink gently near the top screen edge to avoid clipping.
+set_fest_scale_label	Ornament Size (Default 60% Minimal)
+set_fest_tile_auto	Smart Calendar Auto
+set_fest_tile_christmas	Christmas · Snow & Tree
+set_fest_tile_halloween	Halloween · Pumpkin & Cat
+set_fest_tile_mid_autumn	Mid-Autumn · Moon & Rabbit
+set_fest_tile_minecraft	Minecraft · Isometric 3D
+set_fest_tile_naiwa	Thunder Frog · Soundboard
+set_fest_tile_new_year	New Year · Celebration
+set_fest_tile_sakura	Sakura · Blossom & Chime
+set_fest_tile_spring_festival	Lunar New Year · Lantern
+set_fest_tile_starry	Starry Cosmos
+set_fest_tile_valentine	Valentine · Rose & Heart
+set_files_count.one	{0} file
+set_files_count.other	{0} files
+set_follow_sys_desc	Matches Windows app theme automatically; background updates strictly read applied settings
+set_follow_sys_title	Follow Windows light / dark theme
+set_footer_clean	Applied - desktop, taskbar & preview are in sync
+set_footer_dirty	Live preview - {0} unsaved change(s) (click Apply to save, or discard to revert)
+set_footer_sys_instant	Instant apply on this page - no pending appearance drafts
+set_gen_credit	GlassDesk {0}  ·  MIT Open Source  ·  3D festival icons by Icons8 (https://icons8.com) & Microsoft Fluent Emoji (MIT)
+set_gen_credit_tip	Open icons8.com
+set_gen_lang_card	Language (updates all windows instantly)
+set_gen_reset_confirm_msg	Reset appearance, opacity, border, festival, and preferences to the minimal Liquid Glass defaults? (Your stored files and shortcuts will NOT be deleted.)
+set_gen_reset_confirm_title	Reset Preferences
+set_gen_reset_pos_btn	Reset All Positions
+set_gen_startup_desc	Adds a user startup registry entry to load widgets silently at sign-in.
+set_gen_startup_title	Launch GlassDesk with Windows
+set_gen_sys_card	Startup & Maintenance
+set_grp_border_size	Border & Size
+set_grp_box_title	File Box
+set_grp_color_opacity	Color & Opacity
+set_grp_display_title	Position & Displays
+set_grp_dock_title	Conveyor Management ({0})
+set_grp_lang_audio_title	Language & Audio
+set_grp_perf_title	Performance Presets & Power
+set_grp_reflection	Reflection
+set_grp_startup_recovery_title	Startup, Updates & Recovery
+set_grp_taskbar	Taskbar Sync
+set_grp_theme_basic	Basic Theme Settings
+set_grp_theme_downloaded	Downloaded & Built-in Offline Themes
+set_grp_theme_store	Theme Store
+set_hide_names_focus_desc	Hide static labels; automatically show name on hover or keyboard focus (Tab / Arrow keys)
+set_install_mode_installed_fmt	Current mode: Installed ({0})
+set_install_mode_portable_fmt	Current mode: Portable (single-file offline run)
+set_lang_community_badge	Community · {0}%
+set_lang_complete_badge	Complete
+set_lang_contribute_btn	Contribute Translations (GitHub)
+set_lang_instant_hint	3 complete languages (zh-CN / zh-TW / en) + 9 community translations (untranslated items fall back to English). Switching previews immediately; click Apply to persist.
+set_nav_app	Appearance
+set_nav_app_sub	Widgets, glass materials, themes & official store
+set_nav_lang	Language
+set_nav_lang_sub	Interface language & regional typography (instant switch)
+set_nav_sys	System
+set_nav_sys_sub	Startup, performance, displays, updates & recovery
+set_nav3_appearance	Appearance & Style
+set_nav3_appearance_sub	Live desktop preview: saved & synced to taskbar on Apply, reverted if discarded
+set_nav3_system	System & Settings
+set_nav3_system_sub	Conveyors, FileBox, 4-tier performance, displays, audio & recovery (live preview)
+set_nav3_themes	Themes & Store
+set_nav3_themes_sub	Theme basics, downloaded offline themes & official store (live desktop preview)
+set_picker_draft_sub	Drag or hover previews live on desktop; config stays unsaved until you click Apply
+set_pinned_target_lbl	Target
+set_preview_draft_tag	Draft
+set_preview_icons_only	Icons Only
+set_preview_label	LIVE PREVIEW
+set_preview_radius	R {0}px
+set_preview_rec_btn	Apply Minimal Liquid Preset
+set_preview_rec_desc	Lavender Liquid Glass · 27% opacity · 23px radius · icons only · no reflection · clean everyday rim
+set_preview_rec_draft_btn	Preview Minimal Preset
+set_preview_refl_on	Reflection
+set_preview_with_names	With Labels
+set_refl_capped_note	Note: Under {0} preset, your reflection toggle is preserved while dynamic wave ripples are suppressed to save power.
+set_row_import_wiz_desc	Select desktop shortcuts to import into your conveyor
+set_row_pin_layout_desc	Pin current desktop icon coordinates for exact recovery
+set_row_rec_mgr_desc	Inspect managed shortcut provenance, restore status & retry
+set_row_reset_desc	Restore default style, performance & toggles (keeps FileBox files)
+set_row_restore_all_desc	Restore all collected shortcuts back to your desktop
+set_row_setup_wiz_desc	Re-open setup wizard for style, desktop collection & taskbar sync
+set_row_uninst_desc	Restores desktop shortcuts & taskbar appearance before removing GlassDesk
+set_side_rule_hint	All settings preview live on desktop; click Apply to save or exit/discard to revert. Context menus switch immediately.
+set_starry_card	Starry Cosmos · Day / Night Phase
+set_starry_phase_desc	Active: {0}. Switching activates Starry Cosmos immediately. Click the armillary sphere or crystal moon for an interactive burst.
+set_starry_phase_label	Phase Mode
+set_store_phase3_desc	On-demand official theme packs hosted via GitHub catalog.json (separate download/apply, SHA-256 verification, version checks). Existing users' Starry and built-in themes remain offline-ready.
+set_store_phase3_title	Official Theme Store coming in Phase 3
+set_subtab_themes_store	Themes & Store
+set_subtab_widgets_style	Widgets & Style
+set_tag_custom	Custom
+set_tag_follow_sys	System
+set_theme_clear_cache	Clear Preview Cache
+set_theme_disk_meta	{0} store pack(s) ({1}) - Preview cache {2} - Memory: {3} sprite(s) / {4} brush(es)
+set_theme_load_high	Rich FX
+set_theme_load_low	Light
+set_theme_load_med	Medium
+set_theme_my_layout_chk	Preview with my icons
+set_theme_offline_meta	10 offline themes ready - cache: {0} sprite(s) / {1} glass brush(es) (bounded)
+set_theme_scope_audio	Color/Decor/Voice
+set_theme_scope_auto	Auto schedule
+set_theme_scope_hero	Color/Decor/Hero FX
+set_theme_scope_starry	Color/Frame/Day-Night/FX
+set_theme_scope_std	Color/Decor/Particles
+set_wall_dark	Dark
+set_wall_light	Light
+set_wall_twilight	Twilight
+set_zorder_desk	Pinned to Desktop
+set_zorder_label	Window Layer
+set_zorder_top	Always on Top
+settings_live_badge	Changes apply live and save automatically
+settings_nav_appearance	Appearance
+settings_nav_box	File Box
+settings_nav_dock	Conveyor
+settings_nav_festival	Festivals
+settings_nav_general	General
+settings_reset_defaults	Reset Defaults
+settings_title	GlassDesk · Settings Center
+setup_brand_fresh	{0} - First-Time Setup
+setup_brand_title	GlassDesk
+setup_brand_upgrade	{0} - Upgrade (Keep Settings)
+setup_btn_back	Back
+setup_btn_custom_flow	Custom Setup
+setup_btn_edit_back	Edit Choices
+setup_btn_finish_portable	Finish & Launch
+setup_btn_install_now	Verify & Install
+setup_btn_jump_summary	Skip to Summary
+setup_btn_next	Next
+setup_btn_recommended_flow	Recommended (Summary)
+setup_err_cancelled	Installation cancelled.
+setup_err_drive_missing	Target drive does not exist. Please pick an available drive.
+setup_err_path_empty	Install path cannot be empty. Choose a writable folder.
+setup_err_path_invalid	Install path format is invalid. Please pick another folder.
+setup_err_path_protected	Cannot install inside the Windows system directory.
+setup_err_path_unwritable	Current user has no write permission here. Pick a writable user folder.
+setup_err_rolled_back	Setup did not finish: {0}\nDesktop, taskbar, and startup remain untouched and your draft is preserved for retry.
+setup_err_src_missing	Unable to read the source GlassDesk.exe binary.
+setup_err_verify_corrupt	Staged executable is truncated or corrupted.
+setup_err_verify_hash	SHA-256 verification mismatch; rolled back safely.
+setup_err_verify_missing	Staged executable is missing; install aborted.
+setup_err_verify_pe	PE header check failed (not a valid Windows executable).
+setup_footer_installed	Install path: {0}
+setup_footer_portable	Portable offline run (no binary copy)
+setup_no	Off
+setup_prog_apply	Verified! Applying settings and desktop options...
+setup_prog_cancelling	Cancelling safely and cleaning staging files...
+setup_prog_check	Checking target folder permissions...
+setup_prog_copy	Staging application binary...
+setup_prog_done	All done!
+setup_prog_verify	Verifying PE header and SHA-256 digest...
+setup_recommended_tag	Recommended
+setup_s1_browse	Browse...
+setup_s1_installed_desc	Installs into your per-user Apps folder with Start Menu, Uninstall entry, and clean upgrades.
+setup_s1_installed_title	Installed Edition (Recommended)
+setup_s1_mode_card	Edition Mode
+setup_s1_path_card	Install Directory (Per-User Writable Path)
+setup_s1_path_ok	Folder verified and writable.
+setup_s1_path_ok_space	Writable folder - Available space: {0}
+setup_s1_portable_desc	Run directly offline from the current folder without copying binaries.
+setup_s1_portable_info_body	Executable: {0}\nSettings and managed shortcut backups stay in your user AppData folder and work offline.
+setup_s1_portable_info_title	Current Portable Path
+setup_s1_portable_title	Portable Edition (Offline)
+setup_s1_upgrade_keep_note	Existing configuration detected ({0} conveyor(s), FileBox: {1}): upgrade preserves layout, custom styles, shortcut records, and themes without duplicate imports.
+setup_s2_auto_collect	Automatically collect newly added desktop shortcuts later (off by default)
+setup_s2_create_entry	Create GlassDesk desktop shortcut
+setup_s2_create_startmenu	Create Start Menu shortcut
+setup_s2_expand_hdr	Expand to cherry-pick shortcuts ({0} / {1} selected; Public Desktop unchecked by default)
+setup_s2_extra_card	Future Auto-Collect & App Entries
+setup_s2_keep_desc	Adds shortcuts to Conveyor while keeping every icon untouched on your desktop.
+setup_s2_keep_title	Keep on Desktop & Import (Default)
+setup_s2_list_empty	No desktop shortcuts found to import (regular files and folders are automatically skipped).
+setup_s2_list_title	Desktop Shortcuts ({0} / {1} selected)
+setup_s2_mode_card	Desktop Shortcut Handling
+setup_s2_move_desc	Moves verified shortcuts off desktop while skipping normal files/folders; always restorable.
+setup_s2_move_title	Show in Conveyor Only (Safe Collect)
+setup_s2_skip_desc	Leave desktop and conveyor list untouched; drag apps in or import anytime later.
+setup_s2_skip_title	Do Not Import Yet
+setup_s3_card	Startup Behavior
+setup_s3_enable_title	Start GlassDesk with Windows
+setup_s3_expand_desc	When disabled, silent autostart keeps conveyor and FileBox folded at screen edges.
+setup_s3_expand_title	Expand widgets automatically on autostart
+setup_s3_fresh_hint	Off by default on fresh installs; creates a per-user entry removed cleanly on uninstall.
+setup_s3_upgrade_hint	Inherited from your existing startup setting; adjust if needed.
+setup_s4_box_card	FileBox Mode & Storage Folder
+setup_s4_box_drawer	Side Drawer (Rec)
+setup_s4_box_drawer_desc	Tucks at screen edge and opens on click or file drag.
+setup_s4_box_off	Hidden
+setup_s4_box_off_desc	Hides the FileBox widget; enable anytime in Settings.
+setup_s4_box_pinned	Always Visible
+setup_s4_box_pinned_desc	Stays open as a 3x3 glass card on the desktop.
+setup_s4_box_safe_note	Safe: Files remain untouched in this real folder even if you hide FileBox or uninstall.
+setup_s4_loop_desc	Smooth continuous icon loop that pauses automatically on hover.
+setup_s4_loop_title	Loop Scrolling
+setup_s4_paged_desc	Static icon layout with wheel/button paging (pinned apps stay anchored).
+setup_s4_paged_title	Paged Mode
+setup_s4_scroll_card	Conveyor Scroll Style (Live Demo)
+setup_s5_card	Choose Performance Preset
+setup_s5_later_hint	All tiers stop redrawing when idle; you can switch tiers or customize FPS anytime later.
+setup_s6_choices_card	Choose Initial Style
+setup_s6_keep_desc	Preserves your current palette, independent widget styles, and Starry/Festival theme offline.
+setup_s6_keep_title	Keep Existing Style & Theme
+setup_s6_liquid_desc	Signature 27% lavender liquid glass that fits any wallpaper.
+setup_s6_liquid_title	Minimal Liquid Lavender
+setup_s6_obsidian_desc	Deep smoky obsidian glass designed for dark setups and night work.
+setup_s6_obsidian_title	Obsidian Dark Glass
+setup_s6_preview_card	Live Style Preview
+setup_s6_sakura_desc	Soft sakura frosted glass framed with delicate petal lace.
+setup_s6_sakura_title	Sakura Frosted Lace
+setup_s6_starry_desc	Astrolabe daytime frame and starry meteor night switching automatically by time.
+setup_s6_starry_title	Starry Day & Night (Offline)
+setup_s6_sys_desc	Automatically matches Windows light/dark theme with crisp liquid glass.
+setup_s6_sys_title	Follow System Theme (Default)
+setup_s7_atomic_note	Atomic safety: Desktop, startup, and config are modified ONLY after binary copy, PE header, and SHA-256 verification succeed. Failures or cancellations leave your desktop untouched.
+setup_s7_boot_expand	Expand on boot
+setup_s7_boot_fold	Stay folded on boot
+setup_s7_row_layout	Layout & Box
+setup_s7_row_mode	Mode & Path
+setup_s7_row_perf_style	Perf & Style
+setup_s7_row_shortcuts	Shortcuts
+setup_s7_row_size	Estimated Size
+setup_s7_row_startup	Startup
+setup_s7_size_zero	0 KB (Portable mode copies no binary)
+setup_s7_summary_card	Change Summary
+setup_s7_val_installed	Installed -> {0}
+setup_s7_val_portable	Portable (offline in current folder)
+setup_s7_val_shortcuts	Import {0} ({1}) - Auto-collect new later: {2}
+setup_side_safe_note	Safety: Desktop, taskbar, and startup stay untouched until verification succeeds.
+setup_step1_sub	Choose Installed or Portable offline mode. Recommended and Custom flows share one draft.
+setup_step1_title	Install Location
+setup_step2_sub	Default keeps icons on desktop while importing. Expand to cherry-pick shortcuts.
+setup_step2_title	Desktop Shortcuts
+setup_step3_sub	Off by default for new installs; upgrades inherit your existing startup setting.
+setup_step3_title	Startup
+setup_step4_sub	Compare loop vs paged demos and configure FileBox display mode and storage folder.
+setup_step4_title	Layout & FileBox
+setup_step5_sub	Balanced (60 FPS) is recommended; you can fine-tune any preset later in Settings.
+setup_step5_title	Performance
+setup_step6_sub	Defaults to following Windows theme with live light/dark wallpaper preview.
+setup_step6_title	Appearance
+setup_step7_sub	Review your summary before applying. You may return to any step to adjust settings.
+setup_step7_title	Review & Install
+setup_win_title	GlassDesk Setup & Migration Wizard
+setup_yes	On
+sort_folders_recent	Folders First · Most Recent
+sort_mode	Sort By
+sort_name	Name (A-Z)
+sort_recent	Last Modified
+star_btn_copy_link	Copy Repo Link
+star_btn_github	Star on GitHub
+star_btn_later	Maybe Later
+star_btn_never	Don't Ask Again
+star_copied_short	Copied to clipboard
+star_dlg_copied_fallback	Could not launch your browser; the repository URL has been copied to your clipboard.
+star_dlg_h1_install	GlassDesk is ready to go!
+star_dlg_h1_milestone	Thank you! You have launched GlassDesk {0} times
+star_dlg_manual_fallback	Please open manually in your browser: {0}
+star_dlg_privacy	Privacy: Your choice is stored locally only. Zero telemetry or tracking is ever sent.
+star_dlg_sub	If GlassDesk keeps your desktop clean and pleasant, consider starring the repository on GitHub.
+star_dlg_title	Support GlassDesk
+starry_mode_auto	Auto (06–18)
+starry_mode_day	Day · Gold
+starry_mode_night	Night · Crystal
+starry_phase_day_full	Day · Obsidian Gold Armillary (3D rings, golden starburst hover & orbital glass folders)
+starry_phase_day_short	Day Gold
+starry_phase_night_full	Night · Amethyst Crystal Crescent (faceted moon, silk nebula ribbons & galaxy folders)
+starry_phase_night_short	Night Moon
+startup	Launch GlassDesk at Startup
+store_btn_apply	Apply
+store_btn_cancel_dl	Cancel
+store_btn_delete	Delete
+store_btn_detail	Details & Preview
+store_btn_download	Download
+store_btn_preview_layout	Preview on My Layout
+store_btn_preview_short	Preview
+store_compat_fail	Requires v{0}+
+store_compat_ok	Compatible (v{0}+)
+store_del_confirm_msg	Delete local theme pack "{0}"? You can re-download it anytime from the Store.
+store_del_confirm_title	Delete Downloaded Theme
+store_del_done_msg	Safely deleted theme pack "{0}".
+store_del_in_use_msg	Theme "{0}" is currently used by:\n{1}\n\nAffected widgets will be switched back to the default style first, and the pack will be deleted only after switching succeeds. Continue?
+store_detail_changes_lbl	Modifies:
+store_detail_meta_line	Version: v{0} - Size: {1} - Animation load: {2} - Source: {3}
+store_downloaded_subhdr	Downloaded Store Packs (Offline Ready)
+store_err_cancelled	Download cancelled; active theme unchanged.
+store_err_ext_blocked	Blocked unsupported file type: {0} (images, audio, and JSON only).
+store_err_hash_mismatch	Theme pack SHA-256 verification failed; active theme unchanged.
+store_err_img_invalid	Invalid or unreadable image asset: {0}
+store_err_img_too_large	Image {0} exceeds the {1}px maximum dimension.
+store_err_incompatible	This theme requires GlassDesk v{0}+ (current: v{1}).
+store_err_manifest_invalid	Theme pack manifest.json is invalid or incomplete.
+store_err_manifest_missing	Theme archive is missing manifest.json.
+store_err_network	Network error or timeout; active theme continues working.
+store_err_origin_blocked	Theme pack URL is outside the trusted HTTPS allowlist.
+store_err_pack_id_invalid	Theme pack ID contains invalid characters and was blocked.
+store_err_path_escape	Path traversal detected and blocked.
+store_err_size_exceeded	File {0} exceeds the 4 MB per-file size cap.
+store_err_total_size_exceeded	Theme pack uncompressed size exceeds the 24 MB safety limit.
+store_err_zip_corrupt	Theme archive is corrupted; current theme stays intact.
+store_err_zip_limit	Theme pack exceeds the safety limit of 64 entries.
+store_err_zip_missing	Downloaded theme archive was not found.
+store_filter_all	All
+store_filter_avail	Available
+store_filter_dl	Downloaded
+store_filter_empty	No theme packs match this filter.
+store_in_use_tag	Active
+store_local_preview_note	Personal layout previews are rendered 100% locally; nothing is ever uploaded.
+store_offline_builtin_hint	Curated official offline catalog ready. Click Refresh when online to sync latest packs.
+store_offline_cached_hint	Offline mode: showing cached official catalog. Downloaded and built-in themes work offline.
+store_online_hint	Connected to official GitHub catalog (download & apply separated, verified locally).
+store_refresh_btn	Refresh Store
+store_refreshing	Refreshing...
+store_scope_animation	Animation
+store_scope_audio	Audio
+store_scope_border	Border
+store_scope_color	Color
+store_scope_decor	Decor
+store_scope_material	Material
+store_status_cancelling	Cancelling download...
+store_status_dl_done	Downloaded and verified! Click Apply whenever you want to enable it.
+store_status_dl_fail	Download failed: {0}
+store_status_downloading	Downloading and verifying official theme pack...
+store_status_downloading_short	Downloading...
+sweep_desktop	Collect Existing Desktop Files...
+sync_all	Sync Conveyor & File Box Style
+sync_taskbar	Sync Windows Taskbar Style
+tray_check_update	Check for Updates...
+tray_move_to_primary	Move Widgets to Primary Screen
+tray_open_cfg	Open Config & Data Folder
+tray_open_settings	⚙ All Settings...
+tray_pin_all_desk	Pin All Above Wallpaper
+tray_pin_all_top	Float All on Top
+tray_recovery_mgr	Shortcut Recovery Manager...
+tray_reset_all	Reset All Positions
+tray_setup_wizard	Setup / Migration Wizard...
+tray_show_box	Show 3×3 File Box
+tray_show_dock	Show Top App Conveyor
+tray_tip	GlassDesk (Right-click for menu / Double-click to show)
+tray_uninstall	Restore Desktop / Uninstall...
+undo_toast_btn	Undo
+undo_toast_removed	Removed "{0}"
+uninst_body	We will restore your collected shortcuts back to the desktop and keep all files inside FileBox. You can also restore your desktop first and decide later.
+uninst_box_inside_warn	FileBox is located inside the app folder: only GlassDesk's own files will be removed; your FileBox contents are protected.
+uninst_box_keep_title	• FileBox real files will be fully preserved:
+uninst_btn_continue	Continue Uninstall
+uninst_btn_restore	Restore Desktop First
+uninst_done_installed	Uninstall complete! Restored {0} shortcut(s) and cleaned up GlassDesk-owned entries.\n\nYour FileBox files remain safely preserved at:\n{1}
+uninst_done_portable	Cleanup complete! Restored {0} shortcut(s), reverted taskbar, and removed startup entry. In portable mode you may delete GlassDesk.exe anytime.\n\nYour FileBox files remain safely preserved at:\n{1}
+uninst_feedback_lbl	Want to tell us what didn't work for you? (Optional, saved locally only)
+uninst_h1	Uninstall GlassDesk?
+uninst_none	None
+uninst_open_folder	Open Folder
+uninst_restore_failed_halt	{0} shortcut(s) failed to restore! To prevent data loss, file removal is paused and all backups + recovery_index.json remain intact.\n\nPlease retry or export them in the Recovery Manager.
+uninst_restored_keep_app	Restored {0} shortcut(s) to the desktop and paused auto-collection. GlassDesk remains installed.
+uninst_stat_shortcuts	• Collected shortcuts to restore: {0} (conflicts keep both files, never overwriting)
+uninst_stat_startup	• Startup entry (only entries owned by GlassDesk): {0}
+uninst_tb_conflict_h	Detected manual changes to {0} after GlassDesk ran. How should we proceed?
+uninst_tb_keep_manual	Keep my current manual taskbar settings (Recommended)
+uninst_tb_restore_orig	Restore backup appearance from before GlassDesk
+uninst_win_title	Uninstall GlassDesk
+uninst_yes_remove	Enabled (will remove)
+upd_auto_desc	Downloads verified releases, swaps GlassDesk.exe, keeps config.json & all custom styles 100% intact (with .bak rollback)
+upd_auto_title	Automatically check & install updates silently
+upd_balloon_need_admin	Version v{0} is available, but updating this folder requires admin permission. Click Check Now in Settings to proceed.
+upd_balloon_rollback	Update failed and was safely rolled back to the previous version.
+upd_balloon_success	Updated to v{0}! All existing themes and settings were preserved.
+upd_balloon_title	GlassDesk · Auto-Update
+upd_btn_check	Check for Updates
+upd_btn_checking	Checking...
+upd_card_title	Auto-Update (GitHub Releases · Preserves Style)
+upd_int_168	Weekly
+upd_int_24	Every 24h
+upd_int_48	Every 48h
+upd_interval_label	Check Interval
+upd_meta_line	Current: v{0}  ·  Last check: {1}
+upd_mirror_desc	Tries official GitHub first; automatically falls back to acceleration mirrors with PE & SHA-256 verification
+upd_mirror_title	Mirror Fallback on Network Failure
+upd_never_checked	Never
+upd_status_applying	Verified! Updating to v{0} and restarting...
+upd_status_available	Update v{0} available (auto-update is off)
+upd_status_busy_other	Another update process is already running; please wait.
+upd_status_checking	Checking GitHub Releases for updates...
+upd_status_dl_err	Download failed. Check your network and retry.
+upd_status_downgrade_blocked	Blocked downgrade package; current version kept safely.
+upd_status_downloading	Found v{0} — downloading & verifying...
+upd_status_failed	Update check failed: {0}
+upd_status_hash_err	SHA-256 checksum mismatch — update cancelled for safety.
+upd_status_hash_missing	Official SHA-256 checksum not found for this asset. Automatic update aborted for safety — please download manually from GitHub.
+upd_status_latest	You are up to date (v{0})
+upd_status_need_admin	v{0} is ready, but this folder requires Administrator permission. Click Check Now to elevate.
+upd_status_net_err	Could not reach update server. Try again later.
+upd_status_timeout	Update download timed out and temp files were cleaned (will retry later or retry manually).
+upd_status_untrusted_mirror	Blocked untrusted mirror metadata or download URL (requires direct GitHub verification).
+upd_status_verify_err	Downloaded executable failed integrity check.
+upd_status_version_mismatch	Downloaded executable version does not match release tag; install aborted.
+watchdog_desc	Runs a single-file 0% CPU kernel wait guard that automatically restores shortcuts and refreshes icons even if terminated via Task Manager
+watchdog_title	Force-Kill Watchdog Restore
+wiz3_finish_btn	Start Using GlassDesk
+wiz3_full_opts_link	Need custom install directory, performance tier, or per-item selection? Open full 7-step setup
+wiz3_skip_btn	Skip
+wiz3_step1_desc	Pick a glass look to start with — you can customize everything later in Settings.
+wiz3_step1_title	1. Choose Your Style
+wiz3_step2_assurance	Safety promise: only selected shortcuts are touched, with 1-click lossless restore anytime from the tray.
+wiz3_step2_desc	Choose how to import desktop shortcuts. Every managed shortcut can be restored to its exact original spot in 1 click.
+wiz3_step2_title	2. Desktop Shortcuts
+wiz3_step3_desc	Decide whether to sync Windows taskbar styling (off by default) and choose portable or installed mode.
+wiz3_step3_title	3. Taskbar Sync & Startup
+wiz3_style_frosted_desc	Balanced frosted acrylic with reliable legibility on any wallpaper
+wiz3_style_frosted_title	Soft Frosted
+wiz3_style_liquid_desc	Crisp translucent liquid glass that lets your wallpaper shine
+wiz3_style_liquid_title	Minimal Liquid
+wiz3_style_starry_desc	Golden solar corona by day and amethyst galaxy by night
+wiz3_style_starry_title	Starry Day & Night
+wiz3_tb_desc	Modifies Windows Accent color to match glass tint; automatically restored to your original palette on exit or uninstall.
+wiz3_tb_title	Enable Taskbar Appearance Sync (Off by default)
+wiz3_title	Welcome to GlassDesk
+wizard_auto_new_cb	Auto-collect new desktop shortcuts later (off by default; Public Desktop skipped)
+wizard_confirm_0	Start Empty
+wizard_confirm_n	Confirm ({0})
+wizard_count	Selected {0} / {1} desktop shortcuts
+wizard_desel_all	Deselect All
+wizard_h1	Welcome to GlassDesk · Select Shortcuts
+wizard_hide_cb	Hide selected desktop shortcuts after verifying launchability
+wizard_hide_note	Safe: managed copies are verified first, and automatically restored to original positions on exit.
+wizard_mode_keep	Keep on desktop & import (Recommended default)
+wizard_mode_move	Show in conveyor only (moves off desktop after copy verification; always restorable)
+wizard_pub_badge	Public Desktop
+wizard_public	Public Desktop
+wizard_sel_all	Select All
+wizard_skip	Skip
+wizard_sub	All desktop shortcuts are selected by default. Uncheck any you wish to keep on desktop.
+wizard_title	GlassDesk · Choose Conveyor Apps

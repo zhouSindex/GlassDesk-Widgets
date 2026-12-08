@@ -1,0 +1,290 @@
+add_app	アプリを追加...
+app_name	GlassDesk 琉璃
+apply	適用
+auto_collect	起動時に自動収納 / 終了時に元の位置へ復元
+balloon_text	上部コンベアと右上 3×3 ファイルボックスを壁紙上に配置しました。
+balloon_title	GlassDesk 起動完了
+blend_100	シームレス (100%)
+blend_30	控えめ (30%)
+blend_55	自然 (55% 推奨)
+blend_80	深め (80%)
+blend_custom_slider	カスタムぼかし度スライダー (0-100% · {0}%)...
+blend_slider_sideless	左右フェード幅（サイドレス帯）
+border_blend_menu	背景への馴染み度
+border_custom	カスタム枠線色（リアルタイム）...
+border_feather	フェザー / 枠線なし（背景融合）
+border_lace	装飾レース枠
+border_lace_auto_color	自動パール色
+border_lace_color	レース色を変更...
+border_lace_menu	レース模様
+border_normal	標準ガラス枠線
+border_sideless	サイドレス（上下平行ガラス）
+box_btn_close	ファイルボックスのみ閉じる
+box_btn_collapse	サイドバーを格納
+box_btn_menu	設定とテーマ
+box_btn_new_folder	新規フォルダ
+box_drop_copy	ドロップしてボックスへコピー
+box_drop_move	ドロップしてボックスへ移動
+box_empty_1	ファイルやフォルダをここにドロップ
+box_empty_2	3×3 グリッド · ホイールで上下スクロール
+box_handle_tip	クリックしてファイルボックスを引き出す（ドラッグでも自動展開）
+box_header_tip	タイトルバーをドラッグして移動
+box_mode_card	デスクトップカード（3×3 自由配置）
+box_mode_menu	表示モード
+box_mode_sidebar_left	サイドバードロワー（左端）
+box_mode_sidebar_right	サイドバードロワー（右端・既定）
+box_search_clear_tip	検索をクリア (Esc)
+box_search_empty	「{0}」に一致するファイルがありません
+box_search_placeholder	ファイルやフォルダを検索...
+box_title	ファイルボックス
+btn_settings_tip	設定センターを開く
+cancel	キャンセル
+cancel_restore	戻す
+close_filebox	ファイルボックスを閉じる
+close_filebox_hint	ファイルボックスを閉じる
+corner_0	角型 (0px)
+corner_10	標準 (10px)
+corner_20	なめらか (20px)
+corner_32	大角丸 (32px)
+corner_4	微角丸 (4px)
+corner_dlg_label	角丸半径
+corner_dlg_title	角丸の曲率（リアルタイム）
+corner_pill	カプセル型
+corner_slider	曲率スライダー（リアルタイム）...
+custom_color	リアルタイムカラーピッカー...
+dock_all_apps	すべて
+dock_badge_tip	ダブルクリックで名前を変更
+dock_btn_collapse	コンベアを格納
+dock_delete	このコンベアを削除
+dock_display_menu	コンベア表示モード
+dock_drop_hint	+ ドロップしてコンベアに追加
+dock_empty	アプリのショートカットをここにドロップ
+dock_grip_tip	クリックで全アイコン表示 · ドラッグで位置移動
+dock_grip_tip_locked	クリックで全アイコングリッドを開閉
+dock_handle_tip	クリックしてコンベアを引き出す（ドラッグでも自動展開）
+dock_hide_names	アプリ名を隠す（アイコンのみ）
+dock_hide_names_desc	9ドット一覧にも連動し、アイコンを少し大きく中央配置して高さをスリム化（ホバーで名前表示）
+dock_hide_names_title	アプリ名を非表示にしてアイコンのみ表示
+dock_icon_tip	{0}\nクリックで起動 · 左右ドラッグで並替 · 右クリックで管理
+dock_manage_menu	コンベア管理（{0}）
+dock_mode_drawer	上部ドロワーモード（上端から引き出す）
+dock_mode_normal	常時表示モード
+dock_new	＋ 新しいコンベア...
+dock_rename	名前を変更...
+dock_resize_tip	左右にドラッグして幅を調整
+dock_show_name_badge	左上に名前バッジを表示
+dock_title	GlassDesk · アプリコンベア
+dock_use_custom_style	独自のカスタムスタイルを使用
+exit_app	GlassDesk を終了
+feather_dlg_label	霧化ブレンド強度
+feather_dlg_title	エッジ霧化フェザー度（リアルタイム）
+fest_easter_tip	クリックで季節のイースターエッグ ✨
+fest_enable	季節演出システムを有効にする
+fest_mode_auto	日時と地域で自動切替（{0}）
+fest_mode_christmas	クリスマス · イルミネーション＆降雪
+fest_mode_halloween	ハロウィン · パンプキン灯とウィスプ
+fest_mode_mid_autumn	中秋の名月 · 満月とランタン
+fest_mode_minecraft	マインクラフト · ピクセル草＆経験値オーブ
+fest_mode_naiwa	ナイワ（奶蛙）· 爆笑インタラクティブ
+fest_mode_new_year	お正月 · 星空花火とシャンパン光
+fest_mode_sakura	桜シーズン · 舞い散る桜吹雪
+fest_mode_spring_festival	春節 · 赤提灯と金箔花火
+fest_mode_valentine	バレンタイン · 薔薇とハート光
+fest_naiwa_tip	クリックでナイワ爆笑ボイス再生！
+fest_naiwa_trigger	ナイワの爆笑を再生
+fest_name_christmas	クリスマスシーズン
+fest_name_halloween	ハロウィン
+fest_name_mid_autumn	中秋の名月
+fest_name_minecraft	マインクラフト
+fest_name_naiwa	ナイワ
+fest_name_new_year	お正月
+fest_name_none	該当イベントなし
+fest_name_sakura	桜シーズン
+fest_name_spring_festival	春節
+fest_name_valentine	バレンタイン
+fest_note_opacity	透明度に連動・カラー設定の影響なし
+frost_clear	クリア (~30% 推奨)
+frost_custom_slider	カスタム透明度スライダー (0-100% · {0}%)...
+frost_ice	極薄 (~18%)
+frost_none	透明 (0%)
+frost_rich	マット (~65%)
+frost_soft	ソフト (~45%)
+hide_dock	コンベアを隠す
+import_wizard	デスクトップから選択して取り込む...
+lace_cloud	東洋雲紋
+lace_cyber	サイバー角枠
+lace_petal	桜花びら
+lace_scallop	フレンチレース
+lace_starlight	星月スターダスト
+lace_vine	ボタニカル蔓
+layout_capture_btn	📌 現在のデスクトップ配置を記録
+layout_capture_empty	表示中のアイコンを取得できませんでした。先に復元して並べてから記録してください。
+layout_capture_menu	📌 現在のデスクトップ配置を記録
+layout_capture_ok	{0} 個のデスクトップアイコンの座標と並び順を記録しました！終了・強制終了時に厳密復元します。
+layout_capture_partial	表示中の {0} 個を記録しました（{1} 個はコンベアに収納中）。全アイコンを再調整する場合は先に「すべて復元」して並べてから押してください。
+layout_capture_title	デスクトップ配置スナップショット
+lock_pos	位置をロック
+mat_card_title	ガラス質感（すりガラス / リキッドガラス）
+mat_desc	高透過レンズ、フレネル縁ハイライト、曲面鏡面反射、控えめなプリズム彩光、カーソル追従グレアを備えます（待機時は自動休止）。
+mat_frosted	すりガラス
+mat_label	現在の質感
+mat_liquid	リキッドガラス（水晶屈折）
+menu_border	枠線スタイル
+menu_color	カラーテーマ
+menu_corner	角丸の曲率
+menu_dir_left	左へ流す
+menu_dir_right	右へ流す
+menu_direction	スクロール方向
+menu_festival	イベント・季節テーマ
+menu_frost	すりガラス透明度
+menu_language	言語 / Language
+menu_manage_order	アプリの並び順を管理...
+menu_material	ガラス質感
+menu_open_item	{0} を開く
+menu_pause	スクロール一時停止
+menu_reflection	水面反射
+menu_remove_one	{0} を削除
+menu_restore_one	{0} をデスクトップに戻す
+menu_resume	スクロール再開
+menu_scroll_mode	スクロールモード
+menu_speed	スクロール速度
+menu_speed_fast	速め
+menu_speed_med	標準（推奨）
+menu_speed_slow	ゆっくり
+menu_speed_turbo	高速
+menu_tray_corner	コンベア角丸
+menu_tray_refl	コンベア水面反射
+menu_width	バーの幅
+menu_width_l	ワイド (1040px)
+menu_width_m	標準 (820px)
+menu_width_s	コンパクト (580px)
+menu_width_xl	ウルトラワイド (1280px)
+mode_loop	ループ自動スクロール
+mode_paged	固定表示 · 循環ページ切替（ボタン＋ホイール）
+mode_static	固定表示 · ホイール自由スクロール
+move_desktop	デスクトップへ戻す
+new_folder_menu	新規フォルダ...
+ok	OK
+opacity_dlg_label	ウィンドウ透明度
+opacity_dlg_title	透明度カスタマイズ（リアルタイム反映）
+open_filebox	ファイルボックスを開く
+open_storage_dir	保存フォルダを開く
+order_bottom	末尾
+order_done	完了
+order_down	下へ
+order_remove	削除
+order_sort_az	A-Z順
+order_sub	ドラッグまたはボタンで並べ替えると即座に反映されます
+order_title	アプリの並び順管理
+order_top	先頭
+order_up	上へ
+page_next_tip	次のページ（循環・ホイール対応）
+page_prev_tip	前のページ（循環・ホイール対応）
+paged_wheel_tip	マウスホイールで循環ページ切替（クリックで次へ）
+perf_card_title	パフォーマンスとフレームレート
+perf_fps_desc	すべてのアニメーションは実時間(dt)駆動のため速度は一定です。待機時は描画ループが自動休止します。
+perf_fps_label	フレームレート上限（30 ~ 無制限）
+perf_fps_unlimited	無制限
+perf_fps_unlimited_long	無制限（モニター最大リフレッシュ）
+perf_smooth_desc	リアルタイムDWMぼかしと水波アニメーションを無効化し、透明グラデーションと鮮明な文字を維持します
+perf_smooth_title	スムーズモード（省電力 / 内蔵GPU向け）
+picker_border_sub	カーソル移動で枠線色をリアルタイムプレビュー
+picker_border_title	カスタム枠線色
+picker_color_sub	パレットにカーソルを合わせると即座にプレビューされます
+picker_color_title	リアルタイムカラーピッカー
+pill_tag	カプセル
+pin_desktop	壁紙の上に固定（ウィンドウを隠さない）
+pin_top	常に最前面に表示
+popup_app_count	{0} 個のアプリ
+popup_empty	アイコンがありません — ショートカットをここにドロップ
+popup_icon_tip	{0}\nクリックで起動して閉じる · ドラッグで並替 · 右クリックで管理
+preset_cream_white	クリームホワイト
+preset_ice_blue	アイスブルー
+preset_lavender	ラベンダー
+preset_mint_green	ミント抹茶
+preset_mist_gray	ミストグレー
+preset_obsidian_dark	オブシディアン
+preset_sakura_pink	サクラピンク
+preset_sunset_orange	サンセットオレンジ
+quick_micro	微丸
+quick_pill	カプセル
+quick_round	丸め
+quick_square	角型
+quick_std	標準
+recycle	ごみ箱へ移動
+refl_enable	水面反射を有効にする
+refl_high	高画質 · ダイナミック波紋
+refl_low	低画質 · 静的（省電力）
+refl_med	中画質 · ゆらめき（推奨）
+refresh	更新
+rename	名前の変更...
+reset_box_pos	右上に戻す
+reset_dock_pos	上部中央に戻す
+restore_all	隠したデスクトップアイコンを復元
+reveal_explorer	エクスプローラーで表示
+settings_live_badge	変更は即座に反映・自動保存されます
+settings_nav_appearance	外観とガラス
+settings_nav_box	ファイルボックス
+settings_nav_dock	コンベア
+settings_nav_festival	季節とテーマ
+settings_nav_general	一般と言語
+settings_reset_defaults	初期設定に戻す
+settings_title	GlassDesk · 設定センター
+sort_folders_recent	フォルダ優先 · 更新日時順
+sort_mode	並び替え
+sort_name	名前順
+sort_recent	更新日時順
+startup	Windows 起動時に自動起動
+sweep_desktop	デスクトップのファイルを一括収納...
+sync_all	コンベアとファイルボックスを同期
+sync_taskbar	タスクバーも同期 (TranslucentTB)
+tray_check_update	アップデートを確認...
+tray_open_cfg	設定フォルダを開く
+tray_open_settings	⚙ すべての設定...
+tray_pin_all_desk	すべて壁紙上に固定
+tray_pin_all_top	すべて最前面表示
+tray_reset_all	位置をリセット
+tray_show_box	3×3 ファイルボックスを表示
+tray_show_dock	上部コンベアを表示
+tray_tip	GlassDesk（右クリックで設定 / ダブルクリックで前面表示）
+upd_auto_desc	検証済み最新版を自動適用し、config.json とスタイルを100%保持します（.bak自動ロールバック対応）
+upd_auto_title	定期チェックと自動サイレント更新を有効化
+upd_balloon_rollback	更新に失敗したため以前のバージョンへ自動復元しました。
+upd_balloon_success	v{0} に更新しました！既存の設定とスタイルをすべて引き継ぎました。
+upd_balloon_title	GlassDesk · 自動更新
+upd_btn_check	🔄 今すぐ確認
+upd_btn_checking	確認中...
+upd_card_title	自動アップデート（GitHub Releases · 設定引継ぎ）
+upd_int_168	毎週
+upd_int_24	24時間ごと
+upd_int_48	48時間ごと
+upd_interval_label	確認間隔
+upd_meta_line	現在: v{0}  ·  最終確認: {1}
+upd_mirror_desc	GitHub直結に失敗した場合のみミラーを自動試行（PE・SHA-256検証付き）
+upd_mirror_title	ミラーフォールバック
+upd_never_checked	未確認
+upd_status_applying	検証完了、v{0} に更新して再起動します...
+upd_status_available	新バージョン v{0} があります（自動更新オフ）
+upd_status_checking	GitHub で最新バージョンを確認中...
+upd_status_dl_err	ダウンロードに失敗しました。
+upd_status_downloading	v{0} をダウンロード・検証中...
+upd_status_failed	更新確認エラー: {0}
+upd_status_hash_err	SHA-256 検証に失敗したため中止しました。
+upd_status_latest	最新バージョンです (v{0})
+upd_status_need_admin	v{0} の適用には管理者権限が必要です。「今すぐ確認」から実行してください。
+upd_status_net_err	更新サーバーに接続できませんでした。
+upd_status_verify_err	ファイル整合性チェックに失敗しました。
+watchdog_desc	0% CPU のカーネル待機ガードで、タスクマネージャー強制終了時でも元の位置とアイコンを復元します
+watchdog_title	強制終了時の自動復元ガード
+wizard_confirm_0	空で開始
+wizard_confirm_n	確定 ({0})
+wizard_count	{0} / {1} 件選択中
+wizard_desel_all	全解除
+wizard_h1	コンベアに入れるアプリを選択
+wizard_hide_cb	動作確認後にデスクトップから元アイコンを隠す
+wizard_hide_note	終了時に自動で元の位置へ復元されます。
+wizard_public	パブリック
+wizard_sel_all	全選択
+wizard_skip	スキップ
+wizard_sub	不要なショートカットのチェックを外して確定してください。
+wizard_title	GlassDesk · アプリ選択

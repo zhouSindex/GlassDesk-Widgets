@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Appliquer
+auto_collect	Ranger au démarrage / Restaurer à la sortie
+blend_slider_sideless	Fondu gauche/droite (Sans côtés)
+border_blend_menu	Intensité de fusion
+border_custom	Couleur de bordure...
+border_feather	Flou / Sans bordure
+border_lace	Dentelle décorative
+border_lace_auto_color	Teinte perle auto
+border_lace_color	Couleur dentelle...
+border_lace_menu	Motif dentelle
+border_normal	Bordure normale
+border_sideless	Sans côtés (Rails parallèles)
+box_btn_close	Fermer la boîte de fichiers
+box_btn_new_folder	Nouveau dossier
+box_empty_1	Déposez des fichiers ou dossiers ici
+box_title	Boîte de fichiers
+cancel	Annuler
+cancel_restore	Annuler
+close_filebox	Fermer la boîte de fichiers
+close_filebox_hint	Fermer la boîte de fichiers
+dock_all_apps	Tout
+dock_empty	Déposez des raccourcis ici
+dock_grip_tip	Clic : tous les icônes · Glisser : déplacer
+dock_grip_tip_locked	Clic pour afficher/masquer tous les icônes
+dock_hide_names	Masquer les noms (Icônes seules)
+dock_hide_names_desc	Synchronisé avec la grille 3×3 : icônes agrandies et centrées, barre plus fine, nom affiché au survol
+dock_hide_names_title	Masquer les noms d'apps (Icônes seules)
+exit_app	Quitter GlassDesk
+fest_easter_tip	Cliquez pour une surprise ✨
+hide_dock	Masquer le convoyeur
+import_wizard	Importer des raccourcis...
+lace_cloud	Nuage oriental
+lace_cyber	Angles cyber
+lace_petal	Pétale sakura
+lace_scallop	Feston français
+lace_starlight	Étoile & lune
+lace_vine	Liane botanique
+layout_capture_btn	📌 Mémoriser le bureau
+layout_capture_empty	Aucune icône visible détectée sur le bureau.
+layout_capture_menu	📌 Mémoriser la disposition du bureau
+layout_capture_ok	Positions exactes de {0} icônes du bureau enregistrées !
+layout_capture_partial	{0} icônes visibles enregistrées ({1} masquées conservées). Restaurez-les et rangez-les pour tout recalibrer.
+layout_capture_title	Instantané du bureau
+lock_pos	Verrouiller la position
+mat_card_title	Matériau verre (Dépoli / Liquide)
+mat_desc	Verre liquide cristallin avec bord Fresnel, reflet courbe supérieur, prisme discret et reflet suivant le curseur (veille au repos).
+mat_frosted	Verre dépoli
+mat_label	Matériau actif
+mat_liquid	Verre liquide (Cristal)
+menu_border	Style de bordure
+menu_color	Thème de couleur
+menu_corner	Rayon des coins
+menu_direction	Direction
+menu_frost	Opacité du verre
+menu_language	Langue
+menu_manage_order	Ordre des applications...
+menu_material	Matériau verre
+menu_reflection	Reflet d'eau
+menu_scroll_mode	Mode de défilement
+menu_speed	Vitesse
+menu_tray_corner	Rayon des coins
+menu_tray_refl	Reflet d'eau
+menu_width	Largeur
+mode_loop	Défilement en boucle
+mode_static	Fixe (molette)
+new_folder_menu	Nouveau dossier...
+open_filebox	Ouvrir la boîte de fichiers
+order_done	Terminé
+order_title	Ordre des applications
+paged_wheel_tip	Molette pour tourner les pages (clic : suivante)
+perf_card_title	Performances et FPS
+perf_fps_desc	Animations basées sur le temps réel (dt). Mise en veille automatique au repos.
+perf_fps_label	Limite de FPS (30 ~ Illimité)
+perf_fps_unlimited	Illimité
+perf_fps_unlimited_long	Illimité (fréquence max écran)
+perf_smooth_desc	Désactive le flou DWM temps réel et les reflets animés pour réduire la charge GPU
+perf_smooth_title	Mode fluide (basse conso / iGPU)
+picker_border_title	Couleur de bordure
+picker_color_title	Sélecteur de couleur en direct
+pin_desktop	Épingler sur le fond d'écran
+pin_top	Toujours au premier plan
+popup_app_count	{0} apps
+popup_empty	Aucun icône — déposez des raccourcis ici
+popup_icon_tip	{0}\nClic : ouvrir · Glisser : réorganiser · Clic droit : menu
+refl_enable	Activer le reflet d'eau
+refl_high	Haut · Ondulations
+refl_low	Bas · Statique
+refl_med	Moyen · Doux
+restore_all	Restaurer les raccourcis
+startup	Lancer avec Windows
+tray_check_update	Vérifier les mises à jour...
+tray_reset_all	Réinitialiser les positions
+tray_show_box	Afficher la boîte 3×3
+tray_show_dock	Afficher le convoyeur
+upd_auto_desc	Préserve 100% de config.json et de vos styles (avec retour arrière .bak)
+upd_auto_title	Vérifier et installer automatiquement
+upd_balloon_rollback	Échec de mise à jour, version précédente restaurée.
+upd_balloon_success	Mis à jour vers v{0} ! Vos thèmes et réglages sont conservés.
+upd_balloon_title	GlassDesk · Mise à jour
+upd_btn_check	🔄 Vérifier maintenant
+upd_btn_checking	Vérification...
+upd_card_title	Mise à jour automatique (GitHub Releases)
+upd_int_168	Hebdomadaire
+upd_int_24	Toutes les 24h
+upd_int_48	Toutes les 48h
+upd_interval_label	Fréquence
+upd_meta_line	Actuelle : v{0}  ·  Dernière vérif. : {1}
+upd_mirror_desc	GitHub officiel en priorité, miroir en secours avec vérification PE et SHA-256
+upd_mirror_title	Miroir de secours
+upd_never_checked	Jamais
+upd_status_applying	Vérifié ! Mise à jour vers v{0} et redémarrage...
+upd_status_available	Version v{0} disponible (mise à jour auto désactivée)
+upd_status_checking	Recherche de mise à jour sur GitHub...
+upd_status_dl_err	Échec du téléchargement.
+upd_status_downloading	Téléchargement et vérification de v{0}...
+upd_status_failed	Erreur : {0}
+upd_status_hash_err	Erreur SHA-256 : mise à jour annulée.
+upd_status_latest	Vous êtes à jour (v{0})
+upd_status_need_admin	v{0} nécessite des droits administrateur.
+upd_status_net_err	Impossible de joindre le serveur.
+upd_status_verify_err	Échec de vérification d'intégrité.
+watchdog_desc	Attente noyau 0% CPU restaurant les raccourcis même si fermé via le Gestionnaire des tâches
+watchdog_title	Garde de restauration (arrêt forcé)

@@ -1,0 +1,124 @@
+app_name	GlassDesk
+apply	Applica
+auto_collect	Raccogli all'Avvio / Ripristina all'Uscita
+blend_slider_sideless	Sfumatura sx/dx (Senza lati)
+border_blend_menu	Intensità Fusione
+border_custom	Colore Bordo Personalizzato...
+border_feather	Sfumato / Senza Bordo
+border_lace	Merletto decorativo
+border_lace_auto_color	Tinta perla auto
+border_lace_color	Colore merletto...
+border_lace_menu	Motivo merletto
+border_normal	Bordo Normale
+border_sideless	Senza lati (Bordi paralleli)
+box_btn_close	Chiudi Box File
+box_btn_new_folder	Nuova Cartella
+box_empty_1	Trascina qui file o cartelle
+box_title	Box File
+cancel	Annulla
+cancel_restore	Annulla
+close_filebox	Chiudi Box File
+close_filebox_hint	Chiudi Box File
+dock_all_apps	Tutte
+dock_empty	Trascina qui collegamenti
+dock_grip_tip	Clic: tutte le icone · Trascina: sposta barra
+dock_grip_tip_locked	Clic per aprire/chiudere tutte le icone
+dock_hide_names	Nascondi nomi (Solo icone)
+dock_hide_names_desc	Sincronizzato con la griglia 3×3: icone più grandi centrate, barra compatta e nome al passaggio
+dock_hide_names_title	Nascondi nomi app (Solo icone)
+exit_app	Esci da GlassDesk
+fest_easter_tip	Clicca per sorpresa festiva ✨
+hide_dock	Nascondi Barra
+import_wizard	Importa Collegamenti...
+lace_cloud	Nuvola orientale
+lace_cyber	Angoli cyber
+lace_petal	Petali sakura
+lace_scallop	Merletto francese
+lace_starlight	Stelle e luna
+lace_vine	Tralcio floreale
+layout_capture_btn	📌 Salva layout desktop
+layout_capture_empty	Nessuna icona visibile trovata sul desktop.
+layout_capture_menu	📌 Salva disposizione desktop
+layout_capture_ok	Salvate le coordinate esatte di {0} icone del desktop!
+layout_capture_partial	Salvate {0} icone visibili ({1} nascoste restano protette).
+layout_capture_title	Snapshot desktop
+lock_pos	Blocca Posizione
+mat_card_title	Materiale vetro (Satinato / Liquido)
+mat_desc	Vetro liquido cristallino con bordo Fresnel, riflesso curvo, prisma discreto e bagliore al cursore (in pausa se inattivo).
+mat_frosted	Vetro satinato
+mat_label	Materiale attivo
+mat_liquid	Vetro liquido (Cristallo)
+menu_border	Stile Bordo
+menu_color	Tema Colore
+menu_corner	Raggio Angoli
+menu_direction	Direzione
+menu_frost	Opacità Vetro
+menu_language	Lingua
+menu_manage_order	Gestisci Ordine App...
+menu_material	Materiale vetro
+menu_reflection	Riflesso Acqua
+menu_scroll_mode	Modalità Scorrimento
+menu_speed	Velocità
+menu_tray_corner	Raggio Angoli
+menu_tray_refl	Riflesso Acqua
+menu_width	Larghezza
+mode_loop	Scorrimento Continuo
+mode_static	Fisso (Rotella Mouse)
+new_folder_menu	Nuova Cartella...
+open_filebox	Apri Box File
+order_done	Fatto
+order_title	Gestisci Ordine App
+paged_wheel_tip	Scorri con la rotellina per cambiare pagina
+perf_card_title	Prestazioni e FPS
+perf_fps_desc	Le animazioni usano il tempo reale (dt). Inattivo va automaticamente in pausa.
+perf_fps_label	Limite FPS (30 ~ Illimitato)
+perf_fps_unlimited	Illimitato
+perf_fps_unlimited_long	Illimitato (max monitor)
+perf_smooth_desc	Disattiva sfocatura DWM live e onde animate mantenendo vetro e testo nitido
+perf_smooth_title	Modalità fluida (basso consumo / iGPU)
+picker_border_title	Colore Bordo
+picker_color_title	Selettore Colore Live
+pin_desktop	Fissa sopra lo Sfondo
+pin_top	Sempre in Primo Piano
+popup_app_count	{0} app
+popup_empty	Nessuna icona — trascina qui i collegamenti
+popup_icon_tip	{0}\nClic: apri · Trascina: ordina · Tasto destro: menu
+refl_enable	Attiva Riflesso Acqua
+refl_high	Alta · Onde
+refl_low	Bassa · Statico
+refl_med	Media · Morbido
+restore_all	Ripristina Collegamenti
+startup	Avvia con Windows
+tray_check_update	Controlla aggiornamenti...
+tray_reset_all	Ripristina Posizioni
+tray_show_box	Mostra Box 3×3
+tray_show_dock	Mostra Barra Superiore
+upd_auto_desc	Mantiene intatti config.json e tutti gli stili (con ripristino .bak)
+upd_auto_title	Controlla e installa automaticamente
+upd_balloon_rollback	Aggiornamento fallito: versione precedente ripristinata.
+upd_balloon_success	Aggiornato a v{0}! Tutti i temi e le impostazioni sono stati mantenuti.
+upd_balloon_title	GlassDesk · Aggiornamento
+upd_btn_check	🔄 Controlla ora
+upd_btn_checking	Controllo...
+upd_card_title	Aggiornamento automatico (GitHub Releases)
+upd_int_168	Settimanale
+upd_int_24	Ogni 24h
+upd_int_48	Ogni 48h
+upd_interval_label	Frequenza
+upd_meta_line	Attuale: v{0}  ·  Ultimo controllo: {1}
+upd_mirror_desc	Usa prima GitHub ufficiale, poi mirror con verifica PE e SHA-256
+upd_mirror_title	Mirror di riserva
+upd_never_checked	Mai
+upd_status_applying	Verificato! Aggiornamento a v{0} e riavvio...
+upd_status_available	Versione v{0} disponibile (auto-aggiornamento spento)
+upd_status_checking	Controllo aggiornamenti su GitHub...
+upd_status_dl_err	Download non riuscito.
+upd_status_downloading	Download e verifica di v{0}...
+upd_status_failed	Errore: {0}
+upd_status_hash_err	Errore SHA-256: aggiornamento annullato.
+upd_status_latest	Hai già l'ultima versione (v{0})
+upd_status_need_admin	v{0} richiede i permessi di amministratore.
+upd_status_net_err	Impossibile raggiungere il server.
+upd_status_verify_err	Verifica integrità non riuscita.
+watchdog_desc	Guardia kernel 0% CPU che ripristina icone e ordine anche se terminato dal Task Manager
+watchdog_title	Watchdog ripristino chiusura forzata
