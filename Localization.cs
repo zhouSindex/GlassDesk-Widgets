@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using MediaFontFamily = System.Windows.Media.FontFamily;
 
 namespace GlassDesk
 {
@@ -7,10 +11,20 @@ namespace GlassDesk
     {
         public string Code { get; set; }
         public string NativeName { get; set; }
+        public string EnglishName { get; set; }
+        public bool IsComplete { get; set; }
+
         public LanguageDef(string code, string nativeName)
+            : this(code, nativeName, nativeName, false)
+        {
+        }
+
+        public LanguageDef(string code, string nativeName, string englishName, bool isComplete)
         {
             Code = code;
             NativeName = nativeName;
+            EnglishName = englishName;
+            IsComplete = isComplete;
         }
     }
 
@@ -18,28 +32,34 @@ namespace GlassDesk
     {
         public static readonly LanguageDef[] Languages = new LanguageDef[]
         {
-            new LanguageDef("zh-CN", "简体中文"),
-            new LanguageDef("zh-TW", "繁體中文"),
-            new LanguageDef("en",    "English"),
-            new LanguageDef("ja",    "日本語"),
-            new LanguageDef("ko",    "한국어"),
-            new LanguageDef("es",    "Español"),
-            new LanguageDef("fr",    "Français"),
-            new LanguageDef("de",    "Deutsch"),
-            new LanguageDef("ru",    "Русский"),
-            new LanguageDef("pt",    "Português"),
-            new LanguageDef("it",    "Italiano"),
-            new LanguageDef("vi",    "Tiếng Việt")
+            new LanguageDef("zh-CN", "简体中文",   "Simplified Chinese",  true),
+            new LanguageDef("zh-TW", "繁體中文",   "Traditional Chinese", true),
+            new LanguageDef("en",    "English",   "English",             true),
+            new LanguageDef("ja",    "日本語",     "Japanese",            false),
+            new LanguageDef("ko",    "한국어",     "Korean",              false),
+            new LanguageDef("es",    "Español",   "Spanish",             false),
+            new LanguageDef("fr",    "Français",  "French",              false),
+            new LanguageDef("de",    "Deutsch",   "German",              false),
+            new LanguageDef("ru",    "Русский",   "Russian",             false),
+            new LanguageDef("pt",    "Português", "Portuguese",          false),
+            new LanguageDef("it",    "Italiano",  "Italian",             false),
+            new LanguageDef("vi",    "Tiếng Việt","Vietnamese",          false)
         };
 
         private static string _current = "zh-CN";
         private static readonly Dictionary<string, Dictionary<string, string>> _tables = BuildTables();
+        private static readonly Dictionary<string, MediaFontFamily> _fontCache = new Dictionary<string, MediaFontFamily>(StringComparer.OrdinalIgnoreCase);
 
         public static string CurrentLanguage
         {
             get { return _current; }
             set
             {
+                if (string.Equals(value, "qps", StringComparison.OrdinalIgnoreCase))
+                {
+                    _current = "qps";
+                    return;
+                }
                 if (string.IsNullOrEmpty(value) || !_tables.ContainsKey(value))
                 {
                     _current = "zh-CN";
@@ -51,10 +71,107 @@ namespace GlassDesk
             }
         }
 
+        public static bool IsPseudoLocale
+        {
+            get { return string.Equals(_current, "qps", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        /// <summary>
+        /// Per-language font fallback stack (Group D6) preventing Japanese/Korean glyphs from rendering with Chinese metrics.
+        /// </summary>
+        public static MediaFontFamily GetUiFontFamily()
+        {
+            return GetFontFamilyFor(_current);
+        }
+
+        public static MediaFontFamily GetFontFamilyFor(string langCode)
+        {
+            string code = string.IsNullOrEmpty(langCode) ? "zh-CN" : langCode;
+            MediaFontFamily cached;
+            if (_fontCache.TryGetValue(code, out cached)) return cached;
+
+            string spec;
+            if (code.StartsWith("zh-TW", StringComparison.OrdinalIgnoreCase) || code.StartsWith("zh-HK", StringComparison.OrdinalIgnoreCase))
+                spec = "Segoe UI, Microsoft JhengHei UI, Microsoft YaHei UI";
+            else if (code.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+                spec = "Segoe UI, Microsoft YaHei UI";
+            else if (code.StartsWith("ja", StringComparison.OrdinalIgnoreCase))
+                spec = "Segoe UI, Yu Gothic UI, Meiryo UI, Microsoft YaHei UI";
+            else if (code.StartsWith("ko", StringComparison.OrdinalIgnoreCase))
+                spec = "Segoe UI, Malgun Gothic, Microsoft YaHei UI";
+            else
+                spec = "Segoe UI, Microsoft YaHei UI";
+
+            MediaFontFamily ff = new MediaFontFamily(spec);
+            _fontCache[code] = ff;
+            return ff;
+        }
+
+        public static CultureInfo GetUiCulture()
+        {
+            try
+            {
+                if (IsPseudoLocale) return CultureInfo.GetCultureInfo("en-US");
+                return CultureInfo.GetCultureInfo(_current);
+            }
+            catch
+            {
+                return CultureInfo.InvariantCulture;
+            }
+        }
+
+        public static string FormatDateTime(DateTime dt)
+        {
+            return dt.ToString("g", GetUiCulture());
+        }
+
+        /// <summary>
+        /// Honest translation coverage percentage against the full English master keyset (Group D6).
+        /// </summary>
+        public static int GetTranslationCoveragePercent(string langCode)
+        {
+            Dictionary<string, string> enTbl;
+            if (!_tables.TryGetValue("en", out enTbl) || enTbl.Count == 0) return 100;
+            if (string.Equals(langCode, "en", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(langCode, "zh-CN", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(langCode, "zh-TW", StringComparison.OrdinalIgnoreCase))
+                return 100;
+            Dictionary<string, string> cur;
+            if (!_tables.TryGetValue(langCode ?? "", out cur) || cur.Count == 0) return 0;
+            int translated = 0;
+            foreach (KeyValuePair<string, string> kv in enTbl)
+            {
+                string val;
+                if (cur.TryGetValue(kv.Key, out val) && !string.IsNullOrEmpty(val)) translated++;
+            }
+            int pct = (int)Math.Round(translated * 100.0 / enTbl.Count);
+            return Math.Max(1, Math.Min(99, pct));
+        }
+
+        /// <summary>
+        /// Expands English strings by ~40% wrapped in [...] while preserving {0} format placeholders for overflow testing (qps).
+        /// </summary>
+        public static string PseudoLocalize(string src)
+        {
+            if (string.IsNullOrEmpty(src)) return src ?? "";
+            int extra = Math.Max(3, (int)Math.Ceiling(src.Length * 0.40));
+            StringBuilder pad = new StringBuilder(extra);
+            const string glyphs = "ãẽĩõũâêîôû";
+            for (int i = 0; i < extra; i++) pad.Append(glyphs[i % glyphs.Length]);
+            // Keep format placeholders intact by appending expansion outside them
+            return "[" + src + " " + pad.ToString() + "]";
+        }
+
         public static string T(string key)
         {
             Dictionary<string, string> cur;
             string val;
+            if (IsPseudoLocale)
+            {
+                if (_tables.TryGetValue("en", out cur) && cur.TryGetValue(key, out val))
+                    return PseudoLocalize(val);
+                return PseudoLocalize(key);
+            }
             if (_tables.TryGetValue(_current, out cur) && cur.TryGetValue(key, out val))
             {
                 return val;
@@ -72,8 +189,48 @@ namespace GlassDesk
 
         public static string F(string key, params object[] args)
         {
-            try { return string.Format(T(key), args); }
+            try { return string.Format(GetUiCulture(), T(key), args); }
             catch { return T(key); }
+        }
+
+        /// <summary>
+        /// CLDR-aligned plural selector (.one / .few / .many / .other) supporting Slavic, Romance, Germanic & CJK rules.
+        /// </summary>
+        public static string GetPluralCategory(string langCode, int n)
+        {
+            int abs = Math.Abs(n);
+            string lc = (langCode ?? "en").ToLowerInvariant();
+            if (lc.StartsWith("zh") || lc.StartsWith("ja") || lc.StartsWith("ko") || lc.StartsWith("vi"))
+                return "other";
+            if (lc.StartsWith("ru") || lc.StartsWith("pl"))
+            {
+                int m10 = abs % 10;
+                int m100 = abs % 100;
+                if (m10 == 1 && m100 != 11) return "one";
+                if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "few";
+                return "many";
+            }
+            if (lc.StartsWith("fr") || lc.StartsWith("pt"))
+                return (abs == 0 || abs == 1) ? "one" : "other";
+            return (abs == 1) ? "one" : "other";
+        }
+
+        public static string Plural(string baseKey, int count)
+        {
+            string cat = GetPluralCategory(_current, count);
+            string exactKey = baseKey + "." + cat;
+            if (HasKey(exactKey)) return F(exactKey, count);
+            string otherKey = baseKey + ".other";
+            if (HasKey(otherKey)) return F(otherKey, count);
+            return F(baseKey, count);
+        }
+
+        public static bool HasKey(string key)
+        {
+            Dictionary<string, string> cur;
+            if (_tables.TryGetValue("en", out cur) && cur.ContainsKey(key)) return true;
+            if (_tables.TryGetValue("zh-CN", out cur) && cur.ContainsKey(key)) return true;
+            return false;
         }
 
         private static Dictionary<string, Dictionary<string, string>> BuildTables()
@@ -3501,6 +3658,218 @@ namespace GlassDesk
             cn["set_easter_reduce_flash_desc"] = "限制日冕耀斑与爆闪峰值曝光，柔和苦力怕爆炸闪光，适合光敏或夜间环境";
             tw["set_easter_reduce_flash_desc"] = "限制日冕耀斑與爆閃峰值曝光，柔和苦力怕爆炸閃光，適合光敏或夜間環境";
             en["set_easter_reduce_flash_desc"] = "Caps peak flare/flash exposure and softens Creeper blast flash for photosensitivity comfort";
+
+            // Group D & E: Redesigned 3-tab Settings (System / Appearance / Language), Danger Zone, 3-Step Wizard, Toasts
+            cn["set_nav_sys"] = "系统";
+            tw["set_nav_sys"] = "系統";
+            en["set_nav_sys"] = "System";
+            cn["set_nav_sys_sub"] = "启动、性能、显示、更新与数据恢复";
+            tw["set_nav_sys_sub"] = "啟動、效能、顯示、更新與資料還原";
+            en["set_nav_sys_sub"] = "Startup, performance, displays, updates & recovery";
+
+            cn["set_nav_app"] = "外观";
+            tw["set_nav_app"] = "外觀";
+            en["set_nav_app"] = "Appearance";
+            cn["set_nav_app_sub"] = "传送带与收纳箱布局、琉璃材质、主题与官方商店";
+            tw["set_nav_app_sub"] = "傳送帶與收納箱版面、琉璃材質、主題與官方商店";
+            en["set_nav_app_sub"] = "Widgets, glass materials, themes & official store";
+
+            cn["set_nav_lang"] = "语言";
+            tw["set_nav_lang"] = "語言";
+            en["set_nav_lang"] = "Language";
+            cn["set_nav_lang_sub"] = "界面语言与区域字体回退（切换即时生效）";
+            tw["set_nav_lang_sub"] = "介面語言與區域字型回退（切換即時生效）";
+            en["set_nav_lang_sub"] = "Interface language & regional typography (instant switch)";
+
+            cn["set_subtab_widgets_style"] = "组件与样式";
+            tw["set_subtab_widgets_style"] = "元件與樣式";
+            en["set_subtab_widgets_style"] = "Widgets & Style";
+            cn["set_subtab_themes_store"] = "主题与商店";
+            tw["set_subtab_themes_store"] = "主題與商店";
+            en["set_subtab_themes_store"] = "Themes & Store";
+
+            cn["set_card_startup"] = "启动与后台";
+            tw["set_card_startup"] = "啟動與背景";
+            en["set_card_startup"] = "Startup & Background";
+            cn["set_card_sound"] = "声音";
+            tw["set_card_sound"] = "聲音";
+            en["set_card_sound"] = "Sound";
+            cn["set_card_update"] = "自动更新";
+            tw["set_card_update"] = "自動更新";
+            en["set_card_update"] = "Updates";
+            cn["set_card_recovery"] = "恢复与向导";
+            tw["set_card_recovery"] = "還原與精靈";
+            en["set_card_recovery"] = "Recovery & Wizards";
+            cn["set_card_danger"] = "危险区";
+            tw["set_card_danger"] = "危險區";
+            en["set_card_danger"] = "Danger Zone";
+            cn["set_card_danger_sub"] = "以下操作会重置配置或卸载应用，不会删除文件收纳箱中的真实文件";
+            tw["set_card_danger_sub"] = "以下操作會重設設定或解除安裝，不會刪除檔案收納箱中的真實檔案";
+            en["set_card_danger_sub"] = "Resets preferences or uninstalls GlassDesk; real files in FileBox are never deleted";
+            cn["set_card_about"] = "关于与支持";
+            tw["set_card_about"] = "關於與支持";
+            en["set_card_about"] = "About & Support";
+
+            cn["set_card_dock_mgr"] = "传送带管理";
+            tw["set_card_dock_mgr"] = "傳送帶管理";
+            en["set_card_dock_mgr"] = "Conveyor Management";
+            cn["set_card_dock_disp"] = "传送带 · 显示";
+            tw["set_card_dock_disp"] = "傳送帶 · 顯示";
+            en["set_card_dock_disp"] = "Conveyor · Display";
+            cn["set_card_dock_motion"] = "传送带 · 运动";
+            tw["set_card_dock_motion"] = "傳送帶 · 運動";
+            en["set_card_dock_motion"] = "Conveyor · Motion";
+            cn["set_card_box_disp"] = "文件收纳箱 · 显示";
+            tw["set_card_box_disp"] = "檔案收納箱 · 顯示";
+            en["set_card_box_disp"] = "FileBox · Display";
+            cn["set_card_box_behavior"] = "文件收纳箱 · 行为";
+            tw["set_card_box_behavior"] = "檔案收納箱 · 行為";
+            en["set_card_box_behavior"] = "FileBox · Behavior";
+            cn["set_card_lang_ui"] = "界面语言";
+            tw["set_card_lang_ui"] = "介面語言";
+            en["set_card_lang_ui"] = "Interface Language";
+            cn["set_card_lang_info"] = "多语言说明";
+            tw["set_card_lang_info"] = "多語言說明";
+            en["set_card_lang_info"] = "Language Info";
+
+            cn["set_apply_effect_hint"] = "应用后生效";
+            tw["set_apply_effect_hint"] = "套用後生效";
+            en["set_apply_effect_hint"] = "Takes effect on Apply";
+            cn["set_dock_empty_hint"] = "当前没有传送带，点击右侧按钮新建一条。";
+            tw["set_dock_empty_hint"] = "目前沒有傳送帶，點擊右側按鈕新增一條。";
+            en["set_dock_empty_hint"] = "No conveyors yet. Create one to start organizing desktop apps.";
+            cn["set_dock_del_last_tip"] = "至少保留 1 条传送带，无法删除最后一条";
+            tw["set_dock_del_last_tip"] = "至少保留 1 條傳送帶，無法刪除最後一條";
+            en["set_dock_del_last_tip"] = "At least one conveyor must remain";
+            cn["set_dock_rename_short"] = "重命名";
+            tw["set_dock_rename_short"] = "重新命名";
+            en["set_dock_rename_short"] = "Rename";
+            cn["set_dock_current_prefix"] = "当前对象：{0}";
+            tw["set_dock_current_prefix"] = "目前物件：{0}";
+            en["set_dock_current_prefix"] = "Selected: {0}";
+            cn["set_box_open_err"] = "无法打开目录：{0}";
+            tw["set_box_open_err"] = "無法開啟目錄：{0}";
+            en["set_box_open_err"] = "Could not open folder: {0}";
+            cn["set_box_null_hint"] = "文件收纳箱配置不可用。";
+            tw["set_box_null_hint"] = "檔案收納箱設定不可用。";
+            en["set_box_null_hint"] = "FileBox configuration is unavailable.";
+
+            cn["set_row_reset_desc"] = "将外观、性能与开关恢复为出厂默认值（不删除收纳箱文件）";
+            tw["set_row_reset_desc"] = "將外觀、效能與開關重設為出廠預設值（不刪除收納箱檔案）";
+            en["set_row_reset_desc"] = "Restore default style, performance & toggles (keeps FileBox files)";
+            cn["set_row_uninst_desc"] = "安全还原已收纳的桌面快捷方式与任务栏外观后移除程序";
+            tw["set_row_uninst_desc"] = "安全還原已收納的桌面捷徑與工作列外觀後移除程式";
+            en["set_row_uninst_desc"] = "Restores desktop shortcuts & taskbar appearance before removing GlassDesk";
+
+            cn["set_row_setup_wiz_desc"] = "重新打开引导向导，调整风格、桌面收纳与任务栏联动";
+            tw["set_row_setup_wiz_desc"] = "重新開啟引導精靈，調整風格、桌面收納與工作列聯動";
+            en["set_row_setup_wiz_desc"] = "Re-open setup wizard for style, desktop collection & taskbar sync";
+            cn["set_row_import_wiz_desc"] = "从桌面选择需要导入到传送带的快捷方式";
+            tw["set_row_import_wiz_desc"] = "從桌面選擇需要匯入至傳送帶的捷徑";
+            en["set_row_import_wiz_desc"] = "Select desktop shortcuts to import into your conveyor";
+            cn["set_row_restore_all_desc"] = "将所有已收纳的快捷方式原位放回桌面，保留原文件名";
+            tw["set_row_restore_all_desc"] = "將所有已收納的捷徑原位放回桌面，保留原檔名";
+            en["set_row_restore_all_desc"] = "Restore all collected shortcuts back to your desktop";
+            cn["set_row_rec_mgr_desc"] = "查看每条快捷方式的备份来源、还原状态并单项重试";
+            tw["set_row_rec_mgr_desc"] = "檢視每條捷徑的備份來源、還原狀態並單項重試";
+            en["set_row_rec_mgr_desc"] = "Inspect managed shortcut provenance, restore status & retry";
+            cn["set_row_pin_layout_desc"] = "锁定当前桌面图标坐标快照，以便日后精准恢复";
+            tw["set_row_pin_layout_desc"] = "鎖定目前桌面圖示座標快照，以便日後精準還原";
+            en["set_row_pin_layout_desc"] = "Pin current desktop icon coordinates for exact recovery";
+
+            cn["set_lang_complete_badge"] = "完整支持";
+            tw["set_lang_complete_badge"] = "完整支援";
+            en["set_lang_complete_badge"] = "Complete";
+            cn["set_lang_community_badge"] = "社区翻译 · {0}%";
+            tw["set_lang_community_badge"] = "社群翻譯 · {0}%";
+            en["set_lang_community_badge"] = "Community · {0}%";
+            cn["set_lang_instant_hint"] = "3 种完整支持（简体中文 / 繁體中文 / English）+ 9 种社区语言（未翻译条目自动回退英文）。切换后界面即时生效，点击底部「应用」即可永久保存。";
+            tw["set_lang_instant_hint"] = "3 種完整支援（簡體中文 / 繁體中文 / English）+ 9 種社群語言（未翻譯條目自動回退英文）。切換後介面即時生效，點擊底部「套用」即可永久儲存。";
+            en["set_lang_instant_hint"] = "3 complete languages (zh-CN / zh-TW / en) + 9 community translations (untranslated items fall back to English). Switching previews immediately; click Apply to persist.";
+            cn["set_lang_contribute_btn"] = "参与社区翻译 (GitHub)";
+            tw["set_lang_contribute_btn"] = "參與社群翻譯 (GitHub)";
+            en["set_lang_contribute_btn"] = "Contribute Translations (GitHub)";
+
+            cn["set_files_count.one"] = "{0} 个文件";
+            tw["set_files_count.one"] = "{0} 個檔案";
+            en["set_files_count.one"] = "{0} file";
+            cn["set_files_count.other"] = "{0} 个文件";
+            tw["set_files_count.other"] = "{0} 個檔案";
+            en["set_files_count.other"] = "{0} files";
+
+            // Group E3/E4: Misclick guard, Undo toast, Multi-monitor recovery toast, 3-Step First-Run Wizard
+            cn["creeper_confirm_toast"] = "再点一次引爆苦力怕彩蛋（桌面图标将弹跳约 5 秒，按 Esc 随时还原）";
+            tw["creeper_confirm_toast"] = "再點一次引爆苦力怕彩蛋（桌面圖示將彈跳約 5 秒，按 Esc 隨時還原）";
+            en["creeper_confirm_toast"] = "Click again to detonate Creeper Easter egg (~5s desktop bounce, Esc to restore)";
+            cn["undo_toast_removed"] = "已移出「{0}」";
+            tw["undo_toast_removed"] = "已移出「{0}」";
+            en["undo_toast_removed"] = "Removed \"{0}\"";
+            cn["undo_toast_btn"] = "撤销";
+            tw["undo_toast_btn"] = "復原";
+            en["undo_toast_btn"] = "Undo";
+            cn["disp_recovered_toast"] = "显示器配置已变更，已将离开屏幕的组件按比例移回主屏";
+            tw["disp_recovered_toast"] = "顯示器設定已變更，已將離開螢幕的元件按比例移回主螢幕";
+            en["disp_recovered_toast"] = "Display layout changed; off-screen widgets were moved proportionally to the primary monitor";
+
+            cn["wiz3_title"] = "欢迎使用琉璃桌面 GlassDesk";
+            tw["wiz3_title"] = "歡迎使用琉璃桌面 GlassDesk";
+            en["wiz3_title"] = "Welcome to GlassDesk";
+            cn["wiz3_step1_title"] = "1. 选择桌面风格";
+            tw["wiz3_step1_title"] = "1. 選擇桌面風格";
+            en["wiz3_step1_title"] = "1. Choose Your Style";
+            cn["wiz3_step1_desc"] = "挑选一套喜欢的毛玻璃质感，之后随时可在设置中心自由切换与微调。";
+            tw["wiz3_step1_desc"] = "挑選一套喜歡的毛玻璃質感，之後隨時可在設定中心自由切換與微調。";
+            en["wiz3_step1_desc"] = "Pick a glass look to start with — you can customize everything later in Settings.";
+            cn["wiz3_style_liquid_title"] = "极简液态";
+            tw["wiz3_style_liquid_title"] = "極簡液態";
+            en["wiz3_style_liquid_title"] = "Minimal Liquid";
+            cn["wiz3_style_liquid_desc"] = "通透高光液态玻璃，清爽不遮挡壁纸";
+            tw["wiz3_style_liquid_desc"] = "通透高光液態玻璃，清爽不遮擋桌布";
+            en["wiz3_style_liquid_desc"] = "Crisp translucent liquid glass that lets your wallpaper shine";
+            cn["wiz3_style_frosted_title"] = "柔光磨砂";
+            tw["wiz3_style_frosted_title"] = "柔光磨砂";
+            en["wiz3_style_frosted_title"] = "Soft Frosted";
+            cn["wiz3_style_frosted_desc"] = "柔和磨砂亚克力，深浅壁纸下均有高对比度";
+            tw["wiz3_style_frosted_desc"] = "柔和磨砂壓克力，深淺桌布下均有高對比度";
+            en["wiz3_style_frosted_desc"] = "Balanced frosted acrylic with reliable legibility on any wallpaper";
+            cn["wiz3_style_starry_title"] = "星辰昼夜";
+            tw["wiz3_style_starry_title"] = "星辰晝夜";
+            en["wiz3_style_starry_title"] = "Starry Day & Night";
+            cn["wiz3_style_starry_desc"] = "白天金色日冕、夜晚紫晶银河，随昼夜自动流转";
+            tw["wiz3_style_starry_desc"] = "白天金色日冕、夜晚紫晶銀河，隨晝夜自動流轉";
+            en["wiz3_style_starry_desc"] = "Golden solar corona by day and amethyst galaxy by night";
+
+            cn["wiz3_step2_title"] = "2. 桌面快捷方式收纳";
+            tw["wiz3_step2_title"] = "2. 桌面捷徑收納";
+            en["wiz3_step2_title"] = "2. Desktop Shortcuts";
+            cn["wiz3_step2_desc"] = "选择是否将桌面快捷方式导入传送带。所有收纳记录均受原子备份保护，随时可一键原位还原，绝不删除真实文件。";
+            tw["wiz3_step2_desc"] = "選擇是否將桌面捷徑匯入傳送帶。所有收納紀錄均受原子備份保護，隨時可一鍵原位還原，絕不刪除真實檔案。";
+            en["wiz3_step2_desc"] = "Choose how to import desktop shortcuts. Every managed shortcut can be restored to its exact original spot in 1 click.";
+            cn["wiz3_step2_assurance"] = "安全承诺：仅处理勾选的快捷方式，随时可在托盘「恢复桌面」一键原位还原。";
+            tw["wiz3_step2_assurance"] = "安全承諾：僅處理勾選的捷徑，隨時可在工作列「還原桌面」一鍵原位還原。";
+            en["wiz3_step2_assurance"] = "Safety promise: only selected shortcuts are touched, with 1-click lossless restore anytime from the tray.";
+
+            cn["wiz3_step3_title"] = "3. 任务栏联动与启动方式";
+            tw["wiz3_step3_title"] = "3. 工作列聯動與啟動方式";
+            en["wiz3_step3_title"] = "3. Taskbar Sync & Startup";
+            cn["wiz3_step3_desc"] = "决定是否将系统任务栏与琉璃桌面配色联动（默认关闭），以及运行方式。";
+            tw["wiz3_step3_desc"] = "決定是否將系統工作列與琉璃桌面配色聯動（預設關閉），以及執行方式。";
+            en["wiz3_step3_desc"] = "Decide whether to sync Windows taskbar styling (off by default) and choose portable or installed mode.";
+            cn["wiz3_tb_title"] = "开启任务栏外观联动（默认关闭）";
+            tw["wiz3_tb_title"] = "開啟工作列外觀聯動（預設關閉）";
+            en["wiz3_tb_title"] = "Enable Taskbar Appearance Sync (Off by default)";
+            cn["wiz3_tb_desc"] = "开启后会修改 Windows 系统强调色以匹配琉璃材质，程序退出或卸载时会自动还原为原系统配色。";
+            tw["wiz3_tb_desc"] = "開啟後會修改 Windows 系統強調色以匹配琉璃材質，程式退出或解除安裝時會自動還原為原系統配色。";
+            en["wiz3_tb_desc"] = "Modifies Windows Accent color to match glass tint; automatically restored to your original palette on exit or uninstall.";
+            cn["wiz3_skip_btn"] = "跳过此步";
+            tw["wiz3_skip_btn"] = "略過此步";
+            en["wiz3_skip_btn"] = "Skip";
+            cn["wiz3_finish_btn"] = "开始使用琉璃桌面";
+            tw["wiz3_finish_btn"] = "開始使用琉璃桌面";
+            en["wiz3_finish_btn"] = "Start Using GlassDesk";
+            cn["wiz3_full_opts_link"] = "需要自定义安装目录、性能档位或逐项勾选？打开完整 7 步高级向导";
+            tw["wiz3_full_opts_link"] = "需要自訂安裝目錄、效能檔位或逐項勾選？開啟完整 7 步進階精靈";
+            en["wiz3_full_opts_link"] = "Need custom install directory, performance tier, or per-item selection? Open full 7-step setup";
         }
 
         private static void PutV15(

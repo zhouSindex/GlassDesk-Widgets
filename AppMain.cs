@@ -1539,7 +1539,7 @@ namespace GlassDesk
 
         public void OpenSettingsWithFestivalPreview(bool enabled, string mode)
         {
-            OpenSettingsWindowForTarget(2, "global", null);
+            OpenSettingsWindowForTarget(SettingsWindow.TabAppearance, "global", null);
             if (_settingsWin != null)
             {
                 _settingsWin.StageFestivalPreview(enabled, mode);

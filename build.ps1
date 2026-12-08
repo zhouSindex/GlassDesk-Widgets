@@ -48,6 +48,7 @@ $cscArgs = @(
     "/r:$wpf\PresentationCore.dll",
     "/r:$wpf\PresentationFramework.dll",
     (Join-Path $dir 'Localization.cs'),
+    (Join-Path $dir 'DesignTokens.cs'),
     (Join-Path $dir 'Core.cs'),
     (Join-Path $dir 'DesktopLayoutManager.cs'),
     (Join-Path $dir 'DataSafetyWindows.cs'),

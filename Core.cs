@@ -88,6 +88,13 @@ namespace GlassDesk
             Write("ERROR", area, message, ex);
         }
 
+        // Category A cosmetic/audio non-fatal exception logger (replaces bare empty catches)
+        public static void Swallow(Exception ex, string area)
+        {
+            if (ex == null) return;
+            Write("DEBUG", area ?? "Swallow", "Non-fatal exception handled", ex);
+        }
+
         private static void Write(string level, string area, string message, Exception ex)
         {
             try
@@ -862,6 +869,16 @@ namespace GlassDesk
         [DataMember]
         public ThemeSettings LocalTheme { get; set; }
 
+        // Group E4: Per-monitor relative position memory (backward-compatible with Left/Top)
+        [DataMember]
+        public string MonitorDeviceName { get; set; }
+
+        [DataMember]
+        public double RelWorkX { get; set; }
+
+        [DataMember]
+        public double RelWorkY { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -876,6 +893,9 @@ namespace GlassDesk
             StaticPagedMode = false;
             DrawerMode = false;
             ExcludedShortcutNames = new List<string>();
+            MonitorDeviceName = "";
+            RelWorkX = -1.0;
+            RelWorkY = -1.0;
         }
 
         public static DockSettings CreateDefault()
@@ -898,7 +918,7 @@ namespace GlassDesk
             d.Paused = false;
             d.WaterReflection = false;
             d.ReflectionQuality = "high";
-            d.CornerRadius = 23.0;
+            d.CornerRadius = 24.0;
             d.AutoCollectAndRestoreDesktop = false; // Safe default: never remove newly added desktop shortcuts unless explicitly opted in
             d.WatchdogRestoreOnKill = true;
             d.LoopScrolling = false;
@@ -906,6 +926,9 @@ namespace GlassDesk
             d.DrawerMode = false;
             d.ExcludedShortcutNames = new List<string>();
             d.LocalTheme = ThemeSettings.CreateDefault();
+            d.MonitorDeviceName = "";
+            d.RelWorkX = -1.0;
+            d.RelWorkY = -1.0;
             return d;
         }
     }
@@ -949,12 +972,25 @@ namespace GlassDesk
         [DataMember]
         public ThemeSettings LocalTheme { get; set; }
 
+        // Group E4: Per-monitor relative position memory
+        [DataMember]
+        public string MonitorDeviceName { get; set; }
+
+        [DataMember]
+        public double RelWorkX { get; set; }
+
+        [DataMember]
+        public double RelWorkY { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
             SidebarMode = true;
             SidebarSide = "right";
             DropActionDefault = "ask";
+            MonitorDeviceName = "";
+            RelWorkX = -1.0;
+            RelWorkY = -1.0;
         }
 
         public static FileBoxSettings CreateDefault()
@@ -973,6 +1009,9 @@ namespace GlassDesk
             f.SidebarSide = "right";
             f.DropActionDefault = "ask";
             f.LocalTheme = ThemeSettings.CreateDefault();
+            f.MonitorDeviceName = "";
+            f.RelWorkX = -1.0;
+            f.RelWorkY = -1.0;
             return f;
         }
     }
@@ -1005,6 +1044,10 @@ namespace GlassDesk
         [DataMember]
         public bool ReducedFlashMode { get; set; }
 
+        // Group E3: Remember first Creeper blast confirmation so accidental single-click never hijacks desktop
+        [DataMember]
+        public bool CreeperClickConfirmed { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1015,6 +1058,7 @@ namespace GlassDesk
             DecorScalePercent = 60;
             EasterEggsEnabled = true;
             ReducedFlashMode = false;
+            CreeperClickConfirmed = false;
         }
 
         public static FestivalSettings CreateDefault()
@@ -1028,6 +1072,7 @@ namespace GlassDesk
             f.RegionOverride = "auto";
             f.EasterEggsEnabled = true;
             f.ReducedFlashMode = false;
+            f.CreeperClickConfirmed = false;
             return f;
         }
 
@@ -1041,6 +1086,7 @@ namespace GlassDesk
             c.DecorScalePercent = this.DecorScalePercent;
             c.EasterEggsEnabled = this.EasterEggsEnabled;
             c.ReducedFlashMode = this.ReducedFlashMode;
+            c.CreeperClickConfirmed = this.CreeperClickConfirmed;
             return c;
         }
 
@@ -2122,6 +2168,41 @@ namespace GlassDesk
         {
             string err;
             TrySave(cfg, out err);
+        }
+
+        /// <summary>
+        /// Group D3/D5: Persists ONLY support-prompt state to on-disk config.json without flushing
+        /// unrelated live-preview draft edits currently open in SettingsWindow.
+        /// </summary>
+        public static bool SaveSupportStateOnly(string newState)
+        {
+            if (ConfigReadOnlyBecauseNewerSchema || ConfigRecoveryLockActive) return false;
+            try
+            {
+                lock (SaveIoLock)
+                {
+                    if (!File.Exists(ConfigPath)) return false;
+                    byte[] raw = File.ReadAllBytes(ConfigPath);
+                    GlassDeskConfig diskCfg = null;
+                    using (MemoryStream ms = new MemoryStream(raw))
+                    {
+                        DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
+                        diskCfg = ser.ReadObject(ms) as GlassDeskConfig;
+                    }
+                    if (diskCfg == null) return false;
+                    diskCfg.SupportPromptState = newState ?? "";
+                    diskCfg.PendingSupportPrompt = false;
+                    string json = SerializeConfig(diskCfg);
+                    long seq = Interlocked.Increment(ref _saveSequence);
+                    string err;
+                    return WriteJsonAtomicLocked(json, seq, out err);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn("Config.SupportOnly", "Failed to save support state independently", ex);
+                return false;
+            }
         }
 
         public static bool TrySave(GlassDeskConfig cfg, out string error)
