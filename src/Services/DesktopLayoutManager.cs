@@ -2172,7 +2172,8 @@ namespace GlassDesk
                     return;
                 }
 
-                // Always restore any native Windows taskbar backup on crash / force-kill
+                // Always restore any native Windows taskbar backup AND taskbar visibility on crash / force-kill!
+                try { SystemTaskbarManager.RestoreOriginalTaskbarState(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                 try { ThemeEngine.RestoreTaskbar(false, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                 // Main process was force-killed (Task Manager) or crashed -> ALWAYS restore any already-collected shortcuts

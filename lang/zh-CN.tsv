@@ -138,6 +138,9 @@ drop_mode_copy	复制到收纳箱
 drop_mode_move	移动到收纳箱
 drop_mode_shortcut	仅创建入口
 easter_exit_hint	鼠标左键点击任意处或按 Esc 立即退出恢复
+egg_hint_creeper_esc	单击左键或按 Esc 立即还原桌面图标
+egg_hint_next_close	再次单击左键散场关闭 · Esc 退出
+egg_hint_next_text	单击左键切换祝福文字 · Esc 退出
 exit_app	退出琉璃桌面
 feather_dlg_label	雾化边缘融合程度
 feather_dlg_title	雾化描边融合度（拖动实时预览）
@@ -207,6 +210,8 @@ menu_corner	圆角曲率
 menu_dir_left	向左滚动
 menu_dir_right	向右滚动
 menu_direction	滚动方向
+menu_dock_scale	整体缩放比例
+menu_dock_scale_auto	自适应当前屏幕 ({0}%)
 menu_festival	节日氛围主题
 menu_frost	磨砂透明度
 menu_language	语言 / Language
@@ -225,6 +230,7 @@ menu_speed_fast	轻快流动
 menu_speed_med	柔和适中（推荐）
 menu_speed_slow	舒缓慢速
 menu_speed_turbo	高速传送
+menu_sys_tb_mode	系统任务栏
 menu_tray_corner	传送带圆角曲率
 menu_tray_refl	传送带水面倒影
 menu_undo_reorder	撤销上次排序 (Ctrl+Z)
@@ -434,6 +440,8 @@ set_disp_summary	已检测到 {0} 台显示器 · 主屏工作区 {1}×{2} DIP �
 set_display_mode	显示模式
 set_dock_autocollect_desc	还原时绝不覆盖桌面已有同名不同文件，并自动刷新图标缓存
 set_dock_autocollect_title	启动自动收纳桌面图标，退出原位还原
+set_dock_autoscale_desc	根据当前显示器工作区尺寸自动匹配最舒适的传送带整体比例，跨屏或改分辨率时自动重算
+set_dock_autoscale_title	自适应屏幕比例
 set_dock_badge_desc	在传送带左上角显示极简名牌（双击名牌也可直接重命名）
 set_dock_badge_title	显示左上角名称标签
 set_dock_basic_card	显示与窗口行为（{0}）
@@ -449,6 +457,8 @@ set_dock_dir_right	向右滚动
 set_dock_edit_style_btn	前往定制「{0}」专属外观...
 set_dock_empty_hint	当前没有传送带，点击右侧按钮新建一条。
 set_dock_fallback_name	传送带 {0}
+set_dock_genie_desc	前台应用再点传送带图标时以神灯收口动画吸入图标并最小化，最小化后点图标反向弹出；多窗口弹出预览列表，Shift+点击直接开新实例
+set_dock_genie_title	点击运行中图标时流畅动画收回 / 弹出窗口
 set_dock_lock_desc	防止误拖动改变自由悬浮位置（仍可拖左右边缘调宽度）
 set_dock_lock_title	锁定传送带位置
 set_dock_mgr_card	多传送带管理（当前共 {0} 条 · 最少保留 1 条）
@@ -473,6 +483,8 @@ set_dock_run_loop	无限循环滚动
 set_dock_run_mode	运行模式
 set_dock_run_paged	循环分页（滚轮翻页）
 set_dock_run_static	静止滚轮浏览
+set_dock_scale_auto_fmt	当前屏幕自适应：{0}%（拖动滑块将切换为手动比例）
+set_dock_scale_label	传送带整体缩放比例
 set_dock_scroll_card	滚动、分页与速度
 set_dock_select_label	选择要配置的传送带
 set_dock_speed_label	滚动速度
@@ -588,6 +600,13 @@ set_store_phase3_desc	后续将通过 GitHub 官方 catalog.json 按需获取主
 set_store_phase3_title	官方主题商店将在第 3 期上线
 set_subtab_themes_store	主题与商店
 set_subtab_widgets_style	组件与样式
+set_sys_tb_autohide	隐藏（贴边呼出）
+set_sys_tb_card_title	系统任务栏显示
+set_sys_tb_hide	关闭（完全隐藏）
+set_sys_tb_hotkey_hint	应急恢复快捷键：随时按 Ctrl+Alt+T 一键恢复 Windows 系统任务栏；退出程序、卸载或异常终止时看门狗也会自动还原。
+set_sys_tb_keep	保留
+set_sys_tb_mode_desc	保留=系统原样；隐藏=开启自动隐藏（鼠标贴底呼出）；关闭=彻底隐藏主副屏系统任务栏（退出、崩溃或按 Ctrl+Alt+T 必恢复）
+set_sys_tb_mode_label	Windows 系统任务栏模式
 set_tag_custom	独立
 set_tag_follow_sys	跟随系统
 set_theme_clear_cache	清理预览缓存
@@ -823,6 +842,9 @@ store_status_downloading_short	下载中…
 sweep_desktop	一键收纳桌面现有文件/文件夹...
 sync_all	传送带与文件收纳箱样式同步
 sync_taskbar	同时联动 Windows 底部任务栏样式
+sys_tb_hide_notice_msg	主屏与副屏的系统任务栏已暂时关闭，由琉璃桌面传送带接管。\n\n安全保障：\n• 随时按快捷键 Ctrl+Alt+T 可一键立即恢复系统任务栏\n• 可通过传送带右上角齿轮或右键菜单随时切回「保留」或「隐藏」\n• 退出琉璃桌面、卸载或进程意外崩溃时，都会自动恢复系统任务栏
+sys_tb_hide_notice_title	已关闭 Windows 系统任务栏
+sys_tb_restored_toast	已通过快捷键恢复 Windows 系统任务栏
 tray_check_update	检查更新...
 tray_move_to_primary	将组件移回主屏
 tray_open_cfg	打开软件配置与数据目录
@@ -894,6 +916,12 @@ upd_status_verify_err	更新文件完整性校验失败，已取消替换。
 upd_status_version_mismatch	安装包内部版本号与发布标签不一致，已拒绝安装。
 watchdog_desc	启用单文件 0% CPU 内核等待守护：即使在任务管理器强制结束进程或意外崩溃，也会自动原位还原快捷方式并刷新图标
 watchdog_title	强杀进程守护还原（任务管理器结束任务兜底）
+win_picker_active_tag	当前前台 · 点此收回
+win_picker_min_all	全部收回最小化
+win_picker_minimized_tag	已最小化
+win_picker_new_instance	+ 新建窗口
+win_picker_shift_tip	提示：按住 Shift 点击图标可直接启动新实例
+win_picker_title	{0} · {1} 个窗口
 wiz3_finish_btn	开始使用琉璃桌面
 wiz3_full_opts_link	需要自定义安装目录、性能档位或逐项勾选？打开完整 7 步高级向导
 wiz3_skip_btn	跳过此步

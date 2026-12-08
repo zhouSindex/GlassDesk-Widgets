@@ -357,6 +357,8 @@ namespace GlassDesk
         public int Direction;
         public bool AutoCollectAndRestoreDesktop;
         public bool WatchdogRestoreOnKill;
+        public bool AutoScaleToScreen;
+        public int ScalePercent;
 
         public static DockBehaviorSnapshot FromDock(DockSettings d)
         {
@@ -375,7 +377,9 @@ namespace GlassDesk
                 Speed = d.Speed,
                 Direction = d.Direction,
                 AutoCollectAndRestoreDesktop = d.AutoCollectAndRestoreDesktop,
-                WatchdogRestoreOnKill = d.WatchdogRestoreOnKill
+                WatchdogRestoreOnKill = d.WatchdogRestoreOnKill,
+                AutoScaleToScreen = d.AutoScaleToScreen,
+                ScalePercent = d.ScalePercent
             };
         }
     }
@@ -389,6 +393,8 @@ namespace GlassDesk
         public string Language;
         public bool StartupEnabled;
         public bool StartExpandedOnBoot;
+        public string SystemTaskbarMode;
+        public bool WindowGenieAnimationEnabled;
         public string PerfPreset;
         public string PerfCustomBase;
         public int PerfTargetFps;
@@ -417,6 +423,8 @@ namespace GlassDesk
             if (cfg == null) return;
             Language = cfg.Language ?? "zh-CN";
             StartExpandedOnBoot = cfg.StartExpandedOnBoot;
+            SystemTaskbarMode = string.IsNullOrEmpty(cfg.SystemTaskbarMode) ? "keep" : cfg.SystemTaskbarMode;
+            WindowGenieAnimationEnabled = cfg.WindowGenieAnimationEnabled;
             PerformanceSettings p = cfg.Performance ?? PerformanceSettings.CreateDefault();
             PerfPreset = p.Preset ?? RenderPerformance.TierBalanced;
             PerfCustomBase = p.CustomBasePreset ?? RenderPerformance.TierBalanced;
@@ -478,6 +486,8 @@ namespace GlassDesk
             int n = 0;
             if (draftStartupEnabled != StartupEnabled) n++;
             if (cfg.StartExpandedOnBoot != StartExpandedOnBoot) n++;
+            if (!string.Equals(cfg.SystemTaskbarMode ?? "keep", SystemTaskbarMode ?? "keep", StringComparison.OrdinalIgnoreCase)) n++;
+            if (cfg.WindowGenieAnimationEnabled != WindowGenieAnimationEnabled) n++;
             if (!string.Equals(cfg.Language ?? "zh-CN", Language ?? "zh-CN", StringComparison.OrdinalIgnoreCase)) n++;
             PerformanceSettings p = cfg.Performance;
             if (p != null)
@@ -525,6 +535,7 @@ namespace GlassDesk
                     if (d.Direction != s.Direction) n++;
                     if (d.AutoCollectAndRestoreDesktop != s.AutoCollectAndRestoreDesktop) n++;
                     if (d.WatchdogRestoreOnKill != s.WatchdogRestoreOnKill) n++;
+                    if (d.AutoScaleToScreen != s.AutoScaleToScreen || d.ScalePercent != s.ScalePercent) n++;
                 }
             }
             return n;
@@ -537,6 +548,11 @@ namespace GlassDesk
             AppDataStore.RunWithoutSaving(delegate
             {
                 cfg.StartExpandedOnBoot = StartExpandedOnBoot;
+                cfg.WindowGenieAnimationEnabled = WindowGenieAnimationEnabled;
+                if (!string.Equals(cfg.SystemTaskbarMode ?? "keep", SystemTaskbarMode ?? "keep", StringComparison.OrdinalIgnoreCase))
+                {
+                    host.SetSystemTaskbarMode(SystemTaskbarMode ?? "keep", false, false);
+                }
                 if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
                 cfg.Performance.Preset = PerfPreset;
                 cfg.Performance.CustomBasePreset = PerfCustomBase;
@@ -602,6 +618,7 @@ namespace GlassDesk
                         bool hideChanged = d.HideAppNames != s.HideAppNames;
                         bool badgeChanged = d.ShowNameBadge != s.ShowNameBadge;
                         bool scrollChanged = d.LoopScrolling != s.LoopScrolling || d.StaticPagedMode != s.StaticPagedMode;
+                        bool scaleChanged = d.AutoScaleToScreen != s.AutoScaleToScreen || d.ScalePercent != s.ScalePercent;
 
                         d.Paused = s.Paused;
                         d.Speed = s.Speed;
@@ -617,6 +634,7 @@ namespace GlassDesk
                             if (hideChanged) dw.SetHideAppNames(s.HideAppNames);
                             if (badgeChanged) dw.SetShowNameBadge(s.ShowNameBadge);
                             if (scrollChanged) dw.SetScrollMode(s.LoopScrolling, s.StaticPagedMode);
+                            if (scaleChanged) dw.SetScaleSettings(s.AutoScaleToScreen, s.ScalePercent, false);
                             if (pinChanged) dw.ApplyPinMode();
                             if (lockChanged) dw.SetLocked(s.Locked);
                             dw.UpdateRenderingLoopState();
@@ -630,6 +648,8 @@ namespace GlassDesk
                             d.ShowNameBadge = s.ShowNameBadge;
                             d.LoopScrolling = s.LoopScrolling;
                             d.StaticPagedMode = s.StaticPagedMode;
+                            d.AutoScaleToScreen = s.AutoScaleToScreen;
+                            d.ScalePercent = s.ScalePercent;
                         }
                     }
                 }
@@ -2915,7 +2935,7 @@ namespace GlassDesk
                 UpdatePerfRuntimeBanner();
             });
 
-            // Card 3: Display & Position (Row-style actions, Reset at bottom)
+            // Card 3: Display & Position (including Windows System Taskbar Keep / Auto-Hide / Off + Multi-Monitor Recovery)
             int screenCount = 1;
             try { screenCount = Forms.Screen.AllScreens.Length; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             double dpiX, dpiY;
@@ -2923,6 +2943,24 @@ namespace GlassDesk
             Rect priWa = NativeMethods.GetPrimaryWorkAreaDip(this);
             string dispSummary = L.F("set_disp_summary", screenCount, (int)Math.Round(priWa.Width), (int)Math.Round(priWa.Height), (int)Math.Round(dpiX * 100.0));
             StackPanel dispCard = AddCard(L.T("set_grp_display_title"), dispSummary, true);
+
+            string[] tbModeKeys = new string[] { SystemTaskbarManager.ModeKeep, SystemTaskbarManager.ModeAutoHide, SystemTaskbarManager.ModeHide };
+            string curTbMode = SystemTaskbarManager.NormalizeMode(cfg.SystemTaskbarMode);
+            int tbIdx = (curTbMode == SystemTaskbarManager.ModeAutoHide) ? 1 : ((curTbMode == SystemTaskbarManager.ModeHide) ? 2 : 0);
+            AddPillGroupRow(dispCard, L.T("set_sys_tb_mode_label"),
+                new string[] { L.T("set_sys_tb_keep"), L.T("set_sys_tb_autohide"), L.T("set_sys_tb_hide") },
+                tbIdx, delegate(int idx)
+            {
+                string picked = tbModeKeys[Math.Max(0, Math.Min(2, idx))];
+                RunSystemLivePreview(delegate
+                {
+                    _host.SetSystemTaskbarMode(picked, true, false);
+                });
+            });
+            TextBlock tbHint = Txt(L.T("set_sys_tb_mode_desc") + "\n" + L.T("set_sys_tb_hotkey_hint"), DesignTokens.FontCaption, TextSecondary, 4);
+            tbHint.Margin = new Thickness(0, 0, 0, DesignTokens.Space3);
+            dispCard.Children.Add(tbHint);
+
             AddActionRow(dispCard, L.T("tray_move_to_primary"), null, L.T("tray_move_to_primary"), true, false, IconTarget, delegate { _host.MoveAllWidgetsToPrimaryScreen(); });
             AddActionRow(dispCard, L.T("set_dock_center_btn"), null, L.T("set_dock_center_btn"), false, false, IconTarget, delegate { if (dockWin != null) dockWin.ResetPositionToTopCenter(); });
             AddActionRow(dispCard, L.T("set_box_snap_btn"), null, L.T("set_box_snap_btn"), false, false, IconTarget, delegate { if (_host.BoxWin != null) _host.BoxWin.SnapToTopRight(); });
@@ -3387,6 +3425,54 @@ namespace GlassDesk
                             if (activeDockWin != null) activeDockWin.SetLocked(v);
                             else visualDock.Locked = v;
                         });
+                    });
+
+                    // Adaptive Screen Scale + Manual 60%-150% Proportional Scaling
+                    int curAutoPct = (activeDockWin != null)
+                        ? activeDockWin.ComputeAdaptiveScaleForCurrentScreen()
+                        : DisplayPositionHelper.ComputeAdaptiveDockScalePercent(NativeMethods.GetPrimaryWorkAreaDip(this));
+                    TextBlock autoScaleHint = Txt(L.F("set_dock_scale_auto_fmt", curAutoPct), DesignTokens.FontCaption, TextSecondary, 2);
+                    autoScaleHint.Visibility = visualDock.AutoScaleToScreen ? Visibility.Visible : Visibility.Collapsed;
+                    autoScaleHint.Margin = new Thickness(0, 0, 0, DesignTokens.Space2);
+
+                    AddToggleRow(dockDispCard, L.T("set_dock_autoscale_title"), L.T("set_dock_autoscale_desc"), visualDock.AutoScaleToScreen, delegate(bool v)
+                    {
+                        RunSystemLivePreview(delegate
+                        {
+                            if (activeDockWin != null) activeDockWin.SetScaleSettings(v, visualDock.ScalePercent, false);
+                            else visualDock.AutoScaleToScreen = v;
+                        });
+                        autoScaleHint.Visibility = v ? Visibility.Visible : Visibility.Collapsed;
+                    });
+                    dockDispCard.Children.Add(autoScaleHint);
+
+                    AddLiveSliderWithPills(
+                        dockDispCard, L.T("set_dock_scale_label"),
+                        60, 150, visualDock.AutoScaleToScreen ? curAutoPct : visualDock.ScalePercent, "%",
+                        new int[] { 75, 90, 100, 115, 130 },
+                        delegate(int v)
+                        {
+                            autoScaleHint.Visibility = Visibility.Collapsed;
+                            RunSystemLivePreview(delegate
+                            {
+                                if (activeDockWin != null) activeDockWin.SetScaleSettings(false, v, true);
+                                else { visualDock.AutoScaleToScreen = false; visualDock.ScalePercent = v; }
+                            });
+                        },
+                        delegate(int v)
+                        {
+                            autoScaleHint.Visibility = Visibility.Collapsed;
+                            RunSystemLivePreview(delegate
+                            {
+                                if (activeDockWin != null) activeDockWin.SetScaleSettings(false, v, false);
+                                else { visualDock.AutoScaleToScreen = false; visualDock.ScalePercent = v; }
+                            });
+                        },
+                        5);
+
+                    AddToggleRow(dockDispCard, L.T("set_dock_genie_title"), L.T("set_dock_genie_desc"), cfg.WindowGenieAnimationEnabled, delegate(bool v)
+                    {
+                        RunSystemLivePreview(delegate { cfg.WindowGenieAnimationEnabled = v; });
                     });
 
                     // Widget Card 3: Conveyor Motion (in-place collapsible loop panel — zero full-page rebuild!)

@@ -33,6 +33,7 @@ namespace GlassDesk
         public UIElement ReflectionHost { get; set; }
         public TranslateTransform MediumWaveTransform { get; set; }
         public TranslateTransform[] RippleSliceTransforms { get; set; }
+        public Border RunningDot { get; set; }
         public double BaseX { get; set; }
     }
 
@@ -41,13 +42,41 @@ namespace GlassDesk
         private const double BaseDockHeight = 92.0;
         private const double ReflectionDockHeight = 110.0;
         private const double ReflectionVisualHeight = 20.0;
+        private int _cachedAdaptiveScalePercent = 100;
+
+        public int EffectiveScalePercent
+        {
+            get
+            {
+                if (_dockCfg == null) return 100;
+                int pct = _dockCfg.AutoScaleToScreen ? _cachedAdaptiveScalePercent : _dockCfg.ScalePercent;
+                return Math.Max(60, Math.Min(150, pct));
+            }
+        }
+
+        public double EffectiveScale
+        {
+            get { return EffectiveScalePercent / 100.0; }
+        }
+
+        private double ScaledReflectionVisualHeight
+        {
+            get { return Math.Max(10.0, Math.Round(ReflectionVisualHeight * EffectiveScale)); }
+        }
 
         private double SlotPitch
         {
-            get { return (_dockCfg != null && _dockCfg.HideAppNames) ? 66.0 : 78.0; }
+            get
+            {
+                double basePitch = (_dockCfg != null && _dockCfg.HideAppNames) ? 66.0 : 78.0;
+                return Math.Max(42.0, Math.Round(basePitch * EffectiveScale));
+            }
         }
 
         private static readonly SolidColorBrush SlotRestBg = CreateFrozenBrush(0, 255, 255, 255);
+        private static readonly SolidColorBrush RunningDotBg = CreateFrozenBrush(225, 136, 214, 255);
+        private static readonly SolidColorBrush RunningDotFg = CreateFrozenBrush(255, 96, 224, 255);
+        private static readonly SolidColorBrush RunningDotBorder = CreateFrozenBrush(165, 255, 255, 255);
         private static readonly SolidColorBrush SlotHoverBg = CreateFrozenBrush(88, 255, 255, 255);
         private static readonly SolidColorBrush SlotHoverBorder = CreateFrozenBrush(145, 255, 255, 255);
         private static readonly SolidColorBrush SlotDragBg = CreateFrozenBrush(135, 255, 255, 255);
@@ -142,6 +171,8 @@ namespace GlassDesk
         private System.Windows.Shapes.Path _settingsBtnIcon;
         private DispatcherTimer _chromeHideTimer;
         private DispatcherTimer _pagePillHideTimer;
+        private DispatcherTimer _runningDotTimer;
+        private AppWindowPickerPopup _activeWindowPicker;
         private bool _chromeVisible = false;
         private Border _nameBadgeBorder;
         private TextBlock _nameBadgeText;
@@ -259,7 +290,11 @@ namespace GlassDesk
 
         private double EffectiveCornerRadius
         {
-            get { return (_livePreviewDraft != null) ? _livePreviewDraft.CornerRadius : _dockCfg.CornerRadius; }
+            get
+            {
+                double raw = (_livePreviewDraft != null) ? _livePreviewDraft.CornerRadius : _dockCfg.CornerRadius;
+                return Math.Round(raw * EffectiveScale, 1);
+            }
         }
 
         public void SetLivePreviewDraft(DockVisualDraft dv, ThemeSettings globalTheme, bool overwriteAll, bool fastDraft)
@@ -404,11 +439,98 @@ namespace GlassDesk
             get
             {
                 bool effRefl = RenderPerformance.IsReflectionVisibleForDock(EffectiveVisualDock);
+                double baseH;
                 if (_dockCfg != null && _dockCfg.HideAppNames)
                 {
-                    return effRefl ? 94.0 : 74.0;
+                    baseH = effRefl ? 94.0 : 74.0;
                 }
-                return effRefl ? ReflectionDockHeight : BaseDockHeight;
+                else
+                {
+                    baseH = effRefl ? ReflectionDockHeight : BaseDockHeight;
+                }
+                return Math.Max(48.0, Math.Round(baseH * EffectiveScale));
+            }
+        }
+
+        public int ComputeAdaptiveScaleForCurrentScreen()
+        {
+            Rect wa;
+            try
+            {
+                wa = IsLoaded
+                    ? DisplayPositionHelper.GetWorkAreaForRectDip(Left, Top, Width, Height, this)
+                    : NativeMethods.GetPrimaryWorkAreaDip(this);
+            }
+            catch
+            {
+                wa = SystemParameters.WorkArea;
+            }
+            return DisplayPositionHelper.ComputeAdaptiveDockScalePercent(wa);
+        }
+
+        public void RefreshAdaptiveScaleIfNeeded()
+        {
+            if (_dockCfg == null) return;
+            int nextAuto = ComputeAdaptiveScaleForCurrentScreen();
+            bool changed = (nextAuto != _cachedAdaptiveScalePercent);
+            _cachedAdaptiveScalePercent = nextAuto;
+            if (changed && _dockCfg.AutoScaleToScreen)
+            {
+                ApplyScaleVisuals(false);
+            }
+        }
+
+        public void SetScaleSettings(bool autoScale, int scalePercent, bool fastDraft)
+        {
+            if (_dockCfg == null) return;
+            _dockCfg.AutoScaleToScreen = autoScale;
+            _dockCfg.ScalePercent = Math.Max(60, Math.Min(150, scalePercent));
+            _cachedAdaptiveScalePercent = ComputeAdaptiveScaleForCurrentScreen();
+            ApplyScaleVisuals(fastDraft);
+            if (!fastDraft) AppDataStore.SaveDeferred(_config, 180);
+        }
+
+        private void ApplyScaleVisuals(bool fastDraft)
+        {
+            double sc = EffectiveScale;
+            double oldH = Height;
+            double newH = CurrentDockHeight;
+            Height = newH;
+            if (IsLoaded && !_dockCfg.DrawerMode && Math.Abs(newH - oldH) > 0.5)
+            {
+                // Keep bottom-anchored or center-anchored cleanly inside work area when height changes
+                Rect wa = DisplayPositionHelper.GetWorkAreaForRectDip(Left, Top, Width, newH, this);
+                if (Top + newH > wa.Bottom)
+                {
+                    Top = Math.Max(wa.Top, wa.Bottom - newH);
+                    _dockCfg.Top = Top;
+                }
+            }
+            double btnScale = Math.Max(0.82, Math.Min(1.25, sc));
+            double btnSz = Math.Round(23.0 * btnScale);
+            if (_settingsBtn != null)
+            {
+                _settingsBtn.Width = btnSz;
+                _settingsBtn.Height = btnSz;
+                _settingsBtn.CornerRadius = new CornerRadius(btnSz * 0.5);
+            }
+            if (_collapseDrawerBtn != null)
+            {
+                _collapseDrawerBtn.Width = btnSz;
+                _collapseDrawerBtn.Height = btnSz;
+                _collapseDrawerBtn.CornerRadius = new CornerRadius(btnSz * 0.5);
+                _collapseDrawerBtn.Margin = new Thickness(0, 5, Math.Round(btnSz + 11.0), 0);
+            }
+            if (!fastDraft)
+            {
+                RebuildTrackPreservingScroll();
+                ApplyTheme(false);
+                SyncFrameDecor();
+            }
+            else
+            {
+                RebuildTrackPreservingScroll();
+                SyncFrameDecor();
             }
         }
 
@@ -438,6 +560,7 @@ namespace GlassDesk
             _dockCfg = dockCfg ?? _config.Dock;
 
             Title = L.T("app_name") + " · " + (_dockCfg.Name ?? L.T("dock_title"));
+            _cachedAdaptiveScalePercent = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(SystemParameters.WorkArea);
             Height = CurrentDockHeight;
             Width = _dockCfg.Width;
             WindowStyle = WindowStyle.None;
@@ -496,6 +619,7 @@ namespace GlassDesk
         public void EnsureVisibleOnConnectedMonitors(bool forcePrimary)
         {
             if (_dockCfg == null) return;
+            RefreshAdaptiveScaleIfNeeded();
             if (_dockCfg.DrawerMode)
             {
                 Rect wa = NativeMethods.GetPrimaryWorkAreaDip(this);
@@ -711,6 +835,16 @@ namespace GlassDesk
             {
                 _allIconsPopup.ForceClose();
                 _allIconsPopup = null;
+            }
+            if (_activeWindowPicker != null)
+            {
+                _activeWindowPicker.CloseSafely();
+                _activeWindowPicker = null;
+            }
+            if (_runningDotTimer != null)
+            {
+                _runningDotTimer.Stop();
+                _runningDotTimer = null;
             }
             if (_edgeMonitorTimer != null)
             {
@@ -1278,6 +1412,16 @@ namespace GlassDesk
                 _chromeHideTimer.Stop();
                 if (!_isMouseOverDock) SetHoverChromeVisible(false);
             };
+
+            _runningDotTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(1250)
+            };
+            _runningDotTimer.Tick += delegate
+            {
+                RefreshRunningIndicatorDots();
+            };
+            _runningDotTimer.Start();
             _pagePillHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DesignTokens.AutoHideDelayMs) };
             _pagePillHideTimer.Tick += delegate
             {
@@ -3441,6 +3585,7 @@ namespace GlassDesk
 
             LayoutSlots();
             UpdateRenderingLoopState();
+            RefreshRunningIndicatorDots();
             if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
             {
                 _allIconsPopup.RefreshIfOpen();
@@ -3477,11 +3622,13 @@ namespace GlassDesk
             ConveyorSlot slot = new ConveyorSlot { SlotIndex = slotIndex, Item = item, BaseX = baseX };
             bool showRefl = RenderPerformance.IsReflectionVisibleForDock(EffectiveVisualDock);
             string quality = RenderPerformance.GetEffectiveReflectionQuality(EffectiveVisualDock);
-            double slotH = CurrentDockHeight - 10;
+            double sc = EffectiveScale;
+            double slotH = CurrentDockHeight - Math.Round(10.0 * sc);
+            double slotPad = Math.Max(4.0, Math.Round(6.0 * sc));
 
             Border root = new Border
             {
-                Width = SlotPitch - 6,
+                Width = SlotPitch - slotPad,
                 Height = slotH,
                 Background = MediaBrushes.Transparent,
                 Cursor = Cursors.Hand,
@@ -3491,13 +3638,13 @@ namespace GlassDesk
             };
             ToolTipService.SetInitialShowDelay(root, 120);
 
-            TranslateTransform translate = new TranslateTransform(baseX, 4);
+            TranslateTransform translate = new TranslateTransform(baseX, Math.Round(4.0 * sc));
             root.RenderTransform = translate;
 
             Grid inner = new Grid { ClipToBounds = false };
             Border highlight = new Border
             {
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = new CornerRadius(Math.Round(12.0 * sc)),
                 Background = SlotRestBg,
                 BorderBrush = SlotRestBg,
                 BorderThickness = new Thickness(1),
@@ -3519,14 +3666,15 @@ namespace GlassDesk
             };
 
             bool hideNames = _dockCfg.HideAppNames;
-            double iconPx = hideNames ? 46.0 : 40.0;
+            double iconPx = Math.Round((hideNames ? 46.0 : 40.0) * sc);
+            double reflH = ScaledReflectionVisualHeight;
             MediaImage img = new MediaImage
             {
                 Width = iconPx,
                 Height = iconPx,
                 Margin = hideNames
-                    ? (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0))
-                    : (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0, 4, 0, 3)),
+                    ? (showRefl ? new Thickness(0, Math.Round(3.0 * sc), 0, 0) : new Thickness(0))
+                    : (showRefl ? new Thickness(0, Math.Round(3.0 * sc), 0, 0) : new Thickness(0, Math.Round(4.0 * sc), 0, Math.Round(3.0 * sc))),
                 Source = GetCachedIcon(item.Path),
                 RenderTransformOrigin = new MediaPoint(0.5, 0.5)
             };
@@ -3542,8 +3690,8 @@ namespace GlassDesk
                 {
                     Grid reflBox = new Grid
                     {
-                        Width = iconPx + 4.0,
-                        Height = ReflectionVisualHeight,
+                        Width = iconPx + Math.Round(4.0 * sc),
+                        Height = reflH,
                         Margin = hideNames ? new Thickness(0, -1, 0, 0) : new Thickness(0, -1, 0, 1),
                         ClipToBounds = true,
                         IsHitTestVisible = false
@@ -3573,7 +3721,7 @@ namespace GlassDesk
                         TranslateTransform[] sliceTfs = new TranslateTransform[sliceCount];
                         int pxW = reflBmp.PixelWidth;
                         int pxH = reflBmp.PixelHeight;
-                        double sliceDisplayH = ReflectionVisualHeight / sliceCount;
+                        double sliceDisplayH = reflH / sliceCount;
 
                         for (int sIdx = 0; sIdx < sliceCount; sIdx++)
                         {
@@ -3610,7 +3758,7 @@ namespace GlassDesk
                         MediaImage reflImg = new MediaImage
                         {
                             Width = iconPx,
-                            Height = ReflectionVisualHeight,
+                            Height = reflH,
                             Stretch = Stretch.Fill,
                             Source = reflBmp,
                             HorizontalAlignment = HorizontalAlignment.Center,
@@ -3636,12 +3784,12 @@ namespace GlassDesk
             TextBlock lbl = new TextBlock
             {
                 Text = item.Name,
-                FontSize = 11.2,
+                FontSize = Math.Max(9.0, Math.Round(11.2 * sc, 1)),
                 FontWeight = FontWeights.Medium,
-                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                FontFamily = L.GetUiFontFamily(),
                 Foreground = curStyle.PrimaryTextBrush,
                 Effect = curStyle.TextShadowEffect,
-                MaxWidth = SlotPitch - 10,
+                MaxWidth = SlotPitch - Math.Round(10.0 * sc),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -3668,6 +3816,23 @@ namespace GlassDesk
                     IsHitTestVisible = false
                 });
             }
+
+            // Subtle glowing running indicator pill at the bottom of the slot
+            Border runningDot = new Border
+            {
+                Width = Math.Max(5.0, Math.Round(6.0 * sc)),
+                Height = Math.Max(3.0, Math.Round(3.4 * sc)),
+                CornerRadius = new CornerRadius(Math.Max(1.5, Math.Round(2.0 * sc))),
+                Background = RunningDotBg,
+                BorderBrush = RunningDotBorder,
+                BorderThickness = new Thickness(0.6),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 0, Math.Max(0.5, Math.Round(1.0 * sc))),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            inner.Children.Add(runningDot);
 
             // Floating compact caption shown on mouse hover OR keyboard focus whenever app names are hidden
             Border hoverNamePill = null;
@@ -3707,6 +3872,7 @@ namespace GlassDesk
             slot.IconScale = scale;
             slot.HighlightBg = highlight;
             slot.Label = lbl;
+            slot.RunningDot = runningDot;
 
             bool slotHovered = false;
             bool slotFocused = false;
@@ -3771,7 +3937,7 @@ namespace GlassDesk
             {
                 if (ev.Key == Key.Enter || ev.Key == Key.Space)
                 {
-                    LaunchItem(item);
+                    LaunchItem(item, slot);
                     ev.Handled = true;
                 }
                 else if (ev.Key == Key.Right)
@@ -3897,7 +4063,7 @@ namespace GlassDesk
                 }
                 else if (wasCaptured)
                 {
-                    LaunchItem(item);
+                    LaunchItem(item, slot);
                 }
                 ev.Handled = true;
             };
@@ -4285,17 +4451,79 @@ namespace GlassDesk
 
         private void LaunchItem(DockItemConfig item)
         {
+            LaunchItem(item, null);
+        }
+
+        private void LaunchItem(DockItemConfig item, ConveyorSlot clickedSlot)
+        {
             if (item == null || string.IsNullOrEmpty(item.Path)) return;
 
             DateTime now = DateTime.UtcNow;
             if (string.Equals(_lastLaunchPath, item.Path, StringComparison.OrdinalIgnoreCase) &&
-                (now - _lastLaunchTime).TotalMilliseconds < 450)
+                (now - _lastLaunchTime).TotalMilliseconds < 280)
             {
                 return;
             }
             _lastLaunchTime = now;
             _lastLaunchPath = item.Path;
 
+            if (_activeWindowPicker != null)
+            {
+                _activeWindowPicker.CloseSafely();
+                _activeWindowPicker = null;
+            }
+
+            // Hold Shift while clicking an icon to always launch a brand-new instance directly
+            bool shiftHeld = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            if (shiftHeld)
+            {
+                PlayIconBounce(clickedSlot);
+                LaunchProcessDirect(item);
+                return;
+            }
+
+            // Check if this shortcut already has running external window(s)
+            List<TrackedAppWindow> runningWins = AppWindowTracker.FindWindowsForShortcut(item.Path, item.Name, null);
+            if (runningWins.Count == 0)
+            {
+                PlayIconBounce(clickedSlot);
+                LaunchProcessDirect(item);
+                return;
+            }
+
+            if (runningWins.Count == 1)
+            {
+                HandleSingleWindowToggle(item, runningWins[0], clickedSlot);
+                return;
+            }
+
+            // Multiple windows (>= 2): pop up our sleek glass mini window preview picker near this icon!
+            Rect anchorDip = GetSlotScreenRectDip(clickedSlot);
+            BitmapSource appIcon = GetCachedIcon(item.Path);
+            _activeWindowPicker = new AppWindowPickerPopup(
+                item.Name,
+                appIcon,
+                runningWins,
+                anchorDip,
+                this,
+                delegate(TrackedAppWindow picked)
+                {
+                    HandleSingleWindowToggle(item, picked, clickedSlot);
+                },
+                delegate
+                {
+                    PlayIconBounce(clickedSlot);
+                    LaunchProcessDirect(item);
+                },
+                delegate
+                {
+                    MinimizeAllAppWindows(item, runningWins, clickedSlot);
+                });
+            _activeWindowPicker.Show();
+        }
+
+        private void LaunchProcessDirect(DockItemConfig item)
+        {
             try
             {
                 if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
@@ -4307,11 +4535,231 @@ namespace GlassDesk
                 string dir = Path.GetDirectoryName(item.Path);
                 if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) psi.WorkingDirectory = dir;
                 Process.Start(psi);
+                ScheduleRunningDotRefreshSoon(650);
             }
             catch (Exception ex)
             {
                 MessageBox.Show(L.F("dlg_open_fail_msg", item.Name, ex.Message), L.T("dlg_launch_fail_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
             }
+        }
+
+        private bool ShouldPlayGenieAnimation()
+        {
+            if (_config != null && !_config.WindowGenieAnimationEnabled) return false;
+            if (RenderPerformance.AllowStaticGlassOnly) return false;
+            try { if (!SystemParameters.ClientAreaAnimation) return false; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
+            return true;
+        }
+
+        private Rect GetSlotScreenRectDip(ConveyorSlot slot)
+        {
+            double sx, sy;
+            NativeMethods.GetVisualDpiScale(this, out sx, out sy);
+            if (sx <= 0.1) sx = 1.0;
+            if (sy <= 0.1) sy = 1.0;
+
+            if (slot != null && slot.Root != null && slot.Root.IsLoaded)
+            {
+                try
+                {
+                    MediaPoint tlPx = slot.Root.PointToScreen(new MediaPoint(0, 0));
+                    double w = Math.Max(24.0, slot.Root.ActualWidth > 1 ? slot.Root.ActualWidth : slot.Root.Width);
+                    double h = Math.Max(24.0, slot.Root.ActualHeight > 1 ? slot.Root.ActualHeight : slot.Root.Height);
+                    return new Rect(tlPx.X / sx, tlPx.Y / sy, w, h);
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
+            }
+            double cx = Left + Math.Max(40.0, Width * 0.5) - 24.0;
+            double cy = Top + Math.Max(20.0, Height * 0.5) - 24.0;
+            return new Rect(cx, cy, 48.0, 48.0);
+        }
+
+        private void PlayIconBounce(ConveyorSlot slot)
+        {
+            if (slot == null || slot.IconScale == null) return;
+            try
+            {
+                DoubleAnimationUsingKeyFrames kf = new DoubleAnimationUsingKeyFrames();
+                kf.KeyFrames.Add(new EasingDoubleKeyFrame(0.84, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(70))));
+                kf.KeyFrames.Add(new EasingDoubleKeyFrame(1.16, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(185))));
+                kf.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(280))));
+                RenderPerformance.ApplyAnimationFrameRate(kf);
+                slot.IconScale.BeginAnimation(ScaleTransform.ScaleXProperty, kf);
+                slot.IconScale.BeginAnimation(ScaleTransform.ScaleYProperty, kf);
+            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
+        }
+
+        private void HandleSingleWindowToggle(DockItemConfig item, TrackedAppWindow win, ConveyorSlot slot)
+        {
+            if (win == null) return;
+            bool useGenie = ShouldPlayGenieAnimation();
+            Rect iconDip = GetSlotScreenRectDip(slot);
+
+            if (win.IsMinimized)
+            {
+                // Minimized -> reverse Genie pop-out from icon & restore to foreground!
+                PlayIconBounce(slot);
+                if (useGenie)
+                {
+                    Rect targetPx = AppWindowTracker.GetWindowTargetBoundsPx(win.Hwnd);
+                    BitmapSource bmp = AppWindowTracker.TryGetCachedWindowSnapshot(win.Hwnd);
+                    if (bmp == null)
+                    {
+                        bmp = AppWindowTracker.CreateFallbackCardBitmap(GetCachedIcon(item.Path), win.Title, 440, 270);
+                    }
+                    if (!targetPx.IsEmpty && bmp != null)
+                    {
+                        WindowGenieStageWindow.Play(
+                            this, bmp, targetPx, iconDip, true,
+                            null,
+                            delegate
+                            {
+                                AppWindowTracker.ActivateOrRestoreWindow(win.Hwnd);
+                                ScheduleRunningDotRefreshSoon(160);
+                            });
+                        return;
+                    }
+                }
+                AppWindowTracker.ActivateOrRestoreWindow(win.Hwnd);
+                ScheduleRunningDotRefreshSoon(160);
+                return;
+            }
+
+            if (win.IsForeground)
+            {
+                // Active foreground -> smooth Genie suction into icon + clean minimize!
+                PlayIconBounce(slot);
+                if (useGenie)
+                {
+                    Rect boundsPx;
+                    BitmapSource bmp = AppWindowTracker.CaptureWindowBitmap(win.Hwnd, 1280, out boundsPx);
+                    if (bmp != null && !boundsPx.IsEmpty)
+                    {
+                        AppWindowTracker.CacheWindowSnapshot(win.Hwnd, bmp);
+                        WindowGenieStageWindow.Play(
+                            this, bmp, boundsPx, iconDip, false,
+                            delegate { AppWindowTracker.MinimizeWindowInstant(win.Hwnd); },
+                            delegate { ScheduleRunningDotRefreshSoon(160); });
+                        return;
+                    }
+                }
+                AppWindowTracker.MinimizeWindowInstant(win.Hwnd);
+                ScheduleRunningDotRefreshSoon(160);
+                return;
+            }
+
+            // Running in background -> activate cleanly to foreground!
+            PlayIconBounce(slot);
+            AppWindowTracker.ActivateOrRestoreWindow(win.Hwnd);
+            ScheduleRunningDotRefreshSoon(160);
+        }
+
+        private void MinimizeAllAppWindows(DockItemConfig item, List<TrackedAppWindow> wins, ConveyorSlot slot)
+        {
+            if (wins == null || wins.Count == 0) return;
+            TrackedAppWindow hero = null;
+            List<TrackedAppWindow> others = new List<TrackedAppWindow>();
+            for (int i = 0; i < wins.Count; i++)
+            {
+                TrackedAppWindow w = wins[i];
+                if (w.IsMinimized) continue;
+                if (hero == null && w.IsForeground) hero = w;
+                else others.Add(w);
+            }
+            if (hero == null && others.Count > 0)
+            {
+                hero = others[0];
+                others.RemoveAt(0);
+            }
+
+            for (int i = 0; i < others.Count; i++)
+            {
+                AppWindowTracker.MinimizeWindowInstant(others[i].Hwnd);
+            }
+            if (hero != null)
+            {
+                hero.IsForeground = true;
+                HandleSingleWindowToggle(item, hero, slot);
+            }
+            else
+            {
+                ScheduleRunningDotRefreshSoon(160);
+            }
+        }
+
+        private void ScheduleRunningDotRefreshSoon(int delayMs)
+        {
+            AppScheduler.ScheduleOnce("dock_rundot_" + _dockCfg.Id, TimeSpan.FromMilliseconds(delayMs), delegate
+            {
+                if (_allowClose) return;
+                RefreshRunningIndicatorDots();
+            });
+        }
+
+        private void RefreshRunningIndicatorDots()
+        {
+            if (_allowClose || !IsVisible) return;
+            if (RenderPerformance.IsPausedForLock || (_hwnd != IntPtr.Zero && NativeMethods.IsMonitorOccupiedByFullscreenApp(_hwnd))) return;
+            if (_pinnedSlots.Count == 0 && _slots.Count == 0) return;
+
+            try
+            {
+                List<TrackedAppWindow> snap = AppWindowTracker.TakeRunningWindowSnapshot();
+                double sc = EffectiveScale;
+                double dotWRun = Math.Max(5.0, Math.Round(6.0 * sc));
+                double dotWFg = Math.Max(10.0, Math.Round(15.0 * sc));
+
+                // Avoid repeated shortcut matching for duplicate wrapped conveyor slots by memoizing per path
+                Dictionary<string, int> stateByPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+                Action<List<ConveyorSlot>> applyList = delegate(List<ConveyorSlot> list)
+                {
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        ConveyorSlot s = list[i];
+                        if (s == null || s.RunningDot == null || s.Item == null || string.IsNullOrEmpty(s.Item.Path)) continue;
+                        int state; // 0 = not running, 1 = running, 2 = foreground
+                        if (!stateByPath.TryGetValue(s.Item.Path, out state))
+                        {
+                            List<TrackedAppWindow> matches = AppWindowTracker.FindWindowsForShortcut(s.Item.Path, s.Item.Name, snap);
+                            state = 0;
+                            if (matches.Count > 0)
+                            {
+                                state = 1;
+                                for (int m = 0; m < matches.Count; m++)
+                                {
+                                    if (matches[m].IsForeground) { state = 2; break; }
+                                }
+                            }
+                            stateByPath[s.Item.Path] = state;
+                        }
+
+                        if (state == 0)
+                        {
+                            if (s.RunningDot.Visibility != Visibility.Collapsed)
+                            {
+                                s.RunningDot.Visibility = Visibility.Collapsed;
+                            }
+                        }
+                        else
+                        {
+                            if (s.RunningDot.Visibility != Visibility.Visible)
+                            {
+                                s.RunningDot.Visibility = Visibility.Visible;
+                            }
+                            double wantW = (state == 2) ? dotWFg : dotWRun;
+                            if (Math.Abs(s.RunningDot.Width - wantW) > 0.4) s.RunningDot.Width = wantW;
+                            SolidColorBrush wantBrush = (state == 2) ? RunningDotFg : RunningDotBg;
+                            if (s.RunningDot.Background != wantBrush) s.RunningDot.Background = wantBrush;
+                        }
+                    }
+                };
+
+                applyList(_pinnedSlots);
+                applyList(_slots);
+            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
         }
 
         private void OnDockMouseEnter(object sender, MouseEventArgs e)
@@ -4462,6 +4910,7 @@ namespace GlassDesk
                 _dockCfg.MonitorDeviceName = DisplayPositionHelper.GetMonitorDeviceNameForRect(Left, Top, Width, Height, this);
                 _dockCfg.RelWorkX = relX;
                 _dockCfg.RelWorkY = relY;
+                RefreshAdaptiveScaleIfNeeded();
                 AppDataStore.SaveDeferred(_config, 150);
             }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
@@ -4686,6 +5135,70 @@ namespace GlassDesk
             MenuItem orderMenu = new MenuItem { Header = L.T("menu_manage_order") };
             orderMenu.Click += delegate { OpenOrderManager(); };
             menu.Items.Add(orderMenu);
+
+            // Proportional overall scale submenu (Auto-Fit Screen + 60%..150% instant switch)
+            MenuItem scaleMenu = new MenuItem { Header = L.T("menu_dock_scale") };
+            int autoPct = ComputeAdaptiveScaleForCurrentScreen();
+            MenuItem autoScaleMi = new MenuItem
+            {
+                Header = L.F("menu_dock_scale_auto", autoPct),
+                IsCheckable = true,
+                IsChecked = _dockCfg.AutoScaleToScreen
+            };
+            autoScaleMi.Click += delegate
+            {
+                SetScaleSettings(true, _dockCfg.ScalePercent, false);
+                AppDataStore.Save(_config);
+                _host.NotifySettingsChanged();
+            };
+            scaleMenu.Items.Add(autoScaleMi);
+            scaleMenu.Items.Add(new Separator());
+            int[] quickScales = new int[] { 70, 85, 100, 115, 130, 150 };
+            for (int qi = 0; qi < quickScales.Length; qi++)
+            {
+                int qs = quickScales[qi];
+                MenuItem smi = new MenuItem
+                {
+                    Header = qs + "%",
+                    IsCheckable = true,
+                    IsChecked = (!_dockCfg.AutoScaleToScreen && _dockCfg.ScalePercent == qs)
+                };
+                smi.Click += delegate
+                {
+                    SetScaleSettings(false, qs, false);
+                    AppDataStore.Save(_config);
+                    _host.NotifySettingsChanged();
+                };
+                scaleMenu.Items.Add(smi);
+            }
+            menu.Items.Add(scaleMenu);
+
+            // Windows System Taskbar mode submenu (Keep / Auto-Hide / Fully Off — instant save)
+            MenuItem sysTbMenu = new MenuItem { Header = L.T("menu_sys_tb_mode") };
+            string curSysTb = SystemTaskbarManager.NormalizeMode(_config != null ? _config.SystemTaskbarMode : "keep");
+            string[,] tbOpts = new string[,]
+            {
+                { SystemTaskbarManager.ModeKeep,     L.T("set_sys_tb_keep") },
+                { SystemTaskbarManager.ModeAutoHide, L.T("set_sys_tb_autohide") },
+                { SystemTaskbarManager.ModeHide,     L.T("set_sys_tb_hide") }
+            };
+            for (int ti = 0; ti < 3; ti++)
+            {
+                string mk = tbOpts[ti, 0];
+                MenuItem tmi = new MenuItem
+                {
+                    Header = tbOpts[ti, 1],
+                    IsCheckable = true,
+                    IsChecked = string.Equals(curSysTb, mk, StringComparison.OrdinalIgnoreCase)
+                };
+                tmi.Click += delegate
+                {
+                    _host.SetSystemTaskbarMode(mk, true, true);
+                    _host.NotifySettingsChanged();
+                };
+                sysTbMenu.Items.Add(tmi);
+            }
+            menu.Items.Add(sysTbMenu);
 
             if (CanUndoReorder)
             {

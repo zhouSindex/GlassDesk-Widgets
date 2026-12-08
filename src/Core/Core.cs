@@ -890,6 +890,13 @@ namespace GlassDesk
         [DataMember]
         public double RelWorkY { get; set; }
 
+        // Adaptive screen-proportional Conveyor scaling (60%..150% + AutoScaleToScreen)
+        [DataMember]
+        public bool AutoScaleToScreen { get; set; }
+
+        [DataMember]
+        public int ScalePercent { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -907,6 +914,8 @@ namespace GlassDesk
             MonitorDeviceName = "";
             RelWorkX = -1.0;
             RelWorkY = -1.0;
+            AutoScaleToScreen = false; // Preserve exact 100% size on existing upgraded configs
+            ScalePercent = 100;
         }
 
         public static DockSettings CreateDefault()
@@ -940,6 +949,8 @@ namespace GlassDesk
             d.MonitorDeviceName = "";
             d.RelWorkX = -1.0;
             d.RelWorkY = -1.0;
+            d.AutoScaleToScreen = true; // New conveyors adapt automatically to screen resolution!
+            d.ScalePercent = 100;
             return d;
         }
     }
@@ -1302,6 +1313,17 @@ namespace GlassDesk
         [DataMember]
         public bool StartExpandedOnBoot { get; set; }
 
+        // System Taskbar visibility mode: "keep" | "autohide" | "hide"
+        [DataMember]
+        public string SystemTaskbarMode { get; set; }
+
+        [DataMember]
+        public bool TaskbarHideNoticeShown { get; set; }
+
+        // Running-app window Genie suction/pop-out animation toggle
+        [DataMember]
+        public bool WindowGenieAnimationEnabled { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1315,6 +1337,9 @@ namespace GlassDesk
             FirstInstallPromptShown = false;
             LastPromptedMilestone = 0;
             StartExpandedOnBoot = true;
+            SystemTaskbarMode = "keep";
+            TaskbarHideNoticeShown = false;
+            WindowGenieAnimationEnabled = true;
         }
 
         public static GlassDeskConfig CreateDefault()
@@ -1335,6 +1360,9 @@ namespace GlassDesk
             cfg.FirstInstallPromptShown = false;
             cfg.LastPromptedMilestone = 0;
             cfg.StartExpandedOnBoot = true;
+            cfg.SystemTaskbarMode = "keep";
+            cfg.TaskbarHideNoticeShown = false;
+            cfg.WindowGenieAnimationEnabled = true;
             return cfg;
         }
     }
@@ -1967,6 +1995,7 @@ namespace GlassDesk
             if (d.Direction != 1 && d.Direction != -1) d.Direction = 1;
             if (string.IsNullOrEmpty(d.ReflectionQuality)) d.ReflectionQuality = "medium";
             if (d.CornerRadius < 0 || d.CornerRadius > 60) d.CornerRadius = 10.0;
+            if (d.ScalePercent < 60 || d.ScalePercent > 150) d.ScalePercent = 100;
             if (d.ExcludedShortcutNames == null) d.ExcludedShortcutNames = new List<string>();
             if (d.LocalTheme == null) d.LocalTheme = fallbackGlobal.Clone();
             NormalizeTheme(d.LocalTheme);
@@ -1976,6 +2005,9 @@ namespace GlassDesk
         {
             if (string.IsNullOrEmpty(cfg.Language)) cfg.Language = "zh-CN";
             L.CurrentLanguage = cfg.Language;
+            string tbMode = (cfg.SystemTaskbarMode ?? "keep").ToLowerInvariant();
+            if (tbMode != "keep" && tbMode != "autohide" && tbMode != "hide") tbMode = "keep";
+            cfg.SystemTaskbarMode = tbMode;
 
             if (cfg.GlobalTheme == null) cfg.GlobalTheme = ThemeSettings.CreateDefault();
             NormalizeTheme(cfg.GlobalTheme);

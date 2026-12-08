@@ -385,6 +385,20 @@ namespace GlassDesk
         }
 
         /// <summary>
+        /// Computes a comfortable screen-proportional Conveyor scale percentage [75..135] (step 5%)
+        /// from the logical work-area size of the monitor hosting the conveyor (1040 DIP height -> 100%).
+        /// </summary>
+        public static int ComputeAdaptiveDockScalePercent(Rect workArea)
+        {
+            double w = workArea.Width > 100.0 ? workArea.Width : 1920.0;
+            double h = workArea.Height > 100.0 ? workArea.Height : 1040.0;
+            double effectiveH = Math.Min(h, w * 0.5625);
+            double raw = 100.0 * Math.Pow(Math.Max(540.0, effectiveH) / 1040.0, 0.55);
+            int snapped = ((int)Math.Round(raw / 5.0)) * 5;
+            return Math.Max(75, Math.Min(135, snapped));
+        }
+
+        /// <summary>
         /// Repairs stale HKCU\...\Run\GlassDesk path when portable exe is moved to a new directory.
         /// Never creates a startup entry if user has startup disabled!
         /// </summary>

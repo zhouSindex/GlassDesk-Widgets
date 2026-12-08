@@ -304,6 +304,146 @@ namespace GlassDeskTests
                         Assert(batches == 1 && totalSeen == 3, string.Format("expected 1 batch of 3 unique paths, got batches={0} paths={1}", batches, totalSeen));
                     }
                 });
+
+                // ==================== GROUP F: SCALING, TASKBAR, GENIE & INTERACTIVE EASTER EGGS ====================
+                Run("F1_AdaptiveDockScaleCurveAndConfigDefaults", delegate
+                {
+                    int s768 = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 1366, 728));
+                    int s1080 = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 1920, 1040));
+                    int s1440 = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 2560, 1400));
+                    int s4k = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 3840, 2120));
+                    int sTiny = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 640, 320));
+                    int sHuge = DisplayPositionHelper.ComputeAdaptiveDockScalePercent(new Rect(0, 0, 7680, 4200));
+
+                    Assert(s768 == 80, "768p scale expected 80, got " + s768);
+                    Assert(s1080 == 100, "1080p scale expected 100, got " + s1080);
+                    Assert(s1440 >= 115 && s1440 <= 125, "1440p scale expected ~120, got " + s1440);
+                    Assert(s4k == 135, "4K scale expected 135, got " + s4k);
+                    Assert(sTiny == 75, "tiny clamp expected 75, got " + sTiny);
+                    Assert(sHuge == 135, "huge clamp expected 135, got " + sHuge);
+
+                    DockSettings defDock = DockSettings.CreateDefault();
+                    Assert(defDock.AutoScaleToScreen && defDock.ScalePercent == 100, "CreateDefault dock should auto-scale at 100");
+
+                    // Legacy JSON without AutoScaleToScreen/ScalePercent must deserialize with AutoScaleToScreen=false & ScalePercent=100
+                    File.WriteAllText(AppDataStore.ConfigPath, "{\"Dock\":{\"Id\":\"main\",\"Width\":760,\"ScalePercent\":250}}");
+                    GlassDeskConfig loadedLegacy = AppDataStore.Load();
+                    Assert(!loadedLegacy.Dock.AutoScaleToScreen, "legacy deserialized dock must NOT auto-jump scale");
+                    Assert(loadedLegacy.Dock.ScalePercent == 100, "out-of-range ScalePercent must normalize to 100, got " + loadedLegacy.Dock.ScalePercent);
+                });
+
+                Run("F2_SystemTaskbarModeNormalizationAndBackupPath", delegate
+                {
+                    Assert(SystemTaskbarManager.NormalizeMode(null) == SystemTaskbarManager.ModeKeep, "null -> keep");
+                    Assert(SystemTaskbarManager.NormalizeMode("keep") == SystemTaskbarManager.ModeKeep, "keep -> keep");
+                    Assert(SystemTaskbarManager.NormalizeMode("autohide") == SystemTaskbarManager.ModeAutoHide, "autohide -> autohide");
+                    Assert(SystemTaskbarManager.NormalizeMode("AUTO_HIDE") == SystemTaskbarManager.ModeAutoHide, "AUTO_HIDE -> autohide");
+                    Assert(SystemTaskbarManager.NormalizeMode("hide") == SystemTaskbarManager.ModeHide, "hide -> hide");
+                    Assert(SystemTaskbarManager.NormalizeMode("closed") == SystemTaskbarManager.ModeHide, "closed -> hide");
+                    Assert(SystemTaskbarManager.NormalizeMode("garbage") == SystemTaskbarManager.ModeKeep, "invalid -> keep");
+
+                    Assert(SystemTaskbarManager.BackupFilePath.StartsWith(sandbox, StringComparison.OrdinalIgnoreCase),
+                        "BackupFilePath must honor sandbox DataDirOverride");
+
+                    GlassDeskConfig cfg = GlassDeskConfig.CreateDefault();
+                    Assert(cfg.SystemTaskbarMode == "keep" && cfg.WindowGenieAnimationEnabled, "defaults wrong");
+                    cfg.SystemTaskbarMode = "unknown_mode";
+                    string err;
+                    Assert(AppDataStore.TrySave(cfg, out err), "TrySave failed: " + err);
+                    GlassDeskConfig reloaded = AppDataStore.Load();
+                    Assert(reloaded.SystemTaskbarMode == "keep", "Load should reset unknown SystemTaskbarMode to keep, got " + reloaded.SystemTaskbarMode);
+                });
+
+                Run("F3_GenieStripCurveAndShortcutWindowMatch", delegate
+                {
+                    Rect win = new Rect(200, 180, 1000, 640);
+                    Rect icon = new Rect(680, 16, 48, 48); // Conveyor icon above window
+
+                    Rect s0Top = WindowGenieStageWindow.ComputeGenieStripRect(0.0, 0, 28, win, icon, false);
+                    Rect s0Bot = WindowGenieStageWindow.ComputeGenieStripRect(0.0, 27, 28, win, icon, false);
+                    Assert(Math.Abs(s0Top.Left - win.Left) < 0.01 && Math.Abs(s0Top.Width - win.Width) < 0.01 && Math.Abs(s0Top.Top - win.Top) < 0.01,
+                        "t=0 top strip must match exact window");
+                    Assert(Math.Abs(s0Bot.Bottom - win.Bottom) < 0.01, "t=0 bottom strip must match window bottom");
+
+                    // At mid-suction, the strip closest to the top icon (idx=0) must taper narrower than the trailing strip (idx=27)!
+                    Rect sMidTop = WindowGenieStageWindow.ComputeGenieStripRect(0.45, 0, 28, win, icon, false);
+                    Rect sMidBot = WindowGenieStageWindow.ComputeGenieStripRect(0.45, 27, 28, win, icon, false);
+                    Assert(sMidTop.Width < sMidBot.Width,
+                        string.Format("expected Genie taper (topW {0:F1} < botW {1:F1})", sMidTop.Width, sMidBot.Width));
+
+                    Rect s1Top = WindowGenieStageWindow.ComputeGenieStripRect(1.0, 0, 28, win, icon, false);
+                    Rect s1Bot = WindowGenieStageWindow.ComputeGenieStripRect(1.0, 27, 28, win, icon, false);
+                    Assert(s1Top.Left >= icon.Left - 0.1 && s1Top.Right <= icon.Right + 0.1 && s1Bot.Bottom <= icon.Bottom + 0.1,
+                        "t=1 strips must converge inside iconRect");
+
+                    // Reverse pop-out: t=0 inside icon, t=1 full window
+                    Rect r0 = WindowGenieStageWindow.ComputeGenieStripRect(0.0, 0, 28, win, icon, true);
+                    Rect r1 = WindowGenieStageWindow.ComputeGenieStripRect(1.0, 0, 28, win, icon, true);
+                    Assert(Math.Abs(r0.Width - icon.Width) < 0.01, "reverse t=0 must start at icon width");
+                    Assert(Math.Abs(r1.Width - win.Width) < 0.01 && Math.Abs(r1.Top - win.Top) < 0.01, "reverse t=1 must restore full window");
+
+                    // Smart shortcut -> running window matcher
+                    Assert(AppWindowTracker.DoesWindowMatchShortcut(
+                        @"C:\Program Files\Google\Chrome\Application\chrome.exe", "Chrome",
+                        @"C:\Program Files\Google\Chrome\Application\chrome.exe", "chrome", "New Tab - Google Chrome"), "exact exe match failed");
+                    Assert(AppWindowTracker.DoesWindowMatchShortcut(
+                        @"C:\Users\Demo\AppData\Local\Discord\Update.exe", "Discord",
+                        @"C:\Users\Demo\AppData\Local\Discord\app-1.0.9162\Discord.exe", "Discord", "Discord"), "Squirrel Update.exe match failed");
+                    Assert(AppWindowTracker.DoesWindowMatchShortcut(
+                        @"C:\Program Files\Tencent\QQNT\QQ.exe", "QQ",
+                        @"C:\Program Files\Tencent\QQNT\QQNT.exe", "QQNT", "QQ"), "same-folder sibling stem match failed");
+                    Assert(!AppWindowTracker.DoesWindowMatchShortcut(
+                        @"C:\Windows\System32\cmd.exe", "Command Prompt",
+                        @"C:\Windows\System32\notepad.exe", "notepad", "Untitled - Notepad"), "unrelated system exe must not match");
+                });
+
+                Run("F4_InteractiveEasterEggClickToAdvance", delegate
+                {
+                    WriteableBitmap wb = new WriteableBitmap(320, 200, 96, 96, PixelFormats.Pbgra32, null);
+                    ParticleShowEngine tree = new ParticleShowEngine(EasterEggShowKind.ChristmasTree, 320, 200, 0.5, 0.5, 2026, false, true, 0);
+                    tree.InteractiveMode = true;
+
+                    // Act 0 must stay in scenic Build indefinitely without advancing to text until clicked!
+                    tree.StepAndRender(0.033, 0.2, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.CurrentPhase == ShowPhase.Gather && tree.InteractiveAct == 0, "expected Gather at 0.2s");
+                    tree.StepAndRender(0.033, 30.0, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.InteractiveAct == 0 && tree.CurrentPhase == ShowPhase.Build && !tree.IsScatterComplete,
+                        "Act 0 must hold in scenic Build at t=30s, got phase=" + tree.CurrentPhase);
+                    Assert(tree.GetInteractiveSubtitleAlpha(30.0) <= 0.001, "subtitle must remain hidden in Act 0");
+
+                    // Left-Click #1 -> Climax -> Morph -> Hold indefinitely!
+                    Assert(tree.AdvanceInteractiveAct(30.0) && tree.InteractiveAct == 1, "first click should advance to Act 1");
+                    tree.StepAndRender(0.033, 30.20, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.CurrentPhase == ShowPhase.Climax, "expected Climax right after first click, got " + tree.CurrentPhase);
+                    tree.StepAndRender(0.033, 31.00, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.CurrentPhase == ShowPhase.Morph, "expected Morph during text transition, got " + tree.CurrentPhase);
+                    tree.StepAndRender(0.033, 65.00, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.CurrentPhase == ShowPhase.Hold && !tree.IsScatterComplete, "Act 1 must hold greeting text indefinitely at t=65s");
+                    Assert(tree.GetInteractiveSubtitleAlpha(65.0) >= 0.99, "subtitle must be fully visible in Act 1 Hold");
+
+                    // Left-Click #2 -> Scatter -> Complete!
+                    Assert(tree.AdvanceInteractiveAct(65.0) && tree.InteractiveAct == 2, "second click should advance to Act 2");
+                    tree.StepAndRender(0.033, 65.40, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.CurrentPhase == ShowPhase.Scatter && !tree.IsScatterComplete, "expected active Scatter at +0.4s");
+                    Assert(tree.GetInteractiveVignetteOutFactor(65.40) < 0.95, "vignette should fade out during Scatter");
+                    tree.StepAndRender(0.033, 66.25, 0.5, 0.5, false, 1.0, wb);
+                    Assert(tree.IsScatterComplete, "scatter should complete cleanly after 1.1s");
+
+                    // Also verify Starry Day interactive Act 1 executes Climax -> Burst -> Morph -> Hold cleanly
+                    ParticleShowEngine sun = new ParticleShowEngine(EasterEggShowKind.StarryDayArmillary, 320, 200, 0.5, 0.5, 2026, true, true, 0);
+                    sun.InteractiveMode = true;
+                    sun.StepAndRender(0.033, 12.0, 0.5, 0.5, false, 1.0, wb);
+                    Assert(sun.CurrentPhase == ShowPhase.Build, "Starry Day Act 0 must hold in Build at t=12s");
+                    sun.AdvanceInteractiveAct(12.0);
+                    sun.StepAndRender(0.033, 12.15, 0.5, 0.5, false, 1.0, wb);
+                    Assert(sun.CurrentPhase == ShowPhase.Climax, "Starry Day Act 1 expected Climax");
+                    sun.StepAndRender(0.033, 12.60, 0.5, 0.5, false, 1.0, wb);
+                    Assert(sun.CurrentPhase == ShowPhase.Burst, "Starry Day Act 1 expected Burst");
+                    sun.StepAndRender(0.033, 13.60, 0.5, 0.5, false, 1.0, wb);
+                    Assert(sun.CurrentPhase == ShowPhase.Morph, "Starry Day Act 1 expected Morph");
+                    sun.StepAndRender(0.033, 25.00, 0.5, 0.5, false, 1.0, wb);
+                    Assert(sun.CurrentPhase == ShowPhase.Hold, "Starry Day Act 1 expected Hold indefinitely");
+                });
             }
             finally
             {

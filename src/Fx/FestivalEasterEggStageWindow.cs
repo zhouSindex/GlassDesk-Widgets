@@ -468,6 +468,21 @@ namespace GlassDesk
         private int _overBudgetFrames = 0;
         private double _underBudgetSec = 0.0;
 
+        // Interactive click-to-advance state machine (off by default for deterministic RenderPreviewFrame)
+        private bool _interactiveMode = false;
+        private int _interactiveAct = 0; // 0 = Act 1 Scenic Hold, 1 = Act 2 Climax->Morph->Text Hold, 2 = Act 3 Scatter Exit
+        private double _act1StartElapsed = 0.0;
+        private double _act2StartElapsed = 0.0;
+        private bool _scatterComplete = false;
+
+        public bool InteractiveMode
+        {
+            get { return _interactiveMode; }
+            set { _interactiveMode = value; }
+        }
+        public int InteractiveAct { get { return _interactiveAct; } }
+        public bool IsScatterComplete { get { return _scatterComplete; } }
+
         public double TotalDuration { get; private set; }
         public double MorphStartTime { get; private set; }
         public double HoldStartTime { get; private set; }
@@ -718,6 +733,138 @@ namespace GlassDesk
             }
             phaseLocalT = 0.0;
             phaseNorm01 = 1.0;
+            return ShowPhase.Scatter;
+        }
+
+        /// <summary>
+        /// Advances an interactive particle show to the next act on Left-Click:
+        /// Act 0 (Main Scenic Show loops indefinitely) -> Act 1 (Signature Climax + Morph into Greeting Text Hold indefinitely)
+        /// -> Act 2 (1.1s luminous particle scatter & close).
+        /// </summary>
+        public bool AdvanceInteractiveAct(double currentElapsed)
+        {
+            if (!_interactiveMode) return false;
+            if (_interactiveAct == 0)
+            {
+                _interactiveAct = 1;
+                _act1StartElapsed = Math.Max(0.0, currentElapsed);
+                return true;
+            }
+            if (_interactiveAct == 1)
+            {
+                _interactiveAct = 2;
+                _act2StartElapsed = Math.Max(0.0, currentElapsed);
+                return true;
+            }
+            return false;
+        }
+
+        public double GetInteractiveSubtitleAlpha(double elapsed)
+        {
+            if (!_interactiveMode)
+            {
+                return Math.Max(0.0, Math.Min(1.0, (elapsed - (MorphStartTime + 0.55)) / 0.55));
+            }
+            if (_interactiveAct < 1) return 0.0;
+            double morphStartOffset = (_kind == EasterEggShowKind.StarryDayArmillary) ? 1.05 : 0.55;
+            double act1T = Math.Max(0.0, elapsed - _act1StartElapsed);
+            return Math.Max(0.0, Math.Min(1.0, (act1T - (morphStartOffset + 0.45)) / 0.55));
+        }
+
+        public double GetInteractiveVignetteOutFactor(double elapsed)
+        {
+            if (!_interactiveMode)
+            {
+                return (elapsed > ScatterStartTime)
+                    ? Math.Max(0.0, 1.0 - (elapsed - ScatterStartTime) / Math.Max(0.2, TotalDuration - ScatterStartTime))
+                    : 1.0;
+            }
+            if (_interactiveAct < 2) return 1.0;
+            double act2T = Math.Max(0.0, elapsed - _act2StartElapsed);
+            return Math.Max(0.0, 1.0 - act2T / 1.10);
+        }
+
+        private ShowPhase ResolveInteractivePhase(double elapsed, out double phaseLocalT, out double phaseNorm01)
+        {
+            if (_interactiveAct == 0)
+            {
+                // Play Gather -> Reveal -> Build cleanly, then hold in continuous scenic Build forever until Left-Click #1!
+                double t0, t1, t2;
+                if (_kind == EasterEggShowKind.StarryDayArmillary) { t0 = 0.80; t1 = 1.50; t2 = 3.00; }
+                else if (_kind == EasterEggShowKind.ChristmasTree) { t0 = 0.35; t1 = 1.95; t2 = 3.40; }
+                else if (_kind == EasterEggShowKind.SpringDragon) { t0 = 0.60; t1 = 1.40; t2 = 3.20; }
+                else { t0 = 0.55; t1 = 1.85; t2 = 3.30; }
+
+                if (elapsed < t0)
+                {
+                    phaseLocalT = Math.Max(0.0, elapsed);
+                    phaseNorm01 = Math.Max(0.0, Math.Min(1.0, phaseLocalT / Math.Max(0.01, t0)));
+                    return ShowPhase.Gather;
+                }
+                if (elapsed < t1)
+                {
+                    phaseLocalT = elapsed - t0;
+                    phaseNorm01 = Math.Max(0.0, Math.Min(1.0, phaseLocalT / Math.Max(0.01, t1 - t0)));
+                    return ShowPhase.Reveal;
+                }
+                phaseLocalT = elapsed - t1;
+                phaseNorm01 = Math.Max(0.0, Math.Min(1.0, phaseLocalT / Math.Max(0.01, t2 - t1)));
+                return ShowPhase.Build;
+            }
+
+            if (_interactiveAct == 1)
+            {
+                // Left-Click #1 -> signature climax transition -> Morph into Greeting Text -> Hold forever until Left-Click #2!
+                double t = Math.Max(0.0, elapsed - _act1StartElapsed);
+                if (_kind == EasterEggShowKind.StarryDayArmillary)
+                {
+                    if (t < 0.25)
+                    {
+                        phaseLocalT = t;
+                        phaseNorm01 = Math.Min(1.0, t / 0.25);
+                        return ShowPhase.Climax;
+                    }
+                    if (t < 1.05)
+                    {
+                        phaseLocalT = t - 0.25;
+                        phaseNorm01 = Math.Min(1.0, phaseLocalT / 0.80);
+                        return ShowPhase.Burst;
+                    }
+                    if (t < 2.25)
+                    {
+                        phaseLocalT = t - 1.05;
+                        phaseNorm01 = Math.Min(1.0, phaseLocalT / 1.20);
+                        return ShowPhase.Morph;
+                    }
+                    phaseLocalT = t - 2.25;
+                    phaseNorm01 = 1.0;
+                    return ShowPhase.Hold;
+                }
+                else
+                {
+                    if (t < 0.55)
+                    {
+                        phaseLocalT = t;
+                        phaseNorm01 = Math.Min(1.0, t / 0.55);
+                        return ShowPhase.Climax;
+                    }
+                    if (t < 1.75)
+                    {
+                        phaseLocalT = t - 0.55;
+                        phaseNorm01 = Math.Min(1.0, phaseLocalT / 1.20);
+                        return ShowPhase.Morph;
+                    }
+                    phaseLocalT = t - 1.75;
+                    phaseNorm01 = 1.0;
+                    return ShowPhase.Hold;
+                }
+            }
+
+            // Act 2: Left-Click #2 -> 1.1s luminous particle scatter & clean completion
+            double st = Math.Max(0.0, elapsed - _act2StartElapsed);
+            phaseLocalT = st;
+            phaseNorm01 = Math.Max(0.0, Math.Min(1.0, st / 1.10));
+            if (st >= 1.10) _scatterComplete = true;
             return ShowPhase.Scatter;
         }
 
@@ -1676,7 +1823,9 @@ namespace GlassDesk
             _frameIdx++;
 
             double phaseLocalT, phaseNorm01;
-            _phase = ResolvePhase(_kind, elapsed, out phaseLocalT, out phaseNorm01);
+            _phase = _interactiveMode
+                ? ResolveInteractivePhase(elapsed, out phaseLocalT, out phaseNorm01)
+                : ResolvePhase(_kind, elapsed, out phaseLocalT, out phaseNorm01);
 
             bool inMorph = (_phase == ShowPhase.Morph || _phase == ShowPhase.Hold);
             bool inScatter = (_phase == ShowPhase.Scatter);
@@ -2068,7 +2217,7 @@ namespace GlassDesk
 
             if (_kind == EasterEggShowKind.StarryDayArmillary)
             {
-                if (mouseActive && elapsed < 3.4)
+                if (mouseActive && (_interactiveMode ? (_phase <= ShowPhase.PreClimax) : (elapsed < 3.4)))
                 {
                     _flareAng = Math.Atan2(my - cy, mx - cx);
                 }
@@ -2324,9 +2473,9 @@ namespace GlassDesk
         {
             if (_kind == EasterEggShowKind.ChristmasTree)
             {
-                // C4: Bottom-up spiral growth entrance (delay = 1.6*(1 - P2))
+                // C4: Bottom-up spiral growth entrance (delay = 1.6*(1 - P2)); fully revealed once entering Climax+
                 double revealT = 1.6 * (1.0 - p.P2);
-                if (elapsed < revealT)
+                if (elapsed < revealT && _phase < ShowPhase.Climax)
                 {
                     tx = cx; ty = cy + scale * 0.76; hdrGain = 0.0;
                     return;
@@ -2490,7 +2639,7 @@ namespace GlassDesk
                 double r0 = _eclipseR0;
                 double scx = _eclipseCenterX;
                 double scy = _eclipseCenterY;
-                double breathe = (_phase == ShowPhase.Settle || _phase == ShowPhase.Hold)
+                double breathe = (_phase == ShowPhase.Settle || _phase == ShowPhase.Hold || (_interactiveMode && _phase == ShowPhase.Build && phaseNorm01 >= 0.99))
                     ? (1.0 + 0.08 * Math.Sin(elapsed * Math.PI))
                     : 1.0;
 
@@ -3182,6 +3331,7 @@ namespace GlassDesk
         private Canvas _physicsCanvas;
         private TextBlock _subtitleBanner;
         private Border _exitPill;
+        private TextBlock _exitPillText;
         private Ellipse _shockRing;
         private ScaleTransform _shockScale;
         private Ellipse _blastFlash;
@@ -3383,6 +3533,7 @@ namespace GlassDesk
                 _particleWb = new WriteableBitmap(bw, bh, 96, 96, PixelFormats.Pbgra32, null);
                 _particleEngine = new ParticleShowEngine(_kind, bw, bh, _originLocalX / _screenW, _originLocalY / _screenH,
                     Environment.TickCount, reducedFlash, false, initQual);
+                _particleEngine.InteractiveMode = true;
                 _particleImg = new MediaImage
                 {
                     Source = _particleWb,
@@ -3432,7 +3583,16 @@ namespace GlassDesk
                 _root.Children.Add(_physicsCanvas);
             }
 
-            // Subtle translucent bottom exit hint pill
+            // Subtle translucent bottom hint pill (dynamically updates per interactive act)
+            _exitPillText = new TextBlock
+            {
+                Text = (_kind == EasterEggShowKind.CreeperBlast)
+                    ? L.T("egg_hint_creeper_esc")
+                    : L.T("egg_hint_next_text"),
+                FontSize = 12.0,
+                FontFamily = L.GetUiFontFamily(),
+                Foreground = new SolidColorBrush(MediaColor.FromArgb(232, 244, 246, 255))
+            };
             _exitPill = new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -3445,13 +3605,7 @@ namespace GlassDesk
                 BorderThickness = new Thickness(1.0),
                 Opacity = 0.0,
                 IsHitTestVisible = false,
-                Child = new TextBlock
-                {
-                    Text = L.T("easter_exit_hint"),
-                    FontSize = 12.0,
-                    FontFamily = new MediaFontFamily("Microsoft YaHei UI"),
-                    Foreground = new SolidColorBrush(MediaColor.FromArgb(232, 244, 246, 255))
-                }
+                Child = _exitPillText
             };
             _root.Children.Add(_exitPill);
 
@@ -3661,6 +3815,33 @@ namespace GlassDesk
         private void OnStageLeftClick(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            if (_kind == EasterEggShowKind.CreeperBlast)
+            {
+                RequestExit();
+                return;
+            }
+
+            // Guard against stray opening double-clicks skipping Act 1 immediately
+            double nowSec = (_sw != null) ? _sw.Elapsed.TotalSeconds : 0.0;
+            if (nowSec < 0.28) return;
+
+            if (_exiting)
+            {
+                ForceFinishAndClose();
+                return;
+            }
+
+            if (_particleEngine != null && _particleEngine.InteractiveMode)
+            {
+                if (_particleEngine.AdvanceInteractiveAct(nowSec))
+                {
+                    if (_particleEngine.InteractiveAct == 1 && _exitPillText != null)
+                    {
+                        _exitPillText.Text = L.T("egg_hint_next_close");
+                    }
+                    return;
+                }
+            }
             RequestExit();
         }
 
@@ -3760,6 +3941,14 @@ namespace GlassDesk
                     return;
                 }
             }
+            else if (_particleEngine.InteractiveMode)
+            {
+                if (_particleEngine.IsScatterComplete)
+                {
+                    ForceFinishAndClose();
+                    return;
+                }
+            }
             else if (elapsed >= _particleEngine.TotalDuration)
             {
                 ForceFinishAndClose();
@@ -3767,13 +3956,11 @@ namespace GlassDesk
             }
 
             double vigIn = Math.Min(1.0, elapsed / 0.45);
-            double vigOut = (elapsed > _particleEngine.ScatterStartTime)
-                ? Math.Max(0.0, 1.0 - (elapsed - _particleEngine.ScatterStartTime) / Math.Max(0.2, _particleEngine.TotalDuration - _particleEngine.ScatterStartTime))
-                : 1.0;
+            double vigOut = _particleEngine.GetInteractiveVignetteOutFactor(elapsed);
             if (_vignetteBg != null) _vignetteBg.Opacity = vigIn * vigOut * fade;
             if (_subtitleBanner != null)
             {
-                double subIn = Math.Max(0.0, Math.Min(1.0, (elapsed - (_particleEngine.MorphStartTime + 0.55)) / 0.55));
+                double subIn = _particleEngine.GetInteractiveSubtitleAlpha(elapsed);
                 _subtitleBanner.Opacity = subIn * vigOut * fade * 0.92;
             }
             if (_exitPill != null) _exitPill.Opacity = Math.Min(1.0, Math.Max(0.0, (elapsed - 0.45) / 0.40)) * vigOut * fade * 0.90;

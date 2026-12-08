@@ -209,14 +209,22 @@ namespace GlassDesk
                 Application.Current.SessionEnding += delegate
                 {
                     DesktopWatchdog.SignalCleanExit();
-                    if (!_suppressRestoreOnExit) ThemeEngine.RestoreTaskbar(false, false);
+                    if (!_suppressRestoreOnExit)
+                    {
+                        SystemTaskbarManager.RestoreOriginalTaskbarState();
+                        ThemeEngine.RestoreTaskbar(false, false);
+                    }
                     AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
                 Application.Current.Exit += delegate
                 {
                     DesktopWatchdog.SignalCleanExit();
-                    if (!_suppressRestoreOnExit) ThemeEngine.RestoreTaskbar(false, true);
+                    if (!_suppressRestoreOnExit)
+                    {
+                        SystemTaskbarManager.RestoreOriginalTaskbarState();
+                        ThemeEngine.RestoreTaskbar(false, true);
+                    }
                     AppDataStore.FlushSave();
                     RestoreCollectedShortcutsOnExit();
                 };
@@ -224,6 +232,23 @@ namespace GlassDesk
 
             DataSafetyManager.WriteInstanceLock(Config);
             StartExternalExitListener();
+            AppWindowTracker.StartForegroundHook();
+            // Apply saved Windows System Taskbar mode (or clean up any orphan backup if mode == keep)
+            SystemTaskbarManager.ApplyMode(Config.SystemTaskbarMode);
+            SystemTaskbarManager.RegisterEmergencyRestoreHotkey(delegate
+            {
+                BeginInvokeUI(delegate
+                {
+                    if (Config != null)
+                    {
+                        Config.SystemTaskbarMode = SystemTaskbarManager.ModeKeep;
+                        AppDataStore.Save(Config);
+                    }
+                    SyncWatchdogState();
+                    NotifySettingsChanged();
+                    DesignTokens.ShowToast(L.T("sys_tb_restored_toast"), null, null, 4500);
+                });
+            });
             SyncWatchdogState();
 
             _dockWins.Clear();
@@ -662,6 +687,7 @@ namespace GlassDesk
                 {
                     _displayRecoverTimer.Stop();
                     EnsureAllWidgetsVisibleOnMonitors(false);
+                    SystemTaskbarManager.EnforceHiddenGuardIfNeeded();
                 };
             }
             _displayRecoverTimer.Stop();
@@ -780,11 +806,44 @@ namespace GlassDesk
         public void SyncWatchdogState()
         {
             bool watchAllowed = (Config != null && Config.Dock != null && Config.Dock.WatchdogRestoreOnKill);
-            bool needWatch = watchAllowed && (
+            bool taskbarHidden = SystemTaskbarManager.IsTaskbarModifiedOrBackedUp
+                || (Config != null && !string.Equals(SystemTaskbarManager.NormalizeMode(Config.SystemTaskbarMode), SystemTaskbarManager.ModeKeep, StringComparison.OrdinalIgnoreCase));
+            // Force watchdog whenever Windows system taskbar visibility is modified so crash/kill 100% restores it
+            bool needWatch = taskbarHidden || (watchAllowed && (
                 Config.Dock.AutoCollectAndRestoreDesktop ||
                 AppDataStore.HasAnyHiddenDesktopShortcut(Config) ||
-                ThemeEngine.HasAnyTaskbarBackup());
+                ThemeEngine.HasAnyTaskbarBackup()));
             DesktopWatchdog.EnsureStarted(needWatch);
+        }
+
+        public void SetSystemTaskbarMode(string mode, bool showNoticeIfFirstHide, bool saveConfig)
+        {
+            string norm = SystemTaskbarManager.NormalizeMode(mode);
+            if (Config != null)
+            {
+                Config.SystemTaskbarMode = norm;
+            }
+            SystemTaskbarManager.ApplyMode(norm);
+            SyncWatchdogState();
+            ScheduleMonitorRecovery();
+
+            if (norm == SystemTaskbarManager.ModeHide && showNoticeIfFirstHide && Config != null && !Config.TaskbarHideNoticeShown)
+            {
+                Config.TaskbarHideNoticeShown = true;
+                AppDataStore.Save(Config);
+                BeginInvokeUI(delegate
+                {
+                    MessageBox.Show(
+                        L.T("sys_tb_hide_notice_msg"),
+                        L.T("sys_tb_hide_notice_title"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                });
+            }
+            else if (saveConfig && Config != null)
+            {
+                AppDataStore.Save(Config);
+            }
         }
 
         public void CaptureAndPinDesktopLayoutInteractive()
@@ -1133,10 +1192,17 @@ namespace GlassDesk
 
         public void OpenUninstallDialog()
         {
+            // Restore Windows system taskbar immediately so user sees standard taskbar during uninstall
+            SystemTaskbarManager.RestoreOriginalTaskbarState();
             string curExe = "";
             try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
-            UninstallWindow uw = new UninstallWindow(Config, curExe, true, delegate { ShutdownInternal(true); });
+            bool uninstallCommitted = false;
+            UninstallWindow uw = new UninstallWindow(Config, curExe, true, delegate { uninstallCommitted = true; ShutdownInternal(true); });
             uw.ShowDialog();
+            if (!uninstallCommitted && Config != null)
+            {
+                SystemTaskbarManager.ApplyMode(Config.SystemTaskbarMode);
+            }
             SyncWatchdogState();
         }
 
@@ -2518,9 +2584,12 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.Hide();
             if (!forUpdateRestart)
             {
+                SystemTaskbarManager.RestoreOriginalTaskbarState();
                 ThemeEngine.RestoreTaskbar(false, true);
                 RestoreCollectedShortcutsOnExit();
             }
+            SystemTaskbarManager.UnregisterEmergencyRestoreHotkey();
+            AppWindowTracker.StopForegroundHook();
             AppDataStore.FlushSave();
             AppDataStore.Save(Config);
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ForceClose();
@@ -2970,6 +3039,32 @@ namespace GlassDesk
             cornerSliderMi.Click += delegate { InvokeUI(delegate { if (DockWin != null) DockWin.OpenCornerRadiusSliderDialog(); }); };
             cornerSub.DropDownItems.Add(cornerSliderMi);
             _trayMenu.Items.Add(cornerSub);
+
+            // Windows System Taskbar mode submenu (keep / autohide / hide)
+            Forms.ToolStripMenuItem sysTbSub = new Forms.ToolStripMenuItem(L.T("menu_sys_tb_mode"));
+            string curSysTb = SystemTaskbarManager.NormalizeMode(Config.SystemTaskbarMode);
+            string[,] sysTbOpts = new string[,]
+            {
+                { SystemTaskbarManager.ModeKeep, L.T("set_sys_tb_keep") },
+                { SystemTaskbarManager.ModeAutoHide, L.T("set_sys_tb_autohide") },
+                { SystemTaskbarManager.ModeHide, L.T("set_sys_tb_hide") }
+            };
+            for (int ti = 0; ti < 3; ti++)
+            {
+                string mk = sysTbOpts[ti, 0];
+                Forms.ToolStripMenuItem tmi = new Forms.ToolStripMenuItem(sysTbOpts[ti, 1]);
+                tmi.Checked = string.Equals(curSysTb, mk, StringComparison.OrdinalIgnoreCase);
+                tmi.Click += delegate
+                {
+                    InvokeUI(delegate
+                    {
+                        SetSystemTaskbarMode(mk, true, true);
+                        NotifySettingsChanged();
+                    });
+                };
+                sysTbSub.DropDownItems.Add(tmi);
+            }
+            _trayMenu.Items.Add(sysTbSub);
 
             // Language submenu (12 languages)
             Forms.ToolStripMenuItem langSub = new Forms.ToolStripMenuItem(L.T("menu_language"));

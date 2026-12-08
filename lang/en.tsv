@@ -138,6 +138,9 @@ drop_mode_copy	Copy to FileBox
 drop_mode_move	Move to FileBox
 drop_mode_shortcut	Create shortcut only
 easter_exit_hint	Left-click anywhere or press Esc to exit and restore
+egg_hint_creeper_esc	Left-click or press Esc to restore desktop icons
+egg_hint_next_close	Left-click again to close · Esc to exit
+egg_hint_next_text	Left-click for greeting text · Esc to exit
 exit_app	Exit GlassDesk
 feather_dlg_label	Edge Feather Strength
 feather_dlg_title	Feathered Edge Blend (Live Preview)
@@ -207,6 +210,8 @@ menu_corner	Corner Radius
 menu_dir_left	Scroll Left
 menu_dir_right	Scroll Right
 menu_direction	Scroll Direction
+menu_dock_scale	Overall Scale
+menu_dock_scale_auto	Auto-Fit Screen ({0}%)
 menu_festival	Festival Themes
 menu_frost	Frost Opacity
 menu_language	Language
@@ -225,6 +230,7 @@ menu_speed_fast	Brisk
 menu_speed_med	Balanced (Recommended)
 menu_speed_slow	Slow & Calm
 menu_speed_turbo	Turbo
+menu_sys_tb_mode	System Taskbar
 menu_tray_corner	Conveyor Corner Radius
 menu_tray_refl	Conveyor Reflection
 menu_undo_reorder	Undo Last Reorder (Ctrl+Z)
@@ -434,6 +440,8 @@ set_disp_summary	Detected {0} display(s) - primary work area {1}x{2} DIP at {3}%
 set_display_mode	Display Mode
 set_dock_autocollect_desc	Restores original coordinates safely (never overwrites existing different files) and refreshes icon cache.
 set_dock_autocollect_title	Auto-collect desktop shortcuts on launch, restore on exit
+set_dock_autoscale_desc	Automatically chooses a balanced conveyor scale for the current monitor size and updates across displays
+set_dock_autoscale_title	Auto-Scale to Screen
 set_dock_badge_desc	Displays a compact nameplate pill (double-click to rename).
 set_dock_badge_title	Show top-left nameplate badge
 set_dock_basic_card	Display & Window Behavior ({0})
@@ -449,6 +457,8 @@ set_dock_dir_right	Scroll Right
 set_dock_edit_style_btn	Customize "{0}" Appearance...
 set_dock_empty_hint	No conveyors yet. Create one to start organizing desktop apps.
 set_dock_fallback_name	Conveyor {0}
+set_dock_genie_desc	Clicking a running foreground app animates its window smoothly into the conveyor icon and minimizes it; minimized apps spring back out. Multi-window apps open a mini picker; Shift+Click launches a new instance
+set_dock_genie_title	Genie Minimize / Restore Animation
 set_dock_lock_desc	Prevents accidental dragging (left/right edge resize still works).
 set_dock_lock_title	Lock conveyor position
 set_dock_mgr_card	Conveyors ({0} active · at least 1 required)
@@ -473,6 +483,8 @@ set_dock_run_loop	Continuous Loop
 set_dock_run_mode	Scroll Mode
 set_dock_run_paged	Cyclic Paged (Wheel)
 set_dock_run_static	Static (Wheel Scroll)
+set_dock_scale_auto_fmt	Current screen auto-scale: {0}% (dragging slider switches to manual scale)
+set_dock_scale_label	Conveyor Overall Scale
 set_dock_scroll_card	Scrolling, Paging & Speed
 set_dock_select_label	Active Conveyor
 set_dock_speed_label	Scroll Speed
@@ -588,6 +600,13 @@ set_store_phase3_desc	On-demand official theme packs hosted via GitHub catalog.j
 set_store_phase3_title	Official Theme Store coming in Phase 3
 set_subtab_themes_store	Themes & Store
 set_subtab_widgets_style	Widgets & Style
+set_sys_tb_autohide	Hide (Auto-Hide)
+set_sys_tb_card_title	System Taskbar Visibility
+set_sys_tb_hide	Off (Fully Hidden)
+set_sys_tb_hotkey_hint	Emergency restore hotkey: press Ctrl+Alt+T anytime to restore the Windows taskbar. Exit, uninstall, and crash watchdog also auto-restore it.
+set_sys_tb_keep	Keep
+set_sys_tb_mode_desc	Keep = untouched; Hide = Windows auto-hide (hover bottom edge); Close = completely hide primary & secondary taskbars (always restored on exit, crash, or Ctrl+Alt+T)
+set_sys_tb_mode_label	Windows Taskbar Mode
 set_tag_custom	Custom
 set_tag_follow_sys	System
 set_theme_clear_cache	Clear Preview Cache
@@ -823,6 +842,9 @@ store_status_downloading_short	Downloading...
 sweep_desktop	Collect Existing Desktop Files...
 sync_all	Sync Conveyor & File Box Style
 sync_taskbar	Sync Windows Taskbar Style
+sys_tb_hide_notice_msg	Primary and secondary Windows taskbars are now hidden.\n\nSafety guarantees:\n• Press Ctrl+Alt+T anytime to immediately restore the Windows taskbar\n• Switch back anytime via the conveyor Settings gear or right-click menu\n• Exiting, uninstalling, or an unexpected crash automatically restores the taskbar
+sys_tb_hide_notice_title	Windows Taskbar Hidden
+sys_tb_restored_toast	Windows taskbar restored via Ctrl+Alt+T
 tray_check_update	Check for Updates...
 tray_move_to_primary	Move Widgets to Primary Screen
 tray_open_cfg	Open Config & Data Folder
@@ -894,6 +916,12 @@ upd_status_verify_err	Downloaded executable failed integrity check.
 upd_status_version_mismatch	Downloaded executable version does not match release tag; install aborted.
 watchdog_desc	Runs a single-file 0% CPU kernel wait guard that automatically restores shortcuts and refreshes icons even if terminated via Task Manager
 watchdog_title	Force-Kill Watchdog Restore
+win_picker_active_tag	Active · Click to minimize
+win_picker_min_all	Minimize All
+win_picker_minimized_tag	Minimized
+win_picker_new_instance	+ New Window
+win_picker_shift_tip	Tip: Hold Shift while clicking an icon to launch a new instance
+win_picker_title	{0} · {1} windows
 wiz3_finish_btn	Start Using GlassDesk
 wiz3_full_opts_link	Need custom install directory, performance tier, or per-item selection? Open full 7-step setup
 wiz3_skip_btn	Skip
