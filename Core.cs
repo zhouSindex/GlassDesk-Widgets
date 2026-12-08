@@ -998,6 +998,13 @@ namespace GlassDesk
         [DataMember]
         public int DecorScalePercent { get; set; }
 
+        // Group C8: Easter egg master switch & photosensitivity-safe reduced flash mode
+        [DataMember]
+        public bool EasterEggsEnabled { get; set; }
+
+        [DataMember]
+        public bool ReducedFlashMode { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1006,6 +1013,8 @@ namespace GlassDesk
             RegionOverride = "auto";
             StarryPhaseOverride = "auto";
             DecorScalePercent = 60;
+            EasterEggsEnabled = true;
+            ReducedFlashMode = false;
         }
 
         public static FestivalSettings CreateDefault()
@@ -1017,6 +1026,8 @@ namespace GlassDesk
             f.StarryPhaseOverride = "auto";
             f.DecorScalePercent = 60;
             f.RegionOverride = "auto";
+            f.EasterEggsEnabled = true;
+            f.ReducedFlashMode = false;
             return f;
         }
 
@@ -1028,6 +1039,8 @@ namespace GlassDesk
             c.RegionOverride = string.IsNullOrEmpty(this.RegionOverride) ? "auto" : this.RegionOverride;
             c.StarryPhaseOverride = string.IsNullOrEmpty(this.StarryPhaseOverride) ? "auto" : this.StarryPhaseOverride;
             c.DecorScalePercent = this.DecorScalePercent;
+            c.EasterEggsEnabled = this.EasterEggsEnabled;
+            c.ReducedFlashMode = this.ReducedFlashMode;
             return c;
         }
 
@@ -1038,7 +1051,9 @@ namespace GlassDesk
                 && string.Equals(this.Mode ?? "auto", other.Mode ?? "auto", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(this.RegionOverride ?? "auto", other.RegionOverride ?? "auto", StringComparison.OrdinalIgnoreCase)
                 && string.Equals(this.StarryPhaseOverride ?? "auto", other.StarryPhaseOverride ?? "auto", StringComparison.OrdinalIgnoreCase)
-                && this.DecorScalePercent == other.DecorScalePercent;
+                && this.DecorScalePercent == other.DecorScalePercent
+                && this.EasterEggsEnabled == other.EasterEggsEnabled
+                && this.ReducedFlashMode == other.ReducedFlashMode;
         }
     }
 

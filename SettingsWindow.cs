@@ -3944,6 +3944,19 @@ namespace GlassDesk
                 delegate(int v) { fest.DecorScalePercent = v; PushLiveDesktopPreview(true); RefreshDraftIndicators(); },
                 delegate(int v) { fest.DecorScalePercent = v; UpdateLivePreviewStrip(false); PushLiveDesktopPreview(false); RefreshDraftIndicators(); });
 
+            AddToggleRow(ctrlCard, L.T("set_easter_enable_title"), L.T("set_easter_enable_desc"), fest.EasterEggsEnabled, delegate(bool v)
+            {
+                fest.EasterEggsEnabled = v;
+                PushLiveDesktopPreview(false);
+                RefreshDraftIndicators();
+            });
+            AddToggleRow(ctrlCard, L.T("set_easter_reduce_flash_title"), L.T("set_easter_reduce_flash_desc"), fest.ReducedFlashMode, delegate(bool v)
+            {
+                fest.ReducedFlashMode = v;
+                PushLiveDesktopPreview(false);
+                RefreshDraftIndicators();
+            });
+
             // Group 2: Downloaded (Installed Store Packs + Built-in Offline Themes) & Space Management
             if (!_storeCatalogFetched && !_storeCatalogLoading)
             {

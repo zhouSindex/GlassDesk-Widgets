@@ -3487,6 +3487,20 @@ namespace GlassDesk
             cn["upd_balloon_need_admin"] = "发现新版本 v{0}，因当前目录需要管理员权限，请打开设置页点击「立即检查更新」确认升级。";
             tw["upd_balloon_need_admin"] = "發現新版本 v{0}，因目前目錄需要管理員權限，請開啟設定頁點擊「立即檢查更新」確認升級。";
             en["upd_balloon_need_admin"] = "Version v{0} is available, but updating this folder requires admin permission. Click Check Now in Settings to proceed.";
+
+            // Group C8 Easter egg accessibility controls
+            cn["set_easter_enable_title"] = "开启英雄饰件全屏互动彩蛋";
+            tw["set_easter_enable_title"] = "開啟英雄飾件全螢幕互動彩蛋";
+            en["set_easter_enable_title"] = "Enable Hero Full-Screen Easter Eggs";
+            cn["set_easter_enable_desc"] = "关闭后长按圣诞树/金龙/星空或点击苦力怕不再触发全屏演出（全屏游戏或演示时自动避让）";
+            tw["set_easter_enable_desc"] = "關閉後長按聖誕樹/金龍/星空或點擊苦力怕不再觸發全螢幕演出（全螢幕遊戲或簡報時自動避讓）";
+            en["set_easter_enable_desc"] = "When disabled, hero ornaments will not launch full-screen shows (always suppressed during fullscreen apps)";
+            cn["set_easter_reduce_flash_title"] = "减弱彩蛋强闪光（光敏友好）";
+            tw["set_easter_reduce_flash_title"] = "減弱彩蛋強閃光（光敏友善）";
+            en["set_easter_reduce_flash_title"] = "Reduce Easter Egg Flash (Photosensitivity-Safe)";
+            cn["set_easter_reduce_flash_desc"] = "限制日冕耀斑与爆闪峰值曝光，柔和苦力怕爆炸闪光，适合光敏或夜间环境";
+            tw["set_easter_reduce_flash_desc"] = "限制日冕耀斑與爆閃峰值曝光，柔和苦力怕爆炸閃光，適合光敏或夜間環境";
+            en["set_easter_reduce_flash_desc"] = "Caps peak flare/flash exposure and softens Creeper blast flash for photosensitivity comfort";
         }
 
         private static void PutV15(
