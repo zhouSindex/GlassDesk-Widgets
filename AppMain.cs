@@ -234,7 +234,19 @@ namespace GlassDesk
             StartStarryPhaseMonitor();
             StartSystemRuntimeMonitors();
 
-            if (!string.IsNullOrEmpty(updatedFrom))
+            if (AppDataStore.ConfigRecoveredFromBackup)
+            {
+                ShowTrayBalloon(L.T("cfg_warn_title"), L.T("cfg_warn_recovered_bak"));
+            }
+            else if (AppDataStore.ConfigRecoveryLockActive)
+            {
+                ShowTrayBalloon(L.T("cfg_warn_title"), L.F("cfg_warn_corrupt_locked", Path.GetFileName(AppDataStore.ConfigCorruptQuarantinePath ?? "")));
+            }
+            else if (AppDataStore.ConfigReadOnlyBecauseNewerSchema)
+            {
+                ShowTrayBalloon(L.T("cfg_warn_title"), L.T("cfg_warn_newer_schema"));
+            }
+            else if (!string.IsNullOrEmpty(updatedFrom))
             {
                 string showVer = !string.IsNullOrEmpty(updatedTo) ? updatedTo : AppInfo.Version;
                 ShowTrayBalloon(L.T("upd_balloon_title"), L.F("upd_balloon_success", showVer));

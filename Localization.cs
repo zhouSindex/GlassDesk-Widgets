@@ -3453,6 +3453,20 @@ namespace GlassDesk
             cn["store_refreshing"] = "刷新中…";
             tw["store_refreshing"] = "重新整理中…";
             en["store_refreshing"] = "Refreshing...";
+
+            // Group A data safety user-visible recovery notices
+            cn["cfg_warn_title"] = "琉璃桌面 · 配置安全提示";
+            tw["cfg_warn_title"] = "琉璃桌面 · 設定安全提示";
+            en["cfg_warn_title"] = "GlassDesk Config Safety";
+            cn["cfg_warn_recovered_bak"] = "检测到主配置文件受损，已自动隔离原文件并从备份 (.bak) 完整恢复。";
+            tw["cfg_warn_recovered_bak"] = "偵測到主設定檔受損，已自動隔離原檔案並從備份 (.bak) 完整恢復。";
+            en["cfg_warn_recovered_bak"] = "Corrupted config.json was quarantined and automatically recovered from backup (.bak).";
+            cn["cfg_warn_corrupt_locked"] = "主配置文件受损且暂无可用备份，原文件已隔离为 {0}；为防覆盖，已暂停自动保存。";
+            tw["cfg_warn_corrupt_locked"] = "主設定檔受損且暫無可用備份，原檔案已隔離為 {0}；為防覆蓋，已暫停自動儲存。";
+            en["cfg_warn_corrupt_locked"] = "config.json was corrupted with no valid backup (quarantined as {0}); auto-save paused to prevent overwrite.";
+            cn["cfg_warn_newer_schema"] = "检测到更高版本的配置文件，已备份原件并启用只读保护，避免旧版覆盖新字段。";
+            tw["cfg_warn_newer_schema"] = "偵測到更高版本的設定檔，已備份原件並啟用唯讀保護，避免舊版覆蓋新欄位。";
+            en["cfg_warn_newer_schema"] = "Detected a newer config schema; backed up original and enabled read-only protection.";
         }
 
         private static void PutV15(

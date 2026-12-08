@@ -34,6 +34,90 @@ namespace GlassDesk
         public const string UserAgent = "GlassDesk-Widgets/1.8.0";
     }
 
+    public static class AppLog
+    {
+        private static readonly object LogLock = new object();
+        private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
+        private const long MaxLogFileBytes = 2L * 1024L * 1024L;
+
+        public static string LogsDir
+        {
+            get
+            {
+                string dir = Path.Combine(AppDataStore.DataDir, "logs");
+                if (!Directory.Exists(dir))
+                {
+                    try { Directory.CreateDirectory(dir); } catch { }
+                }
+                return dir;
+            }
+        }
+
+        public static string RedactUserPath(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            try
+            {
+                string prof = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!string.IsNullOrEmpty(prof) && text.IndexOf(prof, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    text = Regex.Replace(text, Regex.Escape(prof), "%USERPROFILE%", RegexOptions.IgnoreCase);
+                }
+            }
+            catch { }
+            return text;
+        }
+
+        public static void Info(string area, string message)
+        {
+            Write("INFO", area, message, null);
+        }
+
+        public static void Warn(string area, string message, Exception ex)
+        {
+            Write("WARN", area, message, ex);
+        }
+
+        public static void Error(string area, string message, Exception ex)
+        {
+            Write("ERROR", area, message, ex);
+        }
+
+        private static void Write(string level, string area, string message, Exception ex)
+        {
+            try
+            {
+                string line = string.Format(
+                    "{0:yyyy-MM-dd HH:mm:ss.fff} [{1}] [{2}] {3}{4}",
+                    DateTime.Now,
+                    level,
+                    area ?? "App",
+                    RedactUserPath(message ?? ""),
+                    ex != null ? (" | " + ex.GetType().Name + ": " + RedactUserPath(ex.Message)) : "");
+                lock (LogLock)
+                {
+                    string file = Path.Combine(LogsDir, "glassdesk-" + DateTime.Now.ToString("yyyy-MM-dd") + ".log");
+                    if (File.Exists(file))
+                    {
+                        try
+                        {
+                            FileInfo fi = new FileInfo(file);
+                            if (fi.Length > MaxLogFileBytes)
+                            {
+                                string old = file + ".old";
+                                if (File.Exists(old)) File.Delete(old);
+                                File.Move(file, old);
+                            }
+                        }
+                        catch { }
+                    }
+                    File.AppendAllText(file, line + Environment.NewLine, Utf8NoBom);
+                }
+            }
+            catch { }
+        }
+    }
+
     public static class RenderPerformance
     {
         public const string TierLow = "low";
@@ -511,8 +595,11 @@ namespace GlassDesk
     #region Unified Configuration
 
     [DataContract]
-    public class DockItemConfig
+    public class DockItemConfig : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public string Name { get; set; }
 
@@ -559,6 +646,10 @@ namespace GlassDesk
         // Phase 2: Pinned favorite application stays anchored on left during paging / loop scroll
         [DataMember]
         public bool IsPinned { get; set; }
+
+        // Group A8: distinguishes files newly created on restore vs pre-existing byte-identical files
+        [DataMember]
+        public bool CreatedOnLastRestore { get; set; }
     }
 
     public class DesktopShortcutCandidate
@@ -570,8 +661,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class ThemeSettings
+    public class ThemeSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public string ColorPreset { get; set; }
 
@@ -683,8 +777,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class DockSettings
+    public class DockSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public string Id { get; set; }
 
@@ -809,8 +906,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class FileBoxSettings
+    public class FileBoxSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public bool Visible { get; set; }
 
@@ -873,8 +973,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class FestivalSettings
+    public class FestivalSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public bool Enabled { get; set; }
 
@@ -935,8 +1038,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class UpdateSettings
+    public class UpdateSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public bool AutoUpdateEnabled { get; set; }
 
@@ -952,6 +1058,9 @@ namespace GlassDesk
         [DataMember]
         public string LastKnownVersion { get; set; }
 
+        [DataMember]
+        public string HighestInstalledVersion { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -960,6 +1069,7 @@ namespace GlassDesk
             UseMirrorFallback = true;
             LastCheckUtc = "";
             LastKnownVersion = "";
+            HighestInstalledVersion = "";
         }
 
         public static UpdateSettings CreateDefault()
@@ -970,13 +1080,17 @@ namespace GlassDesk
             u.UseMirrorFallback = true;
             u.LastCheckUtc = "";
             u.LastKnownVersion = "";
+            u.HighestInstalledVersion = AppInfo.Version;
             return u;
         }
     }
 
     [DataContract]
-    public class PerformanceSettings
+    public class PerformanceSettings : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public int TargetFps { get; set; } // 0 = Unlimited, 30..240 = FPS cap
 
@@ -1036,8 +1150,11 @@ namespace GlassDesk
     }
 
     [DataContract]
-    public class GlassDeskConfig
+    public class GlassDeskConfig : IExtensibleDataObject
     {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
         [DataMember]
         public string Language { get; set; }
 
@@ -1147,13 +1264,42 @@ namespace GlassDesk
 
     public static class AppDataStore
     {
+        public const int CurrentConfigSchemaVersion = 2;
+
+        // Test/sandbox override (null in normal production execution -> uses %AppData%\GlassDesk)
+        public static string DataDirOverride { get; set; }
+
+        public static bool ConfigRecoveredFromBackup { get; private set; }
+        public static bool ConfigReadOnlyBecauseNewerSchema { get; private set; }
+        public static bool ConfigRecoveryLockActive { get; private set; }
+        public static string ConfigCorruptQuarantinePath { get; private set; }
+        public static string LastLoadWarning { get; private set; }
+        public static string LastSaveError { get; private set; }
+
+        public static void ResetDiagnosticFlags()
+        {
+            ConfigRecoveredFromBackup = false;
+            ConfigReadOnlyBecauseNewerSchema = false;
+            ConfigRecoveryLockActive = false;
+            ConfigCorruptQuarantinePath = "";
+            LastLoadWarning = "";
+            LastSaveError = "";
+        }
+
+        public static void ClearRecoveryLockForExplicitSave()
+        {
+            ConfigRecoveryLockActive = false;
+        }
+
         public static string DataDir
         {
             get
             {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "GlassDesk");
+                string dir = !string.IsNullOrWhiteSpace(DataDirOverride)
+                    ? DataDirOverride
+                    : Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                        "GlassDesk");
                 if (!Directory.Exists(dir))
                 {
                     try { Directory.CreateDirectory(dir); } catch { }
@@ -1165,6 +1311,11 @@ namespace GlassDesk
         public static string ConfigPath
         {
             get { return Path.Combine(DataDir, "config.json"); }
+        }
+
+        public static string ConfigBackupPath
+        {
+            get { return Path.Combine(DataDir, "config.json.bak"); }
         }
 
         public static string ManagedShortcutsDir
@@ -1218,59 +1369,321 @@ namespace GlassDesk
 
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
-        public static GlassDeskConfig Load()
+        private static bool TryDeserializeConfigBytes(byte[] bytes, out GlassDeskConfig cfg, out string error)
         {
+            cfg = null;
+            error = "";
+            if (bytes == null || bytes.Length == 0)
+            {
+                error = "Config file is empty";
+                return false;
+            }
             try
             {
-                if (File.Exists(ConfigPath))
+                int offset = (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) ? 3 : 0;
+                using (MemoryStream ms = new MemoryStream(bytes, offset, bytes.Length - offset))
                 {
-                    byte[] bytes = File.ReadAllBytes(ConfigPath);
-                    int offset = (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) ? 3 : 0;
-                    using (MemoryStream ms = new MemoryStream(bytes, offset, bytes.Length - offset))
+                    DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
+                    GlassDeskConfig parsed = ser.ReadObject(ms) as GlassDeskConfig;
+                    if (parsed == null)
                     {
-                        DataContractJsonSerializer ser = new DataContractJsonSerializer(typeof(GlassDeskConfig));
-                        GlassDeskConfig cfg = ser.ReadObject(ms) as GlassDeskConfig;
-                        if (cfg != null)
-                        {
-                            bool migrated = MigrateLegacyConfigIfNeeded(cfg, bytes);
-                            Normalize(cfg);
-                            if (migrated)
-                            {
-                                Save(cfg);
-                            }
-                            return cfg;
-                        }
+                        error = "Deserialized config was null";
+                        return false;
                     }
+                    cfg = parsed;
+                    return true;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static bool TryReadAllBytesWithRetry(string path, out byte[] bytes, out string error)
+        {
+            bytes = null;
+            error = "";
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    bytes = File.ReadAllBytes(path);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                    if (attempt < 2) Thread.Sleep(80);
+                }
+            }
+            return false;
+        }
+
+        private static string QuarantineCorruptFile(string sourcePath)
+        {
+            if (string.IsNullOrEmpty(sourcePath) || !File.Exists(sourcePath)) return "";
+            try
+            {
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                string dst = Path.Combine(DataDir, "config.corrupt." + stamp + ".json");
+                for (int n = 1; n <= 99 && File.Exists(dst); n++)
+                {
+                    dst = Path.Combine(DataDir, string.Format("config.corrupt.{0}.{1}.json", stamp, n));
+                }
+                try
+                {
+                    File.Move(sourcePath, dst);
+                    return dst;
+                }
+                catch
+                {
+                    File.Copy(sourcePath, dst, false);
+                    return dst;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error("Config.Quarantine", "Failed to quarantine corrupt config", ex);
+                return "";
+            }
+        }
+
+        public static GlassDeskConfig Load()
+        {
+            ResetDiagnosticFlags();
+
+            string cfgPath = ConfigPath;
+            if (!File.Exists(cfgPath))
+            {
+                // If main config is missing (e.g. crashed mid-rename) but a healthy .bak exists, recover it!
+                string bakPath = ConfigBackupPath;
+                if (File.Exists(bakPath))
+                {
+                    byte[] bakBytes;
+                    string bakReadErr;
+                    GlassDeskConfig bakCfg;
+                    string bakParseErr;
+                    if (TryReadAllBytesWithRetry(bakPath, out bakBytes, out bakReadErr) &&
+                        TryDeserializeConfigBytes(bakBytes, out bakCfg, out bakParseErr))
+                    {
+                        ConfigRecoveredFromBackup = true;
+                        LastLoadWarning = "Recovered config from backup (.bak) because config.json was missing.";
+                        AppLog.Warn("Config.Load", LastLoadWarning, null);
+                        bool mig = MigrateLegacyConfigIfNeeded(bakCfg, bakBytes);
+                        Normalize(bakCfg);
+                        if (!ConfigReadOnlyBecauseNewerSchema)
+                        {
+                            string saveErr;
+                            TrySave(bakCfg, out saveErr);
+                        }
+                        else if (mig)
+                        {
+                            AppLog.Warn("Config.Load", "Skipped save due to newer schema read-only guard", null);
+                        }
+                        return bakCfg;
+                    }
+                }
+
+                // Genuine first-time launch (neither config.json nor valid .bak exists)
+                GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
+                fresh.Initialized = false;
+                EnsureDirectory(fresh.FileBox.StoragePath);
+                return fresh;
             }
 
-            GlassDeskConfig def = GlassDeskConfig.CreateDefault();
-            def.Initialized = false;
-            EnsureDirectory(def.FileBox.StoragePath);
-            return def;
+            // config.json exists -> NEVER silently treat a read/parse error as first-run!
+            byte[] bytes;
+            string readErr;
+            if (TryReadAllBytesWithRetry(cfgPath, out bytes, out readErr))
+            {
+                GlassDeskConfig cfg;
+                string parseErr;
+                if (TryDeserializeConfigBytes(bytes, out cfg, out parseErr))
+                {
+                    bool migrated = MigrateLegacyConfigIfNeeded(cfg, bytes);
+                    Normalize(cfg);
+                    if (migrated && !ConfigReadOnlyBecauseNewerSchema)
+                    {
+                        string saveErr;
+                        if (!TrySave(cfg, out saveErr))
+                        {
+                            AppLog.Error("Config.Load", "Failed to save migrated config: " + saveErr, null);
+                        }
+                    }
+                    return cfg;
+                }
+                readErr = parseErr;
+            }
+
+            // Read or parse failed on an EXISTING config.json -> quarantine it & attempt backup recovery!
+            AppLog.Error("Config.Load", "Existing config.json failed to load (" + readErr + "); quarantining.", null);
+            ConfigCorruptQuarantinePath = QuarantineCorruptFile(cfgPath);
+
+            string[] backupCandidates = new string[]
+            {
+                ConfigBackupPath,
+                Path.Combine(DataDir, "config.v170.bak")
+            };
+            for (int i = 0; i < backupCandidates.Length; i++)
+            {
+                string cand = backupCandidates[i];
+                if (!File.Exists(cand)) continue;
+                byte[] bBytes;
+                string bReadErr;
+                GlassDeskConfig bCfg;
+                string bParseErr;
+                if (TryReadAllBytesWithRetry(cand, out bBytes, out bReadErr) &&
+                    TryDeserializeConfigBytes(bBytes, out bCfg, out bParseErr))
+                {
+                    ConfigRecoveredFromBackup = true;
+                    LastLoadWarning = "Corrupt config quarantined; recovered from " + Path.GetFileName(cand);
+                    AppLog.Warn("Config.Load", LastLoadWarning, null);
+                    MigrateLegacyConfigIfNeeded(bCfg, bBytes);
+                    Normalize(bCfg);
+                    if (!ConfigReadOnlyBecauseNewerSchema)
+                    {
+                        string saveErr;
+                        TrySave(bCfg, out saveErr);
+                    }
+                    return bCfg;
+                }
+            }
+
+            // No usable backup available: return safe in-memory defaults with recovery write-lock active so
+            // background Saves CANNOT overwrite user's quarantined state or non-empty recovery_index.json!
+            ConfigRecoveryLockActive = true;
+            LastLoadWarning = "Config corrupted and no valid backup found (" + readErr + "); auto-save paused to protect remaining data.";
+            AppLog.Error("Config.Load", LastLoadWarning, null);
+
+            GlassDeskConfig safeDef = GlassDeskConfig.CreateDefault();
+            safeDef.Initialized = true; // Do NOT re-trigger destructive first-run desktop collection on corrupt load!
+            EnsureDirectory(safeDef.FileBox.StoragePath);
+            return safeDef;
+        }
+
+        private static string ComputeBytesSha256(byte[] data)
+        {
+            if (data == null || data.Length == 0) return "";
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(data);
+                StringBuilder sb = new StringBuilder(64);
+                for (int i = 0; i < h.Length; i++) sb.Append(h[i].ToString("X2"));
+                return sb.ToString();
+            }
+        }
+
+        private static bool WriteVerifiedAtomicBackup(string targetPath, byte[] rawBytes, out string error)
+        {
+            error = "";
+            if (string.IsNullOrEmpty(targetPath) || rawBytes == null || rawBytes.Length == 0)
+            {
+                error = "Empty backup payload";
+                return false;
+            }
+            string expectedSha = ComputeBytesSha256(rawBytes);
+            string tmp = targetPath + ".tmp." + Process.GetCurrentProcess().Id + "." + Thread.CurrentThread.ManagedThreadId;
+            try
+            {
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(rawBytes, 0, rawBytes.Length);
+                    fs.Flush(true);
+                }
+                FileInfo fi = new FileInfo(tmp);
+                if (fi.Length != rawBytes.Length)
+                {
+                    error = "Backup length mismatch";
+                    return false;
+                }
+                string actualSha = ComputeFileSha256(tmp);
+                if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Backup SHA-256 verification mismatch";
+                    return false;
+                }
+                if (File.Exists(targetPath))
+                {
+                    File.Replace(tmp, targetPath, null, true);
+                }
+                else
+                {
+                    File.Move(tmp, targetPath);
+                }
+                return File.Exists(targetPath) && string.Equals(ComputeFileSha256(targetPath), expectedSha, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            }
         }
 
         public static bool MigrateLegacyConfigIfNeeded(GlassDeskConfig cfg, byte[] rawBackupBytes)
         {
-            if (cfg == null || cfg.ConfigSchemaVersion >= 2) return false;
-            // One-time raw backup of v1.7.0 (or older) config.json before upgrading schema to v2
-            try
+            if (cfg == null) return false;
+
+            // Group A3: Future schema version guard (prevent older app from silently downgrading newer config!)
+            if (cfg.ConfigSchemaVersion > CurrentConfigSchemaVersion)
             {
+                ConfigReadOnlyBecauseNewerSchema = true;
+                LastLoadWarning = string.Format("Config schema v{0} is newer than supported v{1}; running in read-only config protection mode.",
+                    cfg.ConfigSchemaVersion, CurrentConfigSchemaVersion);
+                AppLog.Warn("Config.Migrate", LastLoadWarning, null);
                 if (rawBackupBytes != null && rawBackupBytes.Length > 0)
                 {
-                    string bakPath = Path.Combine(DataDir, "config.v170.bak");
-                    if (!File.Exists(bakPath))
-                    {
-                        File.WriteAllBytes(bakPath, rawBackupBytes);
-                    }
+                    string newerBak = Path.Combine(DataDir, string.Format("config.newer-v{0}.{1}.bak",
+                        cfg.ConfigSchemaVersion, DateTime.Now.ToString("yyyyMMdd-HHmmss")));
+                    string bakErr;
+                    WriteVerifiedAtomicBackup(newerBak, rawBackupBytes, out bakErr);
+                }
+                return false;
+            }
+
+            if (cfg.ConfigSchemaVersion >= CurrentConfigSchemaVersion) return false;
+
+            // Mandatory verified atomic backup of v1.7.0 (or older) raw config BEFORE bumping schema to v2!
+            if (rawBackupBytes == null || rawBackupBytes.Length == 0)
+            {
+                AppLog.Error("Config.Migrate", "Aborting migration: raw v1 config bytes unavailable for backup.", null);
+                return false;
+            }
+
+            string bakPath = Path.Combine(DataDir, "config.v170.bak");
+            string expectedSha = ComputeBytesSha256(rawBackupBytes);
+            bool needWriteBackup = true;
+            if (File.Exists(bakPath))
+            {
+                string existingSha = ComputeFileSha256(bakPath);
+                if (string.Equals(existingSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    needWriteBackup = false; // Exact backup already verified on disk
+                }
+                else
+                {
+                    // Different v1 config after downgrade+re-upgrade -> preserve previous backup and save timestamped copy!
+                    bakPath = Path.Combine(DataDir, "config.v170." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bak");
                 }
             }
-            catch { }
 
-            // Backfill provenance fields strictly from existing records without altering user's layout/styles/theme/auto-collect choice
+            if (needWriteBackup)
+            {
+                string bakErr;
+                if (!WriteVerifiedAtomicBackup(bakPath, rawBackupBytes, out bakErr))
+                {
+                    AppLog.Error("Config.Migrate", "Aborting schema migration because backup failed: " + bakErr, null);
+                    return false;
+                }
+            }
+
+            // Idempotent per-item provenance backfill with reference deduplication (never crashes Load!)
+            HashSet<DockItemConfig> visited = new HashSet<DockItemConfig>();
             if (cfg.Docks != null)
             {
                 for (int d = 0; d < cfg.Docks.Count; d++)
@@ -1279,7 +1692,10 @@ namespace GlassDesk
                     if (ds == null || ds.Items == null) continue;
                     for (int i = 0; i < ds.Items.Count; i++)
                     {
-                        BackfillItemProvenance(ds.Items[i]);
+                        DockItemConfig it = ds.Items[i];
+                        if (it == null || !visited.Add(it)) continue;
+                        try { BackfillItemProvenance(it); }
+                        catch (Exception ex) { AppLog.Warn("Config.Backfill", "Failed backfilling dock item", ex); }
                     }
                 }
             }
@@ -1287,10 +1703,13 @@ namespace GlassDesk
             {
                 for (int i = 0; i < cfg.Dock.Items.Count; i++)
                 {
-                    BackfillItemProvenance(cfg.Dock.Items[i]);
+                    DockItemConfig it = cfg.Dock.Items[i];
+                    if (it == null || !visited.Add(it)) continue;
+                    try { BackfillItemProvenance(it); }
+                    catch (Exception ex) { AppLog.Warn("Config.Backfill", "Failed backfilling legacy dock item", ex); }
                 }
             }
-            cfg.ConfigSchemaVersion = 2;
+            cfg.ConfigSchemaVersion = CurrentConfigSchemaVersion;
             return true;
         }
 
@@ -1553,32 +1972,38 @@ namespace GlassDesk
         private static DispatcherTimer _deferredSaveTimer;
         private static GlassDeskConfig _pendingSaveCfg;
         private static int _suppressSaveDepth = 0;
+        private static long _saveSequence = 0;
+        private static long _lastCommittedSaveSeq = 0;
 
         public static bool IsSavingSuppressed
         {
-            get { return _suppressSaveDepth > 0; }
+            get { return Thread.VolatileRead(ref _suppressSaveDepth) > 0; }
         }
 
         public static void RunWithoutSaving(Action action)
         {
             if (action == null) return;
-            _suppressSaveDepth++;
+            Interlocked.Increment(ref _suppressSaveDepth);
             try
             {
                 action();
             }
             finally
             {
-                _suppressSaveDepth = Math.Max(0, _suppressSaveDepth - 1);
+                int remaining = Interlocked.Decrement(ref _suppressSaveDepth);
+                if (remaining < 0)
+                {
+                    Interlocked.CompareExchange(ref _suppressSaveDepth, 0, remaining);
+                }
             }
         }
 
         private static string SerializeConfig(GlassDeskConfig cfg)
         {
             if (cfg == null) return null;
-            if (cfg.Docks != null && cfg.Docks.Count > 0)
+            if (cfg.Docks != null)
             {
-                cfg.Dock = cfg.Docks[0];
+                cfg.Dock = (cfg.Docks.Count > 0) ? cfg.Docks[0] : null;
             }
             using (MemoryStream ms = new MemoryStream())
             {
@@ -1588,62 +2013,182 @@ namespace GlassDesk
             }
         }
 
-        private static void WriteJsonAtomic(string json)
+        public static bool WriteFileAtomicWithReplace(string target, byte[] bytes, string backupPath, out string error)
         {
-            if (string.IsNullOrEmpty(json)) return;
-            lock (SaveIoLock)
+            error = "";
+            if (string.IsNullOrWhiteSpace(target) || bytes == null || bytes.Length == 0)
             {
-                try
+                error = "Invalid atomic write arguments";
+                return false;
+            }
+
+            string parent = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent))
+            {
+                try { Directory.CreateDirectory(parent); }
+                catch (Exception ex) { error = ex.Message; return false; }
+            }
+
+            string tmp = target + ".tmp." + Process.GetCurrentProcess().Id + "." + Thread.CurrentThread.ManagedThreadId;
+            try
+            {
+                using (FileStream fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    string target = ConfigPath;
-                    string tmp = target + ".tmp";
-                    File.WriteAllText(tmp, json, Utf8NoBom);
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(true); // Flush OS file buffers directly to disk before atomic swap
+                }
+
+                for (int attempt = 0; attempt < 3; attempt++)
+                {
                     try
                     {
                         if (File.Exists(target))
                         {
-                            File.Copy(tmp, target, true);
-                            File.Delete(tmp);
+                            File.Replace(tmp, target, backupPath, true);
                         }
                         else
                         {
                             File.Move(tmp, target);
                         }
+                        return true;
                     }
-                    catch
+                    catch (IOException ex)
                     {
-                        File.WriteAllText(target, json, Utf8NoBom);
-                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        error = ex.Message;
+                        if (attempt < 2) Thread.Sleep(45);
+                    }
+                    catch (UnauthorizedAccessException ex)
+                    {
+                        error = ex.Message;
+                        if (attempt < 2) Thread.Sleep(45);
                     }
                 }
-                catch
-                {
-                }
+                // NEVER fall back to truncating File.WriteAllText(target): keep existing target & tmp intact!
+                return false;
             }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        private static bool WriteJsonAtomicLocked(string json, long seq, out string error)
+        {
+            error = "";
+            if (string.IsNullOrEmpty(json))
+            {
+                error = "Serialized config JSON was empty";
+                return false;
+            }
+            if (seq > 0 && seq < _lastCommittedSaveSeq)
+            {
+                return true; // Stale async snapshot superseded by a newer save
+            }
+
+            byte[] bytes = Utf8NoBom.GetBytes(json);
+            if (!WriteFileAtomicWithReplace(ConfigPath, bytes, ConfigBackupPath, out error))
+            {
+                LastSaveError = error;
+                AppLog.Error("Config.Save", "Atomic config write failed: " + error, null);
+                return false;
+            }
+            if (seq > _lastCommittedSaveSeq) _lastCommittedSaveSeq = seq;
+            LastSaveError = "";
+            return true;
         }
 
         public static void Save(GlassDeskConfig cfg)
         {
-            if (_suppressSaveDepth > 0) return;
+            string err;
+            TrySave(cfg, out err);
+        }
+
+        public static bool TrySave(GlassDeskConfig cfg, out string error)
+        {
+            error = "";
+            if (cfg == null) return false;
+            if (IsSavingSuppressed) return true;
+            if (ConfigReadOnlyBecauseNewerSchema)
+            {
+                error = "Config is read-only because schema version is newer than this app.";
+                return false;
+            }
+            if (ConfigRecoveryLockActive)
+            {
+                error = "Auto-save paused after config corruption until user explicitly confirms recovery.";
+                return false;
+            }
+
             try
             {
                 if (_deferredSaveTimer != null && _deferredSaveTimer.IsEnabled)
                 {
                     _deferredSaveTimer.Stop();
                 }
-                _pendingSaveCfg = null;
-                string json = SerializeConfig(cfg);
-                WriteJsonAtomic(json);
-                WriteRecoveryIndexAtomic(cfg);
+
+                long seq = Interlocked.Increment(ref _saveSequence);
+                bool ok;
+                lock (SaveIoLock)
+                {
+                    string json = SerializeConfig(cfg);
+                    ok = WriteJsonAtomicLocked(json, seq, out error);
+                    if (ok)
+                    {
+                        WriteRecoveryIndexAtomicLocked(cfg, false);
+                    }
+                }
+                if (ok)
+                {
+                    _pendingSaveCfg = null;
+                }
+                else
+                {
+                    _pendingSaveCfg = cfg;
+                }
+                return ok;
             }
-            catch
+            catch (Exception ex)
             {
+                error = ex.Message;
+                LastSaveError = error;
+                _pendingSaveCfg = cfg;
+                AppLog.Error("Config.Save", "Unexpected exception while saving config", ex);
+                return false;
             }
         }
 
         public static void WriteRecoveryIndexAtomic(GlassDeskConfig cfg)
         {
-            if (cfg == null) return;
+            WriteRecoveryIndexAtomic(cfg, false);
+        }
+
+        public static bool WriteRecoveryIndexAtomic(GlassDeskConfig cfg, bool allowEmptyOverwrite)
+        {
+            if (cfg == null) return false;
+            lock (SaveIoLock)
+            {
+                return WriteRecoveryIndexAtomicLocked(cfg, allowEmptyOverwrite);
+            }
+        }
+
+        private static bool ExistingRecoveryIndexHasEntries(string indexPath)
+        {
+            try
+            {
+                if (!File.Exists(indexPath)) return false;
+                string existing = File.ReadAllText(indexPath, Encoding.UTF8);
+                return existing.IndexOf("\"managedPath\"", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool WriteRecoveryIndexAtomicLocked(GlassDeskConfig cfg, bool allowEmptyOverwrite)
+        {
+            if (cfg == null) return false;
             try
             {
                 StringBuilder sb = new StringBuilder();
@@ -1656,57 +2201,93 @@ namespace GlassDesk
                 sb.Append("  \"fileBoxStoragePath\": \"").Append(EscapeJson(boxDir)).Append("\",\n");
                 sb.Append("  \"entries\": [\n");
 
-                bool first = true;
+                List<DockSettings> allDocks = new List<DockSettings>();
                 if (cfg.Docks != null)
                 {
                     for (int d = 0; d < cfg.Docks.Count; d++)
                     {
-                        DockSettings ds = cfg.Docks[d];
-                        if (ds == null || ds.Items == null) continue;
-                        for (int i = 0; i < ds.Items.Count; i++)
-                        {
-                            DockItemConfig it = ds.Items[i];
-                            if (it == null) continue;
-                            if (!DesktopLayoutManager.IsShortcutExtension(it.Path) && !it.RemovedFromDesktop) continue;
-                            if (!first) sb.Append(",\n");
-                            first = false;
-                            string srcFull = !string.IsNullOrEmpty(it.SourceFullPath) ? it.SourceFullPath : (it.OriginalDesktopPath ?? "");
-                            sb.Append("    {");
-                            sb.Append("\"dock\": \"").Append(EscapeJson(ds.Name ?? "")).Append("\", ");
-                            sb.Append("\"name\": \"").Append(EscapeJson(it.Name ?? "")).Append("\", ");
-                            sb.Append("\"managedPath\": \"").Append(EscapeJson(it.Path ?? "")).Append("\", ");
-                            sb.Append("\"sourceFullPath\": \"").Append(EscapeJson(srcFull)).Append("\", ");
-                            sb.Append("\"originKind\": \"").Append(EscapeJson(it.SourceOriginKind ?? ClassifySourceOrigin(srcFull))).Append("\", ");
-                            sb.Append("\"copyId\": \"").Append(EscapeJson(it.CopyId ?? "")).Append("\", ");
-                            sb.Append("\"importMode\": \"").Append(EscapeJson(it.ImportMode ?? "")).Append("\", ");
-                            sb.Append("\"removedFromDesktop\": ").Append(it.RemovedFromDesktop ? "true" : "false").Append(", ");
-                            sb.Append("\"hasOrigPos\": ").Append(it.HasOrigPos ? "true" : "false").Append(", ");
-                            sb.Append("\"origX\": ").Append(it.OrigDesktopX).Append(", ");
-                            sb.Append("\"origY\": ").Append(it.OrigDesktopY).Append(", ");
-                            sb.Append("\"restoreStatus\": \"").Append(EscapeJson(it.RestoreStatus ?? "")).Append("\", ");
-                            sb.Append("\"lastRestoredPath\": \"").Append(EscapeJson(it.LastRestoredPath ?? "")).Append("\", ");
-                            sb.Append("\"lastRestoreError\": \"").Append(EscapeJson(it.LastRestoreError ?? "")).Append("\"}");
-                        }
+                        if (cfg.Docks[d] != null) allDocks.Add(cfg.Docks[d]);
+                    }
+                }
+                if (cfg.Dock != null && !allDocks.Contains(cfg.Dock))
+                {
+                    allDocks.Add(cfg.Dock);
+                }
+
+                HashSet<DockItemConfig> seenItems = new HashSet<DockItemConfig>();
+                int entryCount = 0;
+                for (int d = 0; d < allDocks.Count; d++)
+                {
+                    DockSettings ds = allDocks[d];
+                    if (ds == null || ds.Items == null) continue;
+                    for (int i = 0; i < ds.Items.Count; i++)
+                    {
+                        DockItemConfig it = ds.Items[i];
+                        if (it == null || !seenItems.Add(it)) continue;
+                        if (!DesktopLayoutManager.IsShortcutExtension(it.Path) && !it.RemovedFromDesktop) continue;
+                        if (entryCount > 0) sb.Append(",\n");
+                        entryCount++;
+                        string srcFull = !string.IsNullOrEmpty(it.SourceFullPath) ? it.SourceFullPath : (it.OriginalDesktopPath ?? "");
+                        sb.Append("    {");
+                        sb.Append("\"dock\": \"").Append(EscapeJson(ds.Name ?? "")).Append("\", ");
+                        sb.Append("\"name\": \"").Append(EscapeJson(it.Name ?? "")).Append("\", ");
+                        sb.Append("\"managedPath\": \"").Append(EscapeJson(it.Path ?? "")).Append("\", ");
+                        sb.Append("\"sourceFullPath\": \"").Append(EscapeJson(srcFull)).Append("\", ");
+                        sb.Append("\"originKind\": \"").Append(EscapeJson(it.SourceOriginKind ?? ClassifySourceOrigin(srcFull))).Append("\", ");
+                        sb.Append("\"copyId\": \"").Append(EscapeJson(it.CopyId ?? "")).Append("\", ");
+                        sb.Append("\"importMode\": \"").Append(EscapeJson(it.ImportMode ?? "")).Append("\", ");
+                        sb.Append("\"removedFromDesktop\": ").Append(it.RemovedFromDesktop ? "true" : "false").Append(", ");
+                        sb.Append("\"hasOrigPos\": ").Append(it.HasOrigPos ? "true" : "false").Append(", ");
+                        sb.Append("\"origX\": ").Append(it.OrigDesktopX).Append(", ");
+                        sb.Append("\"origY\": ").Append(it.OrigDesktopY).Append(", ");
+                        sb.Append("\"createdOnLastRestore\": ").Append(it.CreatedOnLastRestore ? "true" : "false").Append(", ");
+                        sb.Append("\"restoreStatus\": \"").Append(EscapeJson(it.RestoreStatus ?? "")).Append("\", ");
+                        sb.Append("\"lastRestoredPath\": \"").Append(EscapeJson(it.LastRestoredPath ?? "")).Append("\", ");
+                        sb.Append("\"lastRestoreError\": \"").Append(EscapeJson(it.LastRestoreError ?? "")).Append("\"}");
                     }
                 }
                 sb.Append("\n  ]\n}\n");
 
                 string target = RecoveryIndexPath;
-                string tmp = target + ".tmp";
-                lock (SaveIoLock)
+                if (entryCount == 0 && !allowEmptyOverwrite && ExistingRecoveryIndexHasEntries(target))
                 {
-                    File.WriteAllText(tmp, sb.ToString(), Utf8NoBom);
-                    if (File.Exists(target)) { File.Copy(tmp, target, true); File.Delete(tmp); }
-                    else { File.Move(tmp, target); }
+                    AppLog.Warn("Config.RecoveryIndex", "Refused to overwrite non-empty recovery_index.json with 0 entries.", null);
+                    return false;
                 }
+
+                string err;
+                if (!WriteFileAtomicWithReplace(target, Utf8NoBom.GetBytes(sb.ToString()), target + ".prev", out err))
+                {
+                    AppLog.Error("Config.RecoveryIndex", "Atomic recovery_index write failed: " + err, null);
+                    return false;
+                }
+                return true;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                AppLog.Error("Config.RecoveryIndex", "Unexpected error writing recovery_index.json", ex);
+                return false;
+            }
         }
 
-        private static string EscapeJson(string s)
+        public static string EscapeJson(string s)
         {
             if (string.IsNullOrEmpty(s)) return "";
-            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
+            StringBuilder sb = new StringBuilder(s.Length + 8);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch == '\\') sb.Append("\\\\");
+                else if (ch == '"') sb.Append("\\\"");
+                else if (ch == '\r') sb.Append("\\r");
+                else if (ch == '\n') sb.Append("\\n");
+                else if (ch == '\t') sb.Append("\\t");
+                else if (ch == '\b') sb.Append("\\b");
+                else if (ch == '\f') sb.Append("\\f");
+                else if (ch < 0x20) sb.AppendFormat("\\u{0:X4}", (int)ch);
+                else sb.Append(ch);
+            }
+            return sb.ToString();
         }
 
         public static void SaveDeferred(GlassDeskConfig cfg)
@@ -1716,7 +2297,7 @@ namespace GlassDesk
 
         public static void SaveDeferred(GlassDeskConfig cfg, int delayMs)
         {
-            if (cfg == null || _suppressSaveDepth > 0) return;
+            if (cfg == null || IsSavingSuppressed || ConfigReadOnlyBecauseNewerSchema || ConfigRecoveryLockActive) return;
             _pendingSaveCfg = cfg;
             try
             {
@@ -1732,16 +2313,30 @@ namespace GlassDesk
                     {
                         _deferredSaveTimer.Stop();
                         GlassDeskConfig toWrite = _pendingSaveCfg;
-                        _pendingSaveCfg = null;
-                        if (toWrite == null) return;
+                        if (toWrite == null || IsSavingSuppressed || ConfigReadOnlyBecauseNewerSchema || ConfigRecoveryLockActive) return;
                         try
                         {
-                            // Serialize on UI thread for snapshot consistency, write disk asynchronously off UI thread!
-                            string json = SerializeConfig(toWrite);
-                            ThreadPool.QueueUserWorkItem(delegate { WriteJsonAtomic(json); });
+                            long seq = Interlocked.Increment(ref _saveSequence);
+                            string json;
+                            lock (SaveIoLock)
+                            {
+                                json = SerializeConfig(toWrite);
+                            }
+                            ThreadPool.QueueUserWorkItem(delegate
+                            {
+                                string err;
+                                lock (SaveIoLock)
+                                {
+                                    if (WriteJsonAtomicLocked(json, seq, out err))
+                                    {
+                                        if (_pendingSaveCfg == toWrite) _pendingSaveCfg = null;
+                                    }
+                                }
+                            });
                         }
-                        catch
+                        catch (Exception ex)
                         {
+                            AppLog.Error("Config.SaveDeferred", "Deferred save failed; keeping pending config", ex);
                         }
                     };
                 }
@@ -1749,8 +2344,9 @@ namespace GlassDesk
                 _deferredSaveTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(80, delayMs));
                 _deferredSaveTimer.Start();
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Warn("Config.SaveDeferred", "Timer setup failed; falling back to synchronous Save", ex);
                 Save(cfg);
             }
         }
@@ -1764,15 +2360,15 @@ namespace GlassDesk
                     _deferredSaveTimer.Stop();
                 }
                 GlassDeskConfig toWrite = _pendingSaveCfg;
-                _pendingSaveCfg = null;
                 if (toWrite != null)
                 {
-                    string json = SerializeConfig(toWrite);
-                    WriteJsonAtomic(json);
+                    string err;
+                    TrySave(toWrite, out err);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                AppLog.Error("Config.FlushSave", "FlushSave failed", ex);
             }
         }
 
@@ -7009,9 +7605,11 @@ namespace GlassDesk
                     if (lvIdx < 0) continue;
 
                     System.Drawing.Point targetPt;
-                    if (item.HasOrigPos && !IsPositionOccupied(occupied, item.OrigDesktopX, item.OrigDesktopY, cellW, cellH))
+                    int cx = item.OrigDesktopX, cy = item.OrigDesktopY;
+                    if (item.HasOrigPos) DesktopLayoutManager.ComputeClampedDesktopPosition(item.OrigDesktopX, item.OrigDesktopY, out cx, out cy);
+                    if (item.HasOrigPos && !IsPositionOccupied(occupied, cx, cy, cellW, cellH))
                     {
-                        targetPt = new System.Drawing.Point(item.OrigDesktopX, item.OrigDesktopY);
+                        targetPt = new System.Drawing.Point(cx, cy);
                     }
                     else
                     {
@@ -7046,8 +7644,10 @@ namespace GlassDesk
                             // Re-resolve indices in case Explorer re-indexed
                             int lvIdx = FindRestoredListViewIndex(checkNames, ordered[i]);
                             if (lvIdx < 0) continue;
+                            int ex = ordered[i].OrigDesktopX, ey = ordered[i].OrigDesktopY;
+                            if (ordered[i].HasOrigPos) DesktopLayoutManager.ComputeClampedDesktopPosition(ex, ey, out ex, out ey);
                             System.Drawing.Point expected = ordered[i].HasOrigPos
-                                ? new System.Drawing.Point(ordered[i].OrigDesktopX, ordered[i].OrigDesktopY)
+                                ? new System.Drawing.Point(ex, ey)
                                 : checkPos[lvIdx];
                             if (ordered[i].HasOrigPos && checkPos.ContainsKey(lvIdx))
                             {
@@ -7076,8 +7676,10 @@ namespace GlassDesk
                         {
                             int idx = FindRestoredListViewIndex(checkNames, ordered[i]);
                             if (idx < 0) continue;
-                            System.Drawing.Point targetPt = (ordered[i].HasOrigPos && !IsPositionOccupied(occupied, ordered[i].OrigDesktopX, ordered[i].OrigDesktopY, cellW, cellH))
-                                ? new System.Drawing.Point(ordered[i].OrigDesktopX, ordered[i].OrigDesktopY)
+                            int tx = ordered[i].OrigDesktopX, ty = ordered[i].OrigDesktopY;
+                            if (ordered[i].HasOrigPos) DesktopLayoutManager.ComputeClampedDesktopPosition(tx, ty, out tx, out ty);
+                            System.Drawing.Point targetPt = (ordered[i].HasOrigPos && !IsPositionOccupied(occupied, tx, ty, cellW, cellH))
+                                ? new System.Drawing.Point(tx, ty)
                                 : FindNextFreeDesktopSlot(occupied, startX, startY, cellW, cellH, rowsPerCol, maxCols);
                             occupied.Add(targetPt);
                             placements.Add(new KeyValuePair<int, System.Drawing.Point>(idx, targetPt));
