@@ -858,6 +858,7 @@ tray_show_box	顯示右上角 3×3 檔案收納箱
 tray_show_dock	顯示頂部應用傳送帶
 tray_tip	琉璃桌面 GlassDesk（右鍵管理 / 雙擊置頂查看）
 tray_uninstall	恢復桌面 / 解除安裝琉璃桌面…
+tray_whats_new	更新說明
 undo_toast_btn	復原
 undo_toast_removed	已移出「{0}」
 uninst_body	我們會把收納的捷徑放回桌面，保留收納箱裡的檔案。你也可以先恢復桌面，稍後再決定。
@@ -888,6 +889,7 @@ upd_balloon_success	已自動更新至 v{0}，原有樣式與全部設定已完�
 upd_balloon_title	琉璃桌面 · 自動更新
 upd_btn_check	立即檢查更新
 upd_btn_checking	正在檢查更新...
+upd_btn_whats_new	檢視更新說明
 upd_card_title	自動更新（GitHub Releases · 完整繼承原樣式）
 upd_int_168	每週一次
 upd_int_24	每 24 小時
@@ -957,3 +959,31 @@ wizard_sel_all	全選
 wizard_skip	暫不匯入
 wizard_sub	預設已全選桌面應用捷徑，您可取消不需要的項目，確認後立即放入傳送帶。
 wizard_title	琉璃桌面 · 選擇放入傳送帶的應用
+wn_btn_got_it	我知道了
+wn_btn_later	暫不更新
+wn_btn_update_now	立即更新
+wn_empty_fallback	本次更新包含體驗優化與穩定性改進。
+wn_footer_tip	隨時可在系統匣選單或「設定 → 檢查更新」再次檢視
+wn_heading	歡迎體驗新版本
+wn_remote_heading	發現新版本
+wn_subtitle_current	這次升級著重打磨日常順手度與視覺體驗，以下是你可以立即上手的新變化：
+wn_subtitle_remote	目前版本 {0}，可升級至 {1}。以下是本次更新的主要亮點：
+wn_tab_current	{0} 最新亮點
+wn_tab_prev_170	v1.7.0 往期
+wn_v170_1_d	白晝黑金渾天儀、夜晚紫晶新月，依時間自動切換，也能隨時手動鎖定。
+wn_v170_1_t	星空 · 晝夜流轉主題
+wn_v170_2_d	單擊苦力怕炸飛桌面圖示、長按觸發聖誕樹 / 春節金龍 / 星辰全螢幕粒子秀與內建音效。
+wn_v170_2_t	四大互動式動畫彩蛋
+wn_v170_3_d	節日飾件支援 60%–150% 即時滑桿縮放，靠近螢幕頂端自動防裁切。
+wn_v170_3_t	飾件大小自由調整
+wn_v200_1_d	自動適配不同螢幕大小，也能在 60%–150% 之間手動縮放，九宮格按鈕與應用圖示同步放大縮小。
+wn_v200_1_t	傳送帶自由縮放
+wn_v200_2_d	支援「保留 / 自動隱藏 / 完全關閉」Windows 原生工作列（多螢幕同步）。隨時按 Ctrl+Alt+T 一鍵找回，退出軟體自動復原。
+wn_v200_2_t	系統工作列三段切換
+wn_v200_3_d	執行中的應用底部會亮起小光點；再點一次前景應用圖示，視窗會流暢吸入圖示並最小化，再點自然彈回；多視窗會彈出縮圖切換，按住 Shift 點擊直接開新視窗。
+wn_v200_3_t	點圖示流暢收回視窗
+wn_v200_4_d	聖誕樹、金龍、星辰等全螢幕彩蛋會停留在主畫面等你欣賞；單擊左鍵切換祝福文字，再點一下散場關閉，隨時按 Esc 立即退出。
+wn_v200_4_t	粒子彩蛋節奏由你掌控
+wn_v200_5_d	全新簡潔設定介面與三步新手引導，桌面圖示與個人設定均受多重備份保護，日常使用更流暢省電。
+wn_v200_5_t	更順眼、更省電、更安心
+wn_window_title	琉璃桌面 · 更新說明

@@ -141,6 +141,7 @@ namespace GlassDesk
             Config = AppDataStore.Load();
             FestivalEngine.ActiveSettings = Config.Festival;
             RenderPerformance.ApplySettings(Config.Performance);
+            bool wasFreshInstall = !Config.Initialized;
 
             if (!Config.Initialized)
             {
@@ -312,6 +313,24 @@ namespace GlassDesk
             else if (AppDataStore.ConfigReadOnlyBecauseNewerSchema)
             {
                 ShowTrayBalloon(L.T("cfg_warn_title"), L.T("cfg_warn_newer_schema"));
+            }
+
+            // Show concise What's New dialog once right after upgrading from an older version
+            bool freshBoot = wasFreshInstall || isFirstInstallDone;
+            if (freshBoot)
+            {
+                if (Config != null && Config.Update != null && string.IsNullOrEmpty(Config.Update.LastSeenWhatsNewVersion))
+                {
+                    Config.Update.LastSeenWhatsNewVersion = AppInfo.Version;
+                    AppDataStore.Save(Config);
+                }
+            }
+            else if (!isSilentAutostart && WhatsNewWindow.ShouldAutoShowOnStartup(Config, false, AppInfo.Version))
+            {
+                AppScheduler.ScheduleOnce("whats_new_upgrade", TimeSpan.FromMilliseconds(950), delegate
+                {
+                    OpenWhatsNewDialog();
+                });
             }
             else if (!string.IsNullOrEmpty(updatedFrom))
             {
@@ -1181,6 +1200,11 @@ namespace GlassDesk
             AppDataStore.Save(Config);
             SyncWatchdogState();
             if (DockWin != null) DockWin.ReloadDockItems();
+        }
+
+        public void OpenWhatsNewDialog()
+        {
+            WhatsNewWindow.ShowCurrentVersion(Config);
         }
 
         public void OpenRecoveryManagerDialog()
@@ -2576,6 +2600,7 @@ namespace GlassDesk
                 try { _settingsWin.ForceCloseWithoutPrompt(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 _settingsWin = null;
             }
+            WhatsNewWindow.CloseIfOpen();
             for (int i = 0; i < _dockWins.Count; i++)
             {
                 _dockWins[i].DismissAllIconsPopup(false);
@@ -3161,6 +3186,13 @@ namespace GlassDesk
                 });
             };
             _trayMenu.Items.Add(checkUpdMi);
+
+            Forms.ToolStripMenuItem whatsNewMi = new Forms.ToolStripMenuItem(L.T("tray_whats_new"));
+            whatsNewMi.Click += delegate
+            {
+                InvokeUI(OpenWhatsNewDialog);
+            };
+            _trayMenu.Items.Add(whatsNewMi);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 

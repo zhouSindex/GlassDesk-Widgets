@@ -3018,14 +3018,21 @@ namespace GlassDesk
             _updStatusText.MinHeight = 18;
             _updStatusText.Margin = new Thickness(0, 0, 0, DesignTokens.Space2);
             updCard.Children.Add(_updStatusText);
+            StackPanel updBtnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
             _updCheckBtn = CreateActionButton(L.T("upd_btn_check"), false, IconRefresh);
-            _updCheckBtn.HorizontalAlignment = HorizontalAlignment.Left;
             _updCheckBtn.Click += delegate
             {
                 if (_host.Updater != null) _host.Updater.CheckNowAsync(true);
                 RefreshUpdaterControls();
             };
-            updCard.Children.Add(_updCheckBtn);
+            updBtnRow.Children.Add(_updCheckBtn);
+
+            Button whatsNewBtn = CreateActionButton(L.T("upd_btn_whats_new"), false, IconSparkle);
+            whatsNewBtn.Margin = new Thickness(8, 0, 0, 0);
+            whatsNewBtn.Click += delegate { _host.OpenWhatsNewDialog(); };
+            updBtnRow.Children.Add(whatsNewBtn);
+
+            updCard.Children.Add(updBtnRow);
             RefreshUpdaterControls();
 
             // Card 6: Recovery & Wizards (Row-style with clear descriptions)

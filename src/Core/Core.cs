@@ -25,18 +25,18 @@ using MediaPoint = System.Windows.Point;
 
 [assembly: System.Reflection.AssemblyTitle("GlassDesk Widgets")]
 [assembly: System.Reflection.AssemblyProduct("GlassDesk Widgets")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
 
 namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "1.8.0";
-        public const string ShortVersion = "v1.8.0";
+        public const string Version = "2.0.0";
+        public const string ShortVersion = "v2.0.0";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/1.8.0";
+        public const string UserAgent = "GlassDesk-Widgets/2.0.0";
     }
 
     public static class AppLog
@@ -1149,6 +1149,9 @@ namespace GlassDesk
         [DataMember]
         public string HighestInstalledVersion { get; set; }
 
+        [DataMember]
+        public string LastSeenWhatsNewVersion { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1158,6 +1161,7 @@ namespace GlassDesk
             LastCheckUtc = "";
             LastKnownVersion = "";
             HighestInstalledVersion = "";
+            LastSeenWhatsNewVersion = "";
         }
 
         public static UpdateSettings CreateDefault()
@@ -1169,6 +1173,7 @@ namespace GlassDesk
             u.LastCheckUtc = "";
             u.LastKnownVersion = "";
             u.HighestInstalledVersion = AppInfo.Version;
+            u.LastSeenWhatsNewVersion = AppInfo.Version;
             return u;
         }
     }
@@ -2046,6 +2051,7 @@ namespace GlassDesk
             if (cfg.Update.CheckIntervalHours > 720) cfg.Update.CheckIntervalHours = 720;
             if (cfg.Update.LastCheckUtc == null) cfg.Update.LastCheckUtc = "";
             if (cfg.Update.LastKnownVersion == null) cfg.Update.LastKnownVersion = "";
+            if (cfg.Update.LastSeenWhatsNewVersion == null) cfg.Update.LastSeenWhatsNewVersion = "";
 
             if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
             cfg.Performance.TargetFps = RenderPerformance.NormalizeTargetFps(cfg.Performance.TargetFps);

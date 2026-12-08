@@ -883,7 +883,7 @@ namespace GlassDesk
             Version currentVer;
             if (!TryParseVersion(AppInfo.Version, out currentVer))
             {
-                currentVer = new Version(1, 8, 0, 0);
+                currentVer = new Version(2, 0, 0, 0);
             }
 
             string highestInstalled = (_host != null && _host.Config != null && _host.Config.Update != null)
@@ -927,6 +927,28 @@ namespace GlassDesk
                 AppLog.Warn("Updater.Trust", "Blocked untrusted download URL: " + latest.DownloadUrl, null);
                 SetStatus(L.T("upd_status_untrusted_mirror"));
                 return;
+            }
+
+            // On manual check, show concise plain-language highlights before downloading the new version!
+            if (isManual)
+            {
+                bool proceed = true;
+                using (ManualResetEventSlim waitDlg = new ManualResetEventSlim(false))
+                {
+                    InvokeOnUI(delegate
+                    {
+                        try { proceed = WhatsNewWindow.ShowRemoteUpdatePreview(latestVerStr, latest.ReleaseBody); }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); proceed = true; }
+                        finally { waitDlg.Set(); }
+                    });
+                    waitDlg.Wait(TimeSpan.FromMinutes(10));
+                }
+                if (!proceed)
+                {
+                    RecordSuccessfulCheckTimestamp(latestVerStr);
+                    SetStatus(L.F("upd_status_available", latestVerStr));
+                    return;
+                }
             }
 
             bool stillAutoEnabled = true;

@@ -521,6 +521,15 @@ namespace GlassDesk
                 _collapseDrawerBtn.CornerRadius = new CornerRadius(btnSz * 0.5);
                 _collapseDrawerBtn.Margin = new Thickness(0, 5, Math.Round(btnSz + 11.0), 0);
             }
+            // Keep left 9-grid Launchpad column and icon proportionally scaled in real time (even during fastDraft drag!)
+            if (_leftGripCol != null)
+            {
+                double visualR = EffectiveCornerRadius;
+                bool isSideless = (ActiveTheme != null && string.Equals(ActiveTheme.BorderMode, "sideless", StringComparison.OrdinalIgnoreCase));
+                double extraLeft = isSideless ? 8.0 : Math.Max(4.0, Math.Round(visualR * 0.34));
+                _leftGripCol.Width = new GridLength(Math.Round(SlotPitch + extraLeft));
+            }
+            UpdateNineDotSlotLayout();
             if (!fastDraft)
             {
                 RebuildTrackPreservingScroll();
@@ -1661,19 +1670,26 @@ namespace GlassDesk
             if (_nineDotBtn == null) return;
             bool hideNames = (_dockCfg != null && _dockCfg.HideAppNames);
             bool showRefl = RenderPerformance.IsReflectionVisibleForDock(EffectiveVisualDock);
-            double iconPx = hideNames ? 46.0 : 40.0;
-            double cornerPx = hideNames ? 12.5 : 11.0;
-            double dotSz = hideNames ? 5.2 : 4.6;
-            double dotPitch = hideNames ? 8.1 : 7.2;
+            double sc = EffectiveScale;
+            double iconPx = Math.Round((hideNames ? 46.0 : 40.0) * sc);
+            double cornerPx = Math.Max(4.0, Math.Round((hideNames ? 12.5 : 11.0) * sc, 1));
+            double dotSz = Math.Max(2.2, Math.Round((hideNames ? 5.2 : 4.6) * sc, 2));
+            double dotPitch = Math.Max(3.6, Math.Round((hideNames ? 8.1 : 7.2) * sc, 2));
             double gridSz = dotPitch * 2.0 + dotSz;
 
             _nineDotBtn.Width = iconPx;
             _nineDotBtn.Height = iconPx;
             _nineDotBtn.CornerRadius = new CornerRadius(cornerPx);
+            _nineDotBtn.BorderThickness = new Thickness(Math.Max(0.8, Math.Round(1.2 * sc, 2)));
             _nineDotBtn.Margin = hideNames
-                ? (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0))
-                : (showRefl ? new Thickness(0, 3, 0, 0) : new Thickness(0, 4, 0, 3));
+                ? (showRefl ? new Thickness(0, Math.Round(3.0 * sc), 0, 0) : new Thickness(0))
+                : (showRefl ? new Thickness(0, Math.Round(3.0 * sc), 0, 0) : new Thickness(0, Math.Round(4.0 * sc), 0, Math.Round(3.0 * sc)));
 
+            if (_nineDotSlotHighlight != null)
+            {
+                _nineDotSlotHighlight.CornerRadius = new CornerRadius(Math.Round(12.0 * sc));
+                _nineDotSlotHighlight.Margin = new Thickness(Math.Round(4.0 * sc), Math.Round(6.0 * sc), Math.Round(8.0 * sc), Math.Round(6.0 * sc));
+            }
             if (_nineDotGrid != null)
             {
                 _nineDotGrid.Width = gridSz;
@@ -1703,8 +1719,8 @@ namespace GlassDesk
 
             if (_nineDotReflBox != null)
             {
-                _nineDotReflBox.Width = iconPx + 4.0;
-                _nineDotReflBox.Height = ReflectionVisualHeight;
+                _nineDotReflBox.Width = iconPx + Math.Round(4.0 * sc);
+                _nineDotReflBox.Height = ScaledReflectionVisualHeight;
                 _nineDotReflBox.Margin = hideNames ? new Thickness(0, -1, 0, 0) : new Thickness(0, -1, 0, 1);
                 _nineDotReflBox.Visibility = showRefl ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -1723,12 +1739,14 @@ namespace GlassDesk
             if (_nineDotLabel != null)
             {
                 _nineDotLabel.Text = L.T("dock_all_apps");
-                _nineDotLabel.MaxWidth = SlotPitch - 10.0;
+                _nineDotLabel.FontSize = Math.Max(9.0, Math.Round(11.2 * sc, 1));
+                _nineDotLabel.FontFamily = L.GetUiFontFamily();
+                _nineDotLabel.MaxWidth = SlotPitch - Math.Round(10.0 * sc);
                 _nineDotLabel.Visibility = hideNames ? Visibility.Collapsed : Visibility.Visible;
             }
             if (_nineDotDivider != null)
             {
-                _nineDotDivider.Height = Math.Max(28.0, CurrentDockHeight - 36.0);
+                _nineDotDivider.Height = Math.Max(22.0, CurrentDockHeight - Math.Round(36.0 * sc));
             }
         }
 

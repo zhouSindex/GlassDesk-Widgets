@@ -444,6 +444,40 @@ namespace GlassDeskTests
                     sun.StepAndRender(0.033, 25.00, 0.5, 0.5, false, 1.0, wb);
                     Assert(sun.CurrentPhase == ShowPhase.Hold, "Starry Day Act 1 expected Hold indefinitely");
                 });
+
+                Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
+                {
+                    Assert(AppInfo.Version == "2.0.0" && AppInfo.ShortVersion == "v2.0.0", "AppInfo version expected 2.0.0");
+
+                    // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
+                    GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.0.0"), "fresh install must not auto-pop What's New");
+
+                    // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
+                    GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.0.0"), "legacy upgrade must auto-pop What's New");
+
+                    // 3) Upgraded user from older version (1.7.0 -> 2.0.0) MUST see What's New once
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "1.7.0";
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.0.0"), "1.7.0 -> 2.0.0 must auto-pop What's New");
+
+                    // 4) Already saw 2.0.0 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.0.0";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.0.0"), "same version must not re-pop What's New");
+
+                    // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
+                    string sampleMd =
+                        "## v2.0.0\n<!-- HIGHLIGHTS_START -->\n" +
+                        "- **传送带自由缩放**：支持自动适配不同屏幕与 60%-150% 手动调节。\n" +
+                        "- **任务栏三档切换**：保留、隐藏或关闭，按 `Ctrl+Alt+T` 一键找回。\n" +
+                        "<!-- HIGHLIGHTS_END -->\n" +
+                        "- `GlassDesk.exe` SHA256SUMS\n";
+                    List<WhatsNewBullet> parsed = WhatsNewWindow.ExtractConciseReleaseBullets(sampleMd, 5);
+                    Assert(parsed.Count == 2, "expected 2 concise highlights, got " + parsed.Count);
+                    Assert(parsed[0].Title == "传送带自由缩放" && !parsed[0].Desc.Contains("**"), "markdown markers not stripped cleanly");
+                    Assert(parsed[1].Title == "任务栏三档切换" && !parsed[1].Desc.Contains("`"), "backticks not stripped cleanly");
+                });
             }
             finally
             {

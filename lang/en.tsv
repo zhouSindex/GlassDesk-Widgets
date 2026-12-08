@@ -858,6 +858,7 @@ tray_show_box	Show 3×3 File Box
 tray_show_dock	Show Top App Conveyor
 tray_tip	GlassDesk (Right-click for menu / Double-click to show)
 tray_uninstall	Restore Desktop / Uninstall...
+tray_whats_new	What's New
 undo_toast_btn	Undo
 undo_toast_removed	Removed "{0}"
 uninst_body	We will restore your collected shortcuts back to the desktop and keep all files inside FileBox. You can also restore your desktop first and decide later.
@@ -888,6 +889,7 @@ upd_balloon_success	Updated to v{0}! All existing themes and settings were prese
 upd_balloon_title	GlassDesk · Auto-Update
 upd_btn_check	Check for Updates
 upd_btn_checking	Checking...
+upd_btn_whats_new	What's New
 upd_card_title	Auto-Update (GitHub Releases · Preserves Style)
 upd_int_168	Weekly
 upd_int_24	Every 24h
@@ -957,3 +959,31 @@ wizard_sel_all	Select All
 wizard_skip	Skip
 wizard_sub	All desktop shortcuts are selected by default. Uncheck any you wish to keep on desktop.
 wizard_title	GlassDesk · Choose Conveyor Apps
+wn_btn_got_it	Got it
+wn_btn_later	Not Now
+wn_btn_update_now	Update Now
+wn_empty_fallback	This release includes experience polish and stability improvements.
+wn_footer_tip	View anytime from the tray menu or Settings -> Updates
+wn_heading	What's New
+wn_remote_heading	New Version Available
+wn_subtitle_current	Here are the highlights ready for you in this release:
+wn_subtitle_remote	Upgrade from {0} to {1}. Key highlights in this update:
+wn_tab_current	{0} Highlights
+wn_tab_prev_170	v1.7.0 Earlier
+wn_v170_1_d	Golden daytime astrolabe and violet night crescent that shift automatically with the clock.
+wn_v170_1_t	Starry Day & Night Theme
+wn_v170_2_d	Click Creeper to scatter desktop icons, or hold seasonal icons for full-screen 3D particle shows with built-in audio.
+wn_v170_2_t	4 Hero Animated Easter Eggs
+wn_v170_3_d	Resize holiday decorations live from 60% to 150% with automatic top-edge clip protection.
+wn_v170_3_t	Adjustable Decor Size
+wn_v200_1_d	Automatically scales to fit your screen size, or adjust manually from 60% to 150% — icons and the 9-dot app button scale together.
+wn_v200_1_t	Smart Conveyor Scaling
+wn_v200_2_d	Keep, auto-hide, or completely hide the Windows taskbar across all monitors. Press Ctrl+Alt+T anytime to bring it right back, and it restores automatically on exit.
+wn_v200_2_t	3-Mode Windows Taskbar Control
+wn_v200_3_d	Running apps show a subtle glowing dot. Click an active app icon to smoothly tuck its window into the icon, click again to pop it back out, or pick from thumbnails when multiple windows are open (Shift+Click opens a new window).
+wn_v200_3_t	Smooth Window Minimize & Switcher
+wn_v200_4_d	Christmas Tree, Golden Dragon, and Starry shows stay on the main scene as long as you like. Left-click to morph into the greeting message, click again to scatter & close, or press Esc anytime to exit.
+wn_v200_4_t	Interactive Particle Easter Eggs
+wn_v200_5_d	Refreshed Settings design, quick 3-step welcome setup, automatic multi-layer backups for desktop shortcuts, and ultra-low idle power usage.
+wn_v200_5_t	Cleaner, Lighter & Safer
+wn_window_title	GlassDesk · What's New
