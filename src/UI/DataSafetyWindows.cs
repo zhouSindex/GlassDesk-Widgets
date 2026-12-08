@@ -72,7 +72,7 @@ namespace GlassDesk
                     File.WriteAllText(p, Utf8NoBom.GetString(ms.ToArray()), Utf8NoBom);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
         }
 
         public static void ClearInstanceLockIfOwned()
@@ -88,7 +88,7 @@ namespace GlassDesk
                     File.Delete(p);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
         }
 
         public static InstanceLockInfo ReadActiveInstanceLock()
@@ -144,7 +144,7 @@ namespace GlassDesk
                 }
                 finally
                 {
-                    if (evt != null) { try { evt.Dispose(); } catch { } }
+                    if (evt != null) { try { evt.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); } }
                 }
 
                 Stopwatch sw = Stopwatch.StartNew();
@@ -155,7 +155,7 @@ namespace GlassDesk
                     Thread.Sleep(120);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             return false;
         }
 
@@ -259,7 +259,7 @@ namespace GlassDesk
                     File.Delete(f);
                     if (!File.Exists(f)) deleted++;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             }
 
             // ONLY remove installDir if completely empty AND NOT equal to protectedFileBoxDir!
@@ -270,7 +270,7 @@ namespace GlassDesk
                     Directory.Delete(installDir, false);
                     removedEmptyDir = !Directory.Exists(installDir);
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             }
             return deleted;
         }
@@ -297,16 +297,16 @@ namespace GlassDesk
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
                 Process.Start(psi);
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
         }
 
         public static void RemoveOwnedStartupAndEntries(GlassDeskConfig cfg)
         {
             // Only removes HKCU\...\Run\GlassDeskSuite if value genuinely references GlassDesk
-            try { StartupHelper.RemoveIfOwned(); } catch { }
+            try { StartupHelper.RemoveIfOwned(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
 
             // Remove optional Add/Remove Programs uninstall registration if created by GlassDesk
-            try { Registry.CurrentUser.DeleteSubKeyTree(UninstallRegSubKey, false); } catch { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(UninstallRegSubKey, false); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
 
             if (cfg != null)
             {
@@ -333,7 +333,7 @@ namespace GlassDesk
                 if (!AppDataStore.IsSelfName(name)) return;
                 File.Delete(lnkPath);
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
         }
 
         public static List<DockItemConfig> CollectManagedShortcutRecords(GlassDeskConfig cfg)
@@ -403,7 +403,7 @@ namespace GlassDesk
             AppDataStore.Save(cfg);
             if (restored.Count > 0)
             {
-                try { DesktopIconPositioner.RestorePositionsOnDesktop(restored, actualPaths); } catch { }
+                try { DesktopIconPositioner.RestorePositionsOnDesktop(restored, actualPaths); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             }
         }
 
@@ -741,13 +741,13 @@ namespace GlassDesk
                 if (!string.IsNullOrEmpty(boxDir))
                 {
                     AppDataStore.EnsureDirectory(boxDir);
-                    try { Process.Start("explorer.exe", "\"" + boxDir + "\""); } catch { }
+                    try { Process.Start("explorer.exe", "\"" + boxDir + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
                 }
             });
             Button openIdxBtn = SafetyUiFactory.MakeRoundedButton(L.T("rec_open_idx"), SafetyUiFactory.CardBg, SafetyUiFactory.TextPrimary, SafetyUiFactory.CardBorder, 32, 12, delegate
             {
                 AppDataStore.WriteRecoveryIndexAtomic(_cfg);
-                try { Process.Start("explorer.exe", "/select,\"" + AppDataStore.RecoveryIndexPath + "\""); } catch { }
+                try { Process.Start("explorer.exe", "/select,\"" + AppDataStore.RecoveryIndexPath + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             });
             openIdxBtn.Margin = new Thickness(8, 0, 0, 0);
             leftBtns.Children.Add(openBoxBtn);
@@ -910,7 +910,7 @@ namespace GlassDesk
                 if (DesktopLayoutManager.RestoreShortcutFileCleanly(captured, out written, out err))
                 {
                     AppDataStore.Save(_cfg);
-                    try { DesktopIconPositioner.RestorePositionsOnDesktop(new List<DockItemConfig> { captured }, new List<string> { written }); } catch { }
+                    try { DesktopIconPositioner.RestorePositionsOnDesktop(new List<DockItemConfig> { captured }, new List<string> { written }); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
                     RefreshList();
                 }
                 else
@@ -943,11 +943,11 @@ namespace GlassDesk
             {
                 if (!string.IsNullOrEmpty(captured.Path) && File.Exists(captured.Path))
                 {
-                    try { Process.Start("explorer.exe", "/select,\"" + captured.Path + "\""); } catch { }
+                    try { Process.Start("explorer.exe", "/select,\"" + captured.Path + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
                 }
                 else
                 {
-                    try { Process.Start("explorer.exe", "\"" + AppDataStore.ManagedShortcutsDir + "\""); } catch { }
+                    try { Process.Start("explorer.exe", "\"" + AppDataStore.ManagedShortcutsDir + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
                 }
             });
             exportBtn.Margin = new Thickness(5, 0, 0, 0);
@@ -1082,7 +1082,7 @@ namespace GlassDesk
             Button openFolderBtn = SafetyUiFactory.MakeRoundedButton(L.T("uninst_open_folder"), SafetyUiFactory.CardBg, SafetyUiFactory.TextPrimary, SafetyUiFactory.CardBorder, 28, 11, delegate
             {
                 AppDataStore.EnsureDirectory(boxDir);
-                try { Process.Start("explorer.exe", "\"" + boxDir + "\""); } catch { }
+                try { Process.Start("explorer.exe", "\"" + boxDir + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             });
             openFolderBtn.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(boxInfo, 0);
@@ -1268,7 +1268,7 @@ namespace GlassDesk
                     File.AppendAllText(fbPath, string.Format("[{0}] v{1}\r\n{2}\r\n\r\n", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), AppInfo.Version, fb), new UTF8Encoding(false));
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
 
             // Step 1: Stop auto-collection & disable watchdog BEFORE touching desktop/files
             if (_cfg.Dock != null)
@@ -1342,7 +1342,7 @@ namespace GlassDesk
             Close();
             if (_stopHostBeforeUninstall != null)
             {
-                try { _stopHostBeforeUninstall(); } catch { }
+                try { _stopHostBeforeUninstall(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DataSafetyWindows"); }
             }
         }
     }

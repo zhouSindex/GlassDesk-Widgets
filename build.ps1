@@ -90,10 +90,18 @@ try {
         }
     }
 
-    # 3. Discover C# sources cleanly (supports both src/ modular layout and root fallback)
+    # 3. Discover C# sources cleanly (supports both src/ modular layout and root fallback) & enforce empty-catch gate
     $srcDir = Join-Path $dir "src"
     if (Test-Path $srcDir) {
         $csArgs = @("/recurse:$srcDir\*.cs")
+        $rxEmptyCatch = [regex]'catch\s*(?:\([^)]*\))?\s*\{\s*\}'
+        $bareCatchCount = 0
+        Get-ChildItem -Path $srcDir -Recurse -Filter "*.cs" | ForEach-Object {
+            $bareCatchCount += $rxEmptyCatch.Matches([System.IO.File]::ReadAllText($_.FullName, [System.Text.Encoding]::UTF8)).Count
+        }
+        if ($bareCatchCount -gt 15) {
+            throw "Empty-catch build gate FAILED: found $bareCatchCount bare empty catch blocks (limit <= 15). Use AppLog.Swallow/Warn."
+        }
     } else {
         $csArgs = @(Get-ChildItem -Path $dir -Filter "*.cs" | Sort-Object Name | ForEach-Object { $_.FullName })
     }

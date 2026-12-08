@@ -180,7 +180,7 @@ namespace GlassDesk
                     return TimeSpan.FromMilliseconds(Math.Min(baseMs, MotionFastMs));
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
             return TimeSpan.FromMilliseconds(baseMs);
         }
 
@@ -211,7 +211,7 @@ namespace GlassDesk
                 default:                     spec = _g4; break;
             }
             bool hc = false;
-            try { hc = SystemParameters.HighContrast; } catch { }
+            try { hc = SystemParameters.HighContrast; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
             if (hc && tier != GlassTier.G4Toast)
             {
                 return new GlassTierSpec(spec.Tier, 0.0, 1.0, 1.0, spec.CornerRadius, false);
@@ -237,7 +237,7 @@ namespace GlassDesk
             {
                 if (SystemParameters.HighContrast) return BuildHighContrastPalette();
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
             return ThemeEngine.IsSystemDarkMode() ? DarkPalette : LightPalette;
         }
 
@@ -483,7 +483,7 @@ namespace GlassDesk
                     {
                         if (_activeToast != null)
                         {
-                            try { _activeToast.Close(); } catch { }
+                            try { _activeToast.Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
                             _activeToast = null;
                         }
                         GlassToastWindow w = new GlassToastWindow(message, actionText, onAction, durationMs > 0 ? durationMs : 5000);
@@ -558,9 +558,9 @@ namespace GlassDesk
                 };
                 btn.Click += delegate
                 {
-                    try { _timer.Stop(); } catch { }
+                    try { _timer.Stop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
                     try { onAction(); } catch (Exception ex) { AppLog.Swallow(ex, "UI.ToastAction"); }
-                    try { Close(); } catch { }
+                    try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
                 };
                 row.Children.Add(btn);
             }
@@ -576,14 +576,14 @@ namespace GlassDesk
                     Left = wa.Left + (wa.Width - ActualWidth) * 0.5;
                     Top = wa.Bottom - ActualHeight - 28.0;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
             };
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Math.Max(1500, durationMs)) };
             _timer.Tick += delegate
             {
                 _timer.Stop();
-                try { Close(); } catch { }
+                try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesignTokens"); }
             };
             _timer.Start();
         }

@@ -1875,9 +1875,7 @@ namespace GlassDesk
                     dpiY = g.DpiY / 96.0;
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
         }
 
         private void EnsureDrawerRuntimeStarted()
@@ -2069,7 +2067,7 @@ namespace GlassDesk
 
             if (activateWindow)
             {
-                try { Activate(); } catch { }
+                try { Activate(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
             }
         }
 
@@ -2599,7 +2597,7 @@ namespace GlassDesk
                         Height = sh
                     });
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
             }
 
             if (list.Count > 0)
@@ -2930,7 +2928,7 @@ namespace GlassDesk
             if (_hwnd != IntPtr.Zero)
             {
                 uint none = NativeMethods.DWMWA_COLOR_NONE;
-                try { NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref none, sizeof(uint)); } catch { }
+                try { NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref none, sizeof(uint)); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
             }
         }
 
@@ -3471,7 +3469,7 @@ namespace GlassDesk
             int idx = visible.IndexOf(current);
             if (idx < 0) idx = 0;
             int next = ((idx + delta) % visible.Count + visible.Count) % visible.Count;
-            try { visible[next].Root.Focus(); } catch { }
+            try { visible[next].Root.Focus(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
         }
 
         private ConveyorSlot CreateSlotVisual(DockItemConfig item, int slotIndex, double baseX, ResolvedGlassStyle curStyle)
@@ -4466,9 +4464,7 @@ namespace GlassDesk
                 _dockCfg.RelWorkY = relY;
                 AppDataStore.SaveDeferred(_config, 150);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ConveyorWindow"); }
             finally
             {
                 _isDraggingWindow = false;

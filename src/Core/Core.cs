@@ -88,11 +88,24 @@ namespace GlassDesk
             Write("ERROR", area, message, ex);
         }
 
-        // Category A cosmetic/audio non-fatal exception logger (replaces bare empty catches)
+        private static readonly Dictionary<string, long> _swallowThrottleTicks = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
+        // Category A cosmetic/audio non-fatal exception logger (rate-limited per area so hot paths never thrash disk!)
         public static void Swallow(Exception ex, string area)
         {
             if (ex == null) return;
-            Write("DEBUG", area ?? "Swallow", "Non-fatal exception handled", ex);
+            string key = area ?? "Swallow";
+            long now = DateTime.UtcNow.Ticks;
+            lock (LogLock)
+            {
+                long prev;
+                if (_swallowThrottleTicks.TryGetValue(key, out prev) && (now - prev) < TimeSpan.TicksPerSecond * 3)
+                {
+                    return;
+                }
+                _swallowThrottleTicks[key] = now;
+            }
+            Write("DEBUG", key, "Non-fatal exception handled", ex);
         }
 
         private static void Write(string level, string area, string message, Exception ex)
@@ -523,7 +536,7 @@ namespace GlassDesk
             Action handler = SettingsChanged;
             if (handler != null)
             {
-                try { handler(); } catch { }
+                try { handler(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
         }
 
@@ -544,9 +557,7 @@ namespace GlassDesk
                 int desired = (_targetFps <= 0) ? 360 : _targetFps;
                 Timeline.SetDesiredFrameRate(anim, desired);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         public static bool ShouldRenderFrame(double nowSeconds, ref double lastRenderTime, out double dt)
@@ -1368,7 +1379,7 @@ namespace GlassDesk
                         "GlassDesk");
                 if (!Directory.Exists(dir))
                 {
-                    try { Directory.CreateDirectory(dir); } catch { }
+                    try { Directory.CreateDirectory(dir); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 return dir;
             }
@@ -1391,7 +1402,7 @@ namespace GlassDesk
                 string dir = Path.Combine(DataDir, "shortcuts");
                 if (!Directory.Exists(dir))
                 {
-                    try { Directory.CreateDirectory(dir); } catch { }
+                    try { Directory.CreateDirectory(dir); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 return dir;
             }
@@ -1404,7 +1415,7 @@ namespace GlassDesk
                 string dir = Path.Combine(DataDir, "themes");
                 if (!Directory.Exists(dir))
                 {
-                    try { Directory.CreateDirectory(dir); } catch { }
+                    try { Directory.CreateDirectory(dir); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 return dir;
             }
@@ -1417,7 +1428,7 @@ namespace GlassDesk
                 string dir = Path.Combine(Path.Combine(DataDir, "cache"), "store_preview");
                 if (!Directory.Exists(dir))
                 {
-                    try { Directory.CreateDirectory(dir); } catch { }
+                    try { Directory.CreateDirectory(dir); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 return dir;
             }
@@ -1687,7 +1698,7 @@ namespace GlassDesk
             }
             finally
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
         }
 
@@ -1792,7 +1803,7 @@ namespace GlassDesk
                 if (!string.IsNullOrEmpty(pDesk) && norm.StartsWith(Path.GetFullPath(pDesk).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
                     return "public_desktop";
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return "other";
         }
 
@@ -2029,9 +2040,7 @@ namespace GlassDesk
                     Directory.CreateDirectory(path);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static readonly object SaveIoLock = new object();
@@ -2544,9 +2553,7 @@ namespace GlassDesk
                     return destPath;
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return sourcePath;
         }
 
@@ -2591,7 +2598,7 @@ namespace GlassDesk
                     if (string.IsNullOrEmpty(cleanName)) continue;
                     if (IsSelfName(cleanName)) continue;
                     string fullKey = file;
-                    try { fullKey = Path.GetFullPath(file); } catch { }
+                    try { fullKey = Path.GetFullPath(file); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                     if (seenPaths.Contains(fullKey)) continue;
                     seenPaths.Add(fullKey);
 
@@ -2733,9 +2740,7 @@ namespace GlassDesk
                 {
                     needElevation.Add(p);
                 }
-                catch
-                {
-                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
 
             if (needElevation.Count > 0)
@@ -2764,7 +2769,7 @@ namespace GlassDesk
                     {
                         proc.WaitForExit(10000);
                     }
-                    try { File.Delete(tempBat); } catch { }
+                    try { File.Delete(tempBat); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
 
                     for (int i = 0; i < needElevation.Count; i++)
                     {
@@ -3795,9 +3800,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return false;
         }
 
@@ -3887,7 +3890,7 @@ namespace GlassDesk
 
             int pct = GetEffectiveOpacityPercent(state);
             bool highContrast = false;
-            try { highContrast = SystemParameters.HighContrast; } catch { }
+            try { highContrast = SystemParameters.HighContrast; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             if (highContrast)
             {
                 MediaColor hcBg = System.Windows.SystemColors.WindowColor;
@@ -4171,9 +4174,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             _cachedWinBuild = Environment.OSVersion.Version.Build;
             return _cachedWinBuild;
         }
@@ -4194,13 +4195,11 @@ namespace GlassDesk
                     running = procs.Length > 0;
                     for (int i = 0; i < procs.Length; i++)
                     {
-                        try { procs[i].Dispose(); } catch { }
+                        try { procs[i].Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             _cachedTtbRunning = running;
             _lastTtbProcCheckTicks = now;
             return running;
@@ -4217,7 +4216,7 @@ namespace GlassDesk
                 {
                     if (File.Exists(p) && seen.Add(p)) results.Add(p);
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             };
 
             try
@@ -4240,7 +4239,7 @@ namespace GlassDesk
                             addIfExists(Path.Combine(dirs[i], @"RoamingState\settings.json"));
                         }
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
 
                 // 3. Portable / GitHub ZIP next to running TranslucentTB.exe
@@ -4264,23 +4263,21 @@ namespace GlassDesk
                                     }
                                 }
                             }
-                            catch { }
+                            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                             finally
                             {
-                                try { procs[i].Dispose(); } catch { }
+                                try { procs[i].Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                             }
                         }
                     }
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
 
                 // 4. Conventional Roaming/Local config directories
                 addIfExists(Path.Combine(appData, @"TranslucentTB\settings.json"));
                 addIfExists(Path.Combine(localApp, @"TranslucentTB\settings.json"));
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return results;
         }
 
@@ -4542,7 +4539,7 @@ namespace GlassDesk
                             AppDataStore.EnsureDirectory(AppDataStore.DataDir);
                             File.WriteAllText(TtbBackupPath, content, new UTF8Encoding(false));
                         }
-                        catch { }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                     }
 
                     string updated = PatchTranslucentTBJson(content, spec);
@@ -4563,9 +4560,7 @@ namespace GlassDesk
                         }
                     }
                 }
-                catch
-                {
-                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
         }
 
@@ -4708,7 +4703,7 @@ namespace GlassDesk
                 data.SizeOfData = size;
                 for (int i = 0; i < hwnds.Count; i++)
                 {
-                    try { NativeMethods.SetWindowCompositionAttribute(hwnds[i], ref data); } catch { }
+                    try { NativeMethods.SetWindowCompositionAttribute(hwnds[i], ref data); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
             }
             finally
@@ -4725,7 +4720,7 @@ namespace GlassDesk
                 TaskbarStyleSpec snap = _activeSwcaSpec;
                 if (snap == null) return;
                 if (IsTranslucentTBRunning()) return;
-                try { ApplySwcaToTaskbars(snap); } catch { }
+                try { ApplySwcaToTaskbars(snap); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }, null, 450, 450);
         }
 
@@ -4734,13 +4729,13 @@ namespace GlassDesk
             _activeSwcaSpec = null;
             if (_swcaKeepAliveTimer != null)
             {
-                try { _swcaKeepAliveTimer.Dispose(); } catch { }
+                try { _swcaKeepAliveTimer.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 _swcaKeepAliveTimer = null;
             }
             if (resetTaskbar && _swcaApplied)
             {
                 _swcaApplied = false;
-                try { ApplySwcaToTaskbars(null); } catch { }
+                try { ApplySwcaToTaskbars(null); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
         }
 
@@ -4758,9 +4753,7 @@ namespace GlassDesk
                     800,
                     out res);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static void EnsureWin11RegistryBackup()
@@ -4819,12 +4812,10 @@ namespace GlassDesk
                 }
                 else
                 {
-                    try { File.Delete(tmp); } catch { }
+                    try { File.Delete(tmp); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static void ApplyWin11NativeTaskbarAccent(TaskbarStyleSpec spec)
@@ -4882,9 +4873,7 @@ namespace GlassDesk
                 SaveTaskbarFingerprint("win11", ReadCurrentWin11TaskbarFingerprint());
                 BroadcastImmersiveColorChange();
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static bool RestoreWin11RegistryBackup(bool broadcast)
@@ -4931,7 +4920,7 @@ namespace GlassDesk
                         }
                     }
                 }
-                try { File.Delete(WinTaskbarBackupPath); } catch { }
+                try { File.Delete(WinTaskbarBackupPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 _lastWin11AccentKey = null;
                 if (broadcast) BroadcastImmersiveColorChange();
                 return true;
@@ -4987,9 +4976,7 @@ namespace GlassDesk
                 TaskbarStyleSpec spec = BuildTaskbarSpec(snap);
                 ApplyTaskbarSpecInternal(spec, isDraft);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         public static void SyncTaskbarThemeAsync(ThemeSettings state, bool isDraft)
@@ -5047,9 +5034,7 @@ namespace GlassDesk
                         }
                         File.Delete(TtbBackupPath);
                     }
-                    catch
-                    {
-                    }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 ClearTaskbarFingerprint();
             }
@@ -5111,12 +5096,12 @@ namespace GlassDesk
                 AppDataStore.EnsureDirectory(AppDataStore.DataDir);
                 File.WriteAllText(TaskbarFingerprintPath, mode + "|" + hash, new UTF8Encoding(false));
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static void ClearTaskbarFingerprint()
         {
-            try { if (File.Exists(TaskbarFingerprintPath)) File.Delete(TaskbarFingerprintPath); } catch { }
+            try { if (File.Exists(TaskbarFingerprintPath)) File.Delete(TaskbarFingerprintPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         public static bool HasAnyTaskbarBackup()
@@ -5158,14 +5143,14 @@ namespace GlassDesk
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return false;
         }
 
         public static void DiscardTaskbarBackupsKeepingCurrent()
         {
-            try { if (File.Exists(WinTaskbarBackupPath)) File.Delete(WinTaskbarBackupPath); } catch { }
-            try { if (File.Exists(TtbBackupPath)) File.Delete(TtbBackupPath); } catch { }
+            try { if (File.Exists(WinTaskbarBackupPath)) File.Delete(WinTaskbarBackupPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
+            try { if (File.Exists(TtbBackupPath)) File.Delete(TtbBackupPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             ClearTaskbarFingerprint();
         }
 
@@ -5194,7 +5179,7 @@ namespace GlassDesk
                         UseShellExecute = true
                     });
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             }
         }
 
@@ -6701,9 +6686,7 @@ namespace GlassDesk
                     return new Rect(wa.Left / sx, wa.Top / sy, wa.Width / sx, wa.Height / sy);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             return SystemParameters.WorkArea;
         }
 
@@ -6750,9 +6733,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             if (rects.Count == 0)
             {
                 rects.Add(SystemParameters.WorkArea);
@@ -6902,7 +6883,7 @@ namespace GlassDesk
                     return;
                 }
                 _lastCornerRgnKey[hwnd] = "none";
-                try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch { }
+                try { SetWindowRgn(hwnd, IntPtr.Zero, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 return;
             }
 
@@ -6931,9 +6912,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -7083,7 +7062,7 @@ namespace GlassDesk
                         int noRound = DWMWCP_DONOTROUND;
                         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref noRound, sizeof(int));
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
             }
             finally
@@ -7136,9 +7115,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
 
             try
             {
@@ -7156,9 +7133,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
 
             return CreateFallbackIcon(isDirectoryFallback);
         }
@@ -7388,9 +7363,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
 
         private static IntPtr GetDesktopListViewHandle()
@@ -7480,9 +7453,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             finally
             {
                 if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
@@ -7811,14 +7782,12 @@ namespace GlassDesk
 
                 InvalidateRect(lv, IntPtr.Zero, true);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             finally
             {
                 if (hadSnapToGrid)
                 {
-                    try { SendMessage(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, new IntPtr(LVS_EX_SNAPTOGRID), new IntPtr(LVS_EX_SNAPTOGRID)); } catch { }
+                    try { SendMessage(lv, LVM_SETEXTENDEDLISTVIEWSTYLE, new IntPtr(LVS_EX_SNAPTOGRID), new IntPtr(LVS_EX_SNAPTOGRID)); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
                 }
                 if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
                 CloseHandle(hProc);
@@ -7920,7 +7889,7 @@ namespace GlassDesk
         public static void SetEnabled(bool enable)
         {
             string exePath = "";
-            try { exePath = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            try { exePath = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
             SetEnabledForExe(enable, exePath);
         }
 
@@ -7941,9 +7910,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Core"); }
         }
     }
 

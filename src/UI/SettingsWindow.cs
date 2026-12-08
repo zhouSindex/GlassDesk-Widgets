@@ -887,13 +887,13 @@ namespace GlassDesk
             // Revert any unapplied live desktop previews before app shutdown saves Config
             if (HasAnyDirtyChanges())
             {
-                try { RevertAllChanges(); } catch { }
+                try { RevertAllChanges(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
             else
             {
                 ClearDesktopVisualPreviewOnly();
             }
-            try { Close(); } catch { }
+            try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
         }
 
         private bool HasAnyDirtyChanges()
@@ -966,9 +966,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
         }
 
         private void ClearDesktopVisualPreviewOnly()
@@ -978,11 +976,11 @@ namespace GlassDesk
             if (_host == null) return;
             for (int i = 0; i < _host.DockWins.Count; i++)
             {
-                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch { }
+                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
             if (_host.BoxWin != null)
             {
-                try { _host.BoxWin.ClearLivePreviewDraft(); } catch { }
+                try { _host.BoxWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
         }
 
@@ -991,16 +989,16 @@ namespace GlassDesk
             if (_host == null || _host.Config == null) return;
             if (_draftStartupEnabled != _sysSnap.StartupEnabled)
             {
-                try { StartupHelper.SetEnabled(_draftStartupEnabled); } catch { }
+                try { StartupHelper.SetEnabled(_draftStartupEnabled); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
             FestivalEngine.PreviewSettings = null;
             for (int i = 0; i < _host.DockWins.Count; i++)
             {
-                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch { }
+                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
             if (_host.BoxWin != null)
             {
-                try { _host.BoxWin.ClearLivePreviewDraft(); } catch { }
+                try { _host.BoxWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
             _draft.ApplyToLive(_host);
             _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
@@ -1076,7 +1074,7 @@ namespace GlassDesk
                 Topmost = true,
                 ShowInTaskbar = false
             };
-            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch { }
+            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
 
             StackPanel root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             root.Children.Add(new TextBlock
@@ -1156,7 +1154,7 @@ namespace GlassDesk
             _pendingSliderCommit = null;
             if (commit != null)
             {
-                try { commit(); } catch { }
+                try { commit(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
         }
 
@@ -1363,7 +1361,7 @@ namespace GlassDesk
                     // Direct switch from tray / right-click menu commits immediately -> sync clean baseline
                     FestivalEngine.PreviewSettings = null;
                     _draft.ResetFromConfig(_host.Config);
-                    try { _draftStartupEnabled = StartupHelper.IsEnabled(); } catch { }
+                    try { _draftStartupEnabled = StartupHelper.IsEnabled(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
                     _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
                 }
             }
@@ -2544,9 +2542,7 @@ namespace GlassDesk
                         matTxt, opPct, L.F("set_preview_radius", (int)Math.Round(showR)), reflTxt, sysTag);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
         }
 
         private static StackPanel WrapMiniSlot(Border tile, double iconSz, double rightMargin, bool hideNames, bool showRefl, MediaBrush textBrush, MediaColor reflCol)
@@ -2672,7 +2668,7 @@ namespace GlassDesk
                 double target = savedOffset;
                 Dispatcher.BeginInvoke(new Action(delegate
                 {
-                    try { _contentScroll.ScrollToVerticalOffset(target); } catch { }
+                    try { _contentScroll.ScrollToVerticalOffset(target); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
                 }), DispatcherPriority.Loaded);
             }
         }
@@ -2921,7 +2917,7 @@ namespace GlassDesk
 
             // Card 3: Display & Position (Row-style actions, Reset at bottom)
             int screenCount = 1;
-            try { screenCount = Forms.Screen.AllScreens.Length; } catch { }
+            try { screenCount = Forms.Screen.AllScreens.Length; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             double dpiX, dpiY;
             NativeMethods.GetVisualDpiScale(this, out dpiX, out dpiY);
             Rect priWa = NativeMethods.GetPrimaryWorkAreaDip(this);
@@ -4050,7 +4046,7 @@ namespace GlassDesk
                 },
                 isBorderColor ? L.T("picker_border_title") : L.T("picker_color_title"),
                 L.T("set_picker_draft_sub"));
-            try { if (IsLoaded && IsVisible) picker.Owner = this; } catch { }
+            try { if (IsLoaded && IsVisible) picker.Owner = this; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             picker.ShowDialog();
 
             if (picker.Confirmed)
@@ -4566,7 +4562,7 @@ namespace GlassDesk
                 {
                     if (_activeTab == TabAppearance && _appearanceSubTab == 1) RebuildActivePage(true);
                 });
-            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch { }
+            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             dlg.ShowDialog();
         }
 

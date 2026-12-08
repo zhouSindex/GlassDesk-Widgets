@@ -135,9 +135,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
             return null;
         }
 
@@ -181,7 +179,7 @@ namespace GlassDesk
                     if (vol <= 0.001) _player.Stop();
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
         }
 
         private static void PlayClip(NaiwaClipDef clip)
@@ -204,7 +202,7 @@ namespace GlassDesk
                                 _player.Position = TimeSpan.Zero;
                                 _player.Play();
                             }
-                            catch { }
+                            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
                         };
                     }
 
@@ -222,14 +220,12 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
 
             Action handler = OnThunderLaughTriggered;
             if (handler != null)
             {
-                try { handler(); } catch { }
+                try { handler(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
             }
         }
     }
@@ -307,9 +303,7 @@ namespace GlassDesk
                 string iso = RegionInfo.CurrentRegion.TwoLetterISORegionName;
                 if (!string.IsNullOrEmpty(iso)) return iso.ToUpperInvariant();
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEngine"); }
             return "GLOBAL";
         }
 

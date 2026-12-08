@@ -852,9 +852,7 @@ namespace GlassDesk
                 Style sbStyle = XamlReader.Parse(xaml) as Style;
                 if (sbStyle != null) sv.Resources.Add(typeof(ScrollBar), sbStyle);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
         }
 
         private void PositionWindow()
@@ -914,9 +912,7 @@ namespace GlassDesk
                     dpiY = g.DpiY / 96.0;
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
         }
 
         private void EnsureSidebarRuntimeStarted()
@@ -1111,7 +1107,7 @@ namespace GlassDesk
 
             if (activateWindow)
             {
-                try { Activate(); } catch { }
+                try { Activate(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
             }
         }
 
@@ -1667,7 +1663,7 @@ namespace GlassDesk
                         Height = sh
                     });
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
             }
             if (list.Count > 0)
             {
@@ -1701,7 +1697,7 @@ namespace GlassDesk
             {
                 // Disable DWM outer edge briefly during hover drag so pure WPF GPU border previews at 60fps
                 uint none = NativeMethods.DWMWA_COLOR_NONE;
-                try { NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref none, sizeof(uint)); } catch { }
+                try { NativeMethods.DwmSetWindowAttribute(_hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref none, sizeof(uint)); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
             }
         }
 
@@ -1897,9 +1893,7 @@ namespace GlassDesk
                     });
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
 
             string mode = _boxCfg.SortMode ?? "folders_recent";
             list.Sort(delegate(StoredEntry a, StoredEntry b)
@@ -2164,9 +2158,7 @@ namespace GlassDesk
                             DataObject dobj = new DataObject(DataFormats.FileDrop, new string[] { entry.FullPath });
                             DragDrop.DoDragDrop(tile, dobj, DragDropEffects.Copy | DragDropEffects.Move);
                         }
-                        catch
-                        {
-                        }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
                         finally
                         {
                             _isDraggingOut = false;
@@ -2523,9 +2515,7 @@ namespace GlassDesk
                 if (!string.IsNullOrEmpty(parent) &&
                     string.Equals(parent.TrimEnd('\\') + "\\", storageRoot, StringComparison.OrdinalIgnoreCase)) return true;
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
             return false;
         }
 
@@ -2729,9 +2719,7 @@ namespace GlassDesk
                     candidates.Add(files[i]);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
 
             if (candidates.Count == 0)
             {
@@ -2775,9 +2763,7 @@ namespace GlassDesk
                     _boxCfg.Top = Top;
                     AppDataStore.SaveDeferred(_config, 150);
                 }
-                catch
-                {
-                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); }
                 finally
                 {
                     _isDraggingBox = false;
@@ -2820,7 +2806,7 @@ namespace GlassDesk
                 menu.Items.Add(openMi);
 
                 MenuItem revealMi = new MenuItem { Header = L.T("reveal_explorer") };
-                revealMi.Click += delegate { try { Process.Start("explorer.exe", "/select,\"" + target.FullPath + "\""); } catch { } };
+                revealMi.Click += delegate { try { Process.Start("explorer.exe", "/select,\"" + target.FullPath + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); } };
                 menu.Items.Add(revealMi);
 
                 MenuItem renameMi = new MenuItem { Header = L.T("rename") };
@@ -2847,7 +2833,7 @@ namespace GlassDesk
             menu.Items.Add(sweepMi);
 
             MenuItem openRootMi = new MenuItem { Header = L.T("open_storage_dir") };
-            openRootMi.Click += delegate { try { Process.Start("explorer.exe", "\"" + _boxCfg.StoragePath + "\""); } catch { } };
+            openRootMi.Click += delegate { try { Process.Start("explorer.exe", "\"" + _boxCfg.StoragePath + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FileBoxWindow"); } };
             menu.Items.Add(openRootMi);
 
             menu.Items.Add(new Separator());

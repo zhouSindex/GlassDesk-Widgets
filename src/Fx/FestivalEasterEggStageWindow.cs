@@ -78,7 +78,7 @@ namespace GlassDesk
             {
                 if (_player != null) _player.Stop();
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
         }
 
         private static void PlayCached(string key, Func<byte[]> builder)
@@ -112,12 +112,12 @@ namespace GlassDesk
                 MemoryStream ms = new MemoryStream(playBuf, false);
                 if (_player != null)
                 {
-                    try { _player.Stop(); _player.Dispose(); } catch { }
+                    try { _player.Stop(); _player.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
                 }
                 _player = new SoundPlayer(ms);
                 _player.Play();
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
         }
 
         private static byte[] EncodeWav(short[] samples)
@@ -1449,7 +1449,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
             return list;
         }
 
@@ -3212,7 +3212,7 @@ namespace GlassDesk
             {
                 FestivalEasterEggStageWindow cur = _active;
                 _active = null;
-                try { cur.ForceFinishAndClose(); } catch { }
+                try { cur.ForceFinishAndClose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
             }
         }
 
@@ -3226,12 +3226,12 @@ namespace GlassDesk
             FestivalSettings fs = FestivalEngine.EffectiveSettings;
             if (fs != null && !fs.EasterEggsEnabled)
             {
-                if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
+                if (onRestoreIcons != null) { try { onRestoreIcons(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); } }
                 return;
             }
             if (ShellNotificationGuard.IsUserBusyOrFullscreen())
             {
-                if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
+                if (onRestoreIcons != null) { try { onRestoreIcons(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); } }
                 return;
             }
             // Group E3: First-click misclick confirmation (remembers user confirmation once accepted)
@@ -3241,7 +3241,7 @@ namespace GlassDesk
                 if (now > _creeperArmExpiryUtc)
                 {
                     _creeperArmExpiryUtc = now.AddSeconds(6.0);
-                    if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
+                    if (onRestoreIcons != null) { try { onRestoreIcons(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); } }
                     DesignTokens.ShowToast(L.T("creeper_confirm_toast"), null, null, 5500);
                     return;
                 }
@@ -3291,7 +3291,7 @@ namespace GlassDesk
                     dpiY = g.DpiY / 96.0;
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
 
             System.Drawing.Point ptPx = new System.Drawing.Point(
                 (int)Math.Round(originScreenXDip * dpiX),
@@ -3622,7 +3622,7 @@ namespace GlassDesk
                 Activate();
                 Focus();
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
         }
 
         private void OnStageLoaded(object sender, RoutedEventArgs e)
@@ -3636,7 +3636,7 @@ namespace GlassDesk
                 ex &= ~NativeMethods.WS_EX_APPWINDOW;
                 NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, ex);
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
 
             if (_kind == EasterEggShowKind.CreeperBlast) EasterEggSoundSynth.PlayCreeperBoom();
             else if (_kind == EasterEggShowKind.ChristmasTree) EasterEggSoundSynth.PlayChristmasChime();
@@ -3997,7 +3997,7 @@ namespace GlassDesk
             _restored = true;
             if (_onRestoreIcons != null)
             {
-                try { _onRestoreIcons(); } catch { }
+                try { _onRestoreIcons(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
             }
         }
 
@@ -4007,7 +4007,7 @@ namespace GlassDesk
             FrameClock.Release(this);
             RestoreHostIconsOnce();
             if (_active == this) _active = null;
-            try { Close(); } catch { }
+            try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalEasterEggStageWindow"); }
         }
 
         private void OnStageClosed(object sender, EventArgs e)

@@ -161,7 +161,7 @@ namespace GlassDesk
             }
             if (_timer != null)
             {
-                try { _timer.Stop(); } catch { }
+                try { _timer.Stop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "RuntimeServices"); }
             }
         }
 
@@ -536,7 +536,7 @@ namespace GlassDesk
             if (_disposed) return;
             _disposed = true;
             StopWatching();
-            try { _debounceTimer.Dispose(); } catch { }
+            try { _debounceTimer.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "RuntimeServices"); }
         }
     }
 }

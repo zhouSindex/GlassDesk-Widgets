@@ -147,9 +147,7 @@ namespace GlassDesk
                 openedBrowser = true;
                 return;
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
 
             copiedToClipboard = CopyRepoLinkToClipboard();
         }
@@ -552,7 +550,7 @@ namespace GlassDesk
             }
             catch
             {
-                try { if (File.Exists(probeFile)) File.Delete(probeFile); } catch { }
+                try { if (File.Exists(probeFile)) File.Delete(probeFile); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                 error = L.T("setup_err_path_unwritable");
                 return false;
             }
@@ -668,10 +666,10 @@ namespace GlassDesk
                         int kb = (int)Math.Max(1, fi.Length / 1024L);
                         key.SetValue("EstimatedSize", kb, RegistryValueKind.DWord);
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
         }
 
         /// <summary>
@@ -769,7 +767,7 @@ namespace GlassDesk
                                 if (isCancelled != null && isCancelled())
                                 {
                                     outFs.Close();
-                                    try { File.Delete(stagedExe); } catch { }
+                                    try { File.Delete(stagedExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                                     error = L.T("setup_err_cancelled");
                                     return false;
                                 }
@@ -787,20 +785,20 @@ namespace GlassDesk
                         string verifyErr;
                         if (!VerifyStagedExecutable(stagedExe, srcHash, out verifyErr))
                         {
-                            try { File.Delete(stagedExe); } catch { }
+                            try { File.Delete(stagedExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                             error = verifyErr;
                             return false;
                         }
 
                         if (isCancelled != null && isCancelled())
                         {
-                            try { File.Delete(stagedExe); } catch { }
+                            try { File.Delete(stagedExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                             error = L.T("setup_err_cancelled");
                             return false;
                         }
 
                         // Atomic swap with full rollback on error
-                        if (File.Exists(bakExe)) { try { File.Delete(bakExe); } catch { } }
+                        if (File.Exists(bakExe)) { try { File.Delete(bakExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); } }
                         bool hadExisting = File.Exists(targetExe);
                         if (hadExisting)
                         {
@@ -814,23 +812,23 @@ namespace GlassDesk
                             {
                                 throw new IOException(finalVerifyErr);
                             }
-                            if (File.Exists(bakExe)) { try { File.Delete(bakExe); } catch { } }
+                            if (File.Exists(bakExe)) { try { File.Delete(bakExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); } }
                         }
                         catch (Exception swapEx)
                         {
-                            try { if (File.Exists(targetExe)) File.Delete(targetExe); } catch { }
+                            try { if (File.Exists(targetExe)) File.Delete(targetExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                             if (hadExisting && File.Exists(bakExe))
                             {
-                                try { File.Move(bakExe, targetExe); } catch { }
+                                try { File.Move(bakExe, targetExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                             }
-                            try { if (File.Exists(stagedExe)) File.Delete(stagedExe); } catch { }
+                            try { if (File.Exists(stagedExe)) File.Delete(stagedExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                             error = swapEx.Message;
                             return false;
                         }
                     }
                     catch (Exception ex)
                     {
-                        try { if (File.Exists(stagedExe)) File.Delete(stagedExe); } catch { }
+                        try { if (File.Exists(stagedExe)) File.Delete(stagedExe); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
                         error = ex.Message;
                         return false;
                     }
@@ -2299,7 +2297,7 @@ namespace GlassDesk
             StackPanel sumCard = AddCard(L.T("setup_s7_summary_card"));
 
             long exeBytes = 0;
-            try { if (_draft.UseInstalledMode && !string.IsNullOrEmpty(_sourceExePath) && File.Exists(_sourceExePath)) exeBytes = new FileInfo(_sourceExePath).Length; } catch { }
+            try { if (_draft.UseInstalledMode && !string.IsNullOrEmpty(_sourceExePath) && File.Exists(_sourceExePath)) exeBytes = new FileInfo(_sourceExePath).Length; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SetupWizardWindow"); }
 
             AddSummaryRow(sumCard, L.T("setup_s7_row_mode"),
                 _draft.UseInstalledMode ? L.F("setup_s7_val_installed", _draft.InstallDir) : L.T("setup_s7_val_portable"));

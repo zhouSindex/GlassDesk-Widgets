@@ -154,8 +154,8 @@ namespace GlassDesk
 
         private static void EnsureTls12()
         {
-            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
-            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch { }
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
         }
 
         // ==================== Group B1: Trust Chain, Asset Allowlist & Monotonic Version ====================
@@ -400,7 +400,7 @@ namespace GlassDesk
                     SafeDelete(sameDirNew);
                     if (hadTarget && File.Exists(bakPath) && !File.Exists(fullTarget))
                     {
-                        try { File.Move(bakPath, fullTarget); } catch { }
+                        try { File.Move(bakPath, fullTarget); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                     }
                     error = "Atomic swap failed and rolled back: " + swapEx.Message;
                     return false;
@@ -444,7 +444,7 @@ namespace GlassDesk
             {
                 if (!File.Exists(fullTarget) && File.Exists(badPath))
                 {
-                    try { File.Move(badPath, fullTarget); } catch { }
+                    try { File.Move(badPath, fullTarget); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                 }
                 error = ex.Message;
                 return false;
@@ -590,7 +590,7 @@ namespace GlassDesk
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                 }
 
                 string dir = Path.Combine(AppDataStore.DataDir, "updates");
@@ -610,7 +610,7 @@ namespace GlassDesk
                             fi.Delete();
                         }
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                 }
             }
             catch (Exception ex)
@@ -648,7 +648,7 @@ namespace GlassDesk
             }
 
             string myExe = "";
-            try { myExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            try { myExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
             if (string.IsNullOrEmpty(myExe) || string.IsNullOrEmpty(targetExe)) return 2;
 
             Mutex updMutex = null;
@@ -729,7 +729,7 @@ namespace GlassDesk
             {
                 if (updMutex != null)
                 {
-                    if (acquired) { try { updMutex.ReleaseMutex(); } catch { } }
+                    if (acquired) { try { updMutex.ReleaseMutex(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); } }
                     updMutex.Dispose();
                 }
             }
@@ -850,7 +850,7 @@ namespace GlassDesk
                 {
                     if (updMutex != null)
                     {
-                        if (acquired) { try { updMutex.ReleaseMutex(); } catch { } }
+                        if (acquired) { try { updMutex.ReleaseMutex(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); } }
                         updMutex.Dispose();
                     }
                     Interlocked.Exchange(ref _isBusyFlag, 0);
@@ -1294,7 +1294,7 @@ namespace GlassDesk
                         HttpWebResponse r = wex.Response as HttpWebResponse;
                         if (r != null) r.Close();
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                     if (proxyPass == 0 && IsLikelyProxyFailure(wex)) continue;
                     return null;
                 }
@@ -1673,7 +1673,7 @@ namespace GlassDesk
             {
                 if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path);
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
         }
 
         public static bool TryParseVersion(string raw, out Version version)
@@ -1740,7 +1740,7 @@ namespace GlassDesk
                 Action h = StatusChanged;
                 if (h != null)
                 {
-                    try { h(); } catch { }
+                    try { h(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
                 }
             });
         }
@@ -1756,7 +1756,7 @@ namespace GlassDesk
                     else Application.Current.Dispatcher.BeginInvoke(action);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AutoUpdater"); }
         }
     }
 }

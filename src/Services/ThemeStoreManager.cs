@@ -468,14 +468,14 @@ namespace GlassDesk
                     Directory.Move(stagingDir, fullTarget);
                     if (hadOld && Directory.Exists(bakDir))
                     {
-                        try { Directory.Delete(bakDir, true); } catch { }
+                        try { Directory.Delete(bakDir, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                 }
                 catch (Exception swapEx)
                 {
                     if (hadOld && Directory.Exists(bakDir) && !Directory.Exists(fullTarget))
                     {
-                        try { Directory.Move(bakDir, fullTarget); } catch { }
+                        try { Directory.Move(bakDir, fullTarget); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                     error = swapEx.Message;
                     return false;
@@ -498,7 +498,7 @@ namespace GlassDesk
             {
                 if (Directory.Exists(stagingDir))
                 {
-                    try { Directory.Delete(stagingDir, true); } catch { }
+                    try { Directory.Delete(stagingDir, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                 }
             }
         }
@@ -554,8 +554,8 @@ namespace GlassDesk
 
         private static void EnsureTls()
         {
-            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { }
-            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch { }
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
+            try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)12288; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
         }
 
         public static string GetPackDir(string packId)
@@ -644,7 +644,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
             return list;
         }
 
@@ -657,10 +657,10 @@ namespace GlassDesk
                 string[] files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
                 for (int i = 0; i < files.Length; i++)
                 {
-                    try { sum += new FileInfo(files[i]).Length; } catch { }
+                    try { sum += new FileInfo(files[i]).Length; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
             return sum;
         }
 
@@ -693,16 +693,16 @@ namespace GlassDesk
                     string[] files = Directory.GetFiles(previewCacheDir);
                     for (int i = 0; i < files.Length; i++)
                     {
-                        try { File.Delete(files[i]); } catch { }
+                        try { File.Delete(files[i]); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                     string[] dirs = Directory.GetDirectories(previewCacheDir);
                     for (int i = 0; i < dirs.Length; i++)
                     {
-                        try { Directory.Delete(dirs[i], true); } catch { }
+                        try { Directory.Delete(dirs[i], true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
             if (clearInMemoryCaches)
             {
                 ThemeEngine.ClearAllBrushCaches();
@@ -935,7 +935,7 @@ namespace GlassDesk
                                     string cachePath = Path.Combine(AppDataStore.StorePreviewCacheDir, "catalog.cache.json");
                                     File.WriteAllBytes(cachePath, fetched);
                                 }
-                                catch { }
+                                catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                                 if (onCompleted != null) onCompleted(valid, true, "");
                                 return;
                             }
@@ -961,7 +961,7 @@ namespace GlassDesk
                         }
                     }
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
 
                 // Offline fallback 2: embedded curated official pack catalog
                 if (onCompleted != null) onCompleted(GetFallbackOfficialCatalog(), false, L.T("store_offline_builtin_hint"));
@@ -1117,7 +1117,7 @@ namespace GlassDesk
                     }
                     finally
                     {
-                        try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+                        try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                     return;
                 }
@@ -1150,14 +1150,14 @@ namespace GlassDesk
                         Directory.Move(stageDir, targetDir);
                         if (hadOld && Directory.Exists(bakDir))
                         {
-                            try { Directory.Delete(bakDir, true); } catch { }
+                            try { Directory.Delete(bakDir, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                         }
                     }
                     catch (Exception swapEx)
                     {
                         if (hadOld && Directory.Exists(bakDir) && !Directory.Exists(targetDir))
                         {
-                            try { Directory.Move(bakDir, targetDir); } catch { }
+                            try { Directory.Move(bakDir, targetDir); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                         }
                         if (onCompleted != null) onCompleted(false, swapEx.Message);
                         return;
@@ -1174,7 +1174,7 @@ namespace GlassDesk
                 {
                     if (Directory.Exists(stageDir))
                     {
-                        try { Directory.Delete(stageDir, true); } catch { }
+                        try { Directory.Delete(stageDir, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ThemeStoreManager"); }
                     }
                 }
             });

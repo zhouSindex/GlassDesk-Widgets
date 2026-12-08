@@ -1027,7 +1027,7 @@ namespace GlassDesk
             else _heroActionSw.Restart();
             _heroActionLastSec = 0.0;
             if (!_heroActionTimer.IsEnabled) _heroActionTimer.Start();
-            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
         }
 
         private void StopHeroActionTimerIfIdle()
@@ -1071,7 +1071,7 @@ namespace GlassDesk
                         : ((kind == EasterEggShowKind.SpringDragon) ? "dragon"
                         : ((kind == EasterEggShowKind.StarryDayArmillary) ? "armillary" : "crescent"));
                     FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, cx, cy, tag, false);
-                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
                     FestivalEasterEggStageWindow.LaunchParticleShow(kind, Left + cx, Top + cy);
                 }
             }
@@ -1125,7 +1125,7 @@ namespace GlassDesk
             _holdSourceEl = sourceEl;
             _holdAnimProp = animProp;
             _holdRingColor = ringColor;
-            try { if (sourceEl != null) sourceEl.CaptureMouse(); } catch { }
+            try { if (sourceEl != null) sourceEl.CaptureMouse(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
 
             _chargeRingBg = new Ellipse
             {
@@ -1177,7 +1177,7 @@ namespace GlassDesk
         {
             if (_holdSourceEl != null)
             {
-                try { if (_holdSourceEl.IsMouseCaptured) _holdSourceEl.ReleaseMouseCapture(); } catch { }
+                try { if (_holdSourceEl.IsMouseCaptured) _holdSourceEl.ReleaseMouseCapture(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
             }
             if (_chargeRingBg != null) { _burstCanvas.Children.Remove(_chargeRingBg); _chargeRingBg = null; }
             if (_chargeRingArc != null) { _burstCanvas.Children.Remove(_chargeRingArc); _chargeRingArc = null; }
@@ -1222,7 +1222,7 @@ namespace GlassDesk
         private void TriggerCreeperExplosionNow(double localCx, double localCy)
         {
             FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "minecraft", localCx, localCy, "creeper", false);
-            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
             List<BlastIconSnapshot> snaps = null;
             if (_captureBlastIcons != null)
             {
@@ -1369,7 +1369,7 @@ namespace GlassDesk
                         ap.BoostSwayDir = -ap.BoostSwayDir;
                         EasterEggSoundSynth.PlayMiniSparkle();
                         FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, burstX, burstY, capturedTag, false);
-                        if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                        if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
                     }
                 };
                 holder.LostMouseCapture += delegate
@@ -1386,7 +1386,7 @@ namespace GlassDesk
                     ap.BoostTimer = 0.85;
                     ap.BoostSwayDir = -ap.BoostSwayDir;
                     FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, burstX, burstY, capturedTag, false);
-                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
                 };
             }
             return img;
@@ -1510,7 +1510,7 @@ namespace GlassDesk
                     _starryClickBoost = 1.0;
                     EasterEggSoundSynth.PlayMiniSparkle();
                     FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "starry", hitCx, hitCy, isDay ? "armillary" : "crescent", false);
-                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
                 }
             };
             hitTarget.LostMouseCapture += delegate
@@ -1831,7 +1831,7 @@ namespace GlassDesk
                 ap.BoostTimer = 0.85;
                 ap.BoostSwayDir = -ap.BoostSwayDir;
                 FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, left + cx, top + 28.0 * ls, "lantern", false);
-                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
             };
         }
 
@@ -1869,7 +1869,7 @@ namespace GlassDesk
             {
                 ev.Handled = true;
                 FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, clampedX + stripW * 0.5, y + 24.0 * cs, "couplet", false);
-                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
             };
         }
 
@@ -2072,7 +2072,7 @@ namespace GlassDesk
             {
                 ev.Handled = true;
                 FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "naiwa", burstCx, burstCy, "naiwa", false);
-                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
             };
         }
 

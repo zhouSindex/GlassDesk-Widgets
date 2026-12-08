@@ -116,7 +116,7 @@ namespace GlassDesk
 
             // Group B2: Do NOT delete .bak until full healthy initialization finishes!
             string curExeAtBoot = "";
-            try { curExeAtBoot = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            try { curExeAtBoot = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             PendingUpdateHealthRecord pendingUpd;
             if (!updateFailed && AutoUpdater.RecordStartupAttemptAndCheckRollbackNeeded(curExeAtBoot, out pendingUpd))
             {
@@ -129,7 +129,7 @@ namespace GlassDesk
                         rbPsi.UseShellExecute = true;
                         Process.Start(rbPsi);
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                     if (Application.Current != null) Application.Current.Shutdown();
                     return;
                 }
@@ -145,7 +145,7 @@ namespace GlassDesk
             if (!Config.Initialized)
             {
                 string curExe = "";
-                try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 QuickFirstRunWizardWindow quickWiz = new QuickFirstRunWizardWindow(Config);
                 bool? qRes = quickWiz.ShowDialog();
                 if (qRes == true && quickWiz.CompletedSuccessfully)
@@ -349,7 +349,7 @@ namespace GlassDesk
                         }
                     }
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             };
             t.Start();
         }
@@ -372,7 +372,7 @@ namespace GlassDesk
         public void OpenSetupWizardDialog(bool isRepair)
         {
             string curExe = "";
-            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             SetExternalGuardAllDocks(true);
             if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
             try
@@ -392,7 +392,7 @@ namespace GlassDesk
                             psi.UseShellExecute = true;
                             Process.Start(psi);
                         }
-                        catch { }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                         return;
                     }
                     SyncWatchdogState();
@@ -417,9 +417,7 @@ namespace GlassDesk
                 _trayIcon.BalloonTipIcon = Forms.ToolTipIcon.Info;
                 _trayIcon.ShowBalloonTip(4000);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
         }
 
         public void UpdatePerformanceSettings(int targetFps, bool smoothMode, bool deferredSave)
@@ -500,7 +498,7 @@ namespace GlassDesk
                     SystemEvents.TimeChanged += OnSystemTimeChanged;
                     _systemEventsHooked = true;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             }
 
             if (_fullscreenMonitorTimer == null)
@@ -553,7 +551,7 @@ namespace GlassDesk
                     SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
                     SystemEvents.TimeChanged -= OnSystemTimeChanged;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 _systemEventsHooked = false;
             }
         }
@@ -674,11 +672,11 @@ namespace GlassDesk
         {
             for (int i = 0; i < _dockWins.Count; i++)
             {
-                try { _dockWins[i].EnsureVisibleOnConnectedMonitors(forcePrimary); } catch { }
+                try { _dockWins[i].EnsureVisibleOnConnectedMonitors(forcePrimary); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             }
             if (_boxWin != null)
             {
-                try { _boxWin.EnsureVisibleOnConnectedMonitors(forcePrimary); } catch { }
+                try { _boxWin.EnsureVisibleOnConnectedMonitors(forcePrimary); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             }
             if (_settingsWin != null && _settingsWin.IsVisible)
             {
@@ -689,7 +687,7 @@ namespace GlassDesk
                     _settingsWin.Left = sc.Left;
                     _settingsWin.Top = sc.Top;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             }
         }
 
@@ -733,7 +731,7 @@ namespace GlassDesk
                     Application.Current.Dispatcher.BeginInvoke(action);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
         }
 
         public void UpdateAutoUpdateSettings(bool enabled, int intervalHours, bool useMirror)
@@ -770,13 +768,13 @@ namespace GlassDesk
                             }
                         }
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 });
                 t.IsBackground = true;
                 t.Name = "GlassDeskExitListener";
                 t.Start();
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
         }
 
         public void SyncWatchdogState()
@@ -1136,7 +1134,7 @@ namespace GlassDesk
         public void OpenUninstallDialog()
         {
             string curExe = "";
-            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             UninstallWindow uw = new UninstallWindow(Config, curExe, true, delegate { ShutdownInternal(true); });
             uw.ShowDialog();
             SyncWatchdogState();
@@ -1558,7 +1556,7 @@ namespace GlassDesk
                 if (!string.IsNullOrEmpty(targetKey)) _settingsWin.SelectEditingTarget(targetKey);
                 _settingsWin.SelectTab(initialTab);
                 if (!_settingsWin.IsVisible) _settingsWin.Show();
-                try { _settingsWin.Activate(); } catch { }
+                try { _settingsWin.Activate(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 return;
             }
 
@@ -1574,7 +1572,7 @@ namespace GlassDesk
                 if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
             };
             _settingsWin.Show();
-            try { _settingsWin.Activate(); } catch { }
+            try { _settingsWin.Activate(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
         }
 
         public void OpenSettingsWithThemePreview(string targetKey, ThemeSettings previewTheme, bool syncAll, bool syncTaskbar)
@@ -2509,7 +2507,7 @@ namespace GlassDesk
             }
             if (_settingsWin != null)
             {
-                try { _settingsWin.ForceCloseWithoutPrompt(); } catch { }
+                try { _settingsWin.ForceCloseWithoutPrompt(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 _settingsWin = null;
             }
             for (int i = 0; i < _dockWins.Count; i++)
@@ -2536,7 +2534,7 @@ namespace GlassDesk
                 if (old != null) old.Dispose();
                 if (_lastTrayHIcon != IntPtr.Zero)
                 {
-                    try { NativeMethods.DestroyIcon(_lastTrayHIcon); } catch { }
+                    try { NativeMethods.DestroyIcon(_lastTrayHIcon); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                     _lastTrayHIcon = IntPtr.Zero;
                 }
                 _trayIcon.Dispose();
@@ -2545,8 +2543,8 @@ namespace GlassDesk
             _stopExitListener = true;
             if (_externalExitEvent != null)
             {
-                try { _externalExitEvent.Set(); } catch { }
-                try { _externalExitEvent.Dispose(); } catch { }
+                try { _externalExitEvent.Set(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
+                try { _externalExitEvent.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 _externalExitEvent = null;
             }
             DataSafetyManager.ClearInstanceLockIfOwned();
@@ -2595,12 +2593,10 @@ namespace GlassDesk
                 if (old != null) old.Dispose();
                 if (oldHIcon != IntPtr.Zero)
                 {
-                    try { NativeMethods.DestroyIcon(oldHIcon); } catch { }
+                    try { NativeMethods.DestroyIcon(oldHIcon); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
         }
 
         private void RebuildTrayMenu()
@@ -3012,7 +3008,7 @@ namespace GlassDesk
             Forms.ToolStripMenuItem openBoxDir = new Forms.ToolStripMenuItem(L.T("open_storage_dir"));
             openBoxDir.Click += delegate
             {
-                try { Process.Start("explorer.exe", "\"" + Config.FileBox.StoragePath + "\""); } catch { }
+                try { Process.Start("explorer.exe", "\"" + Config.FileBox.StoragePath + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             };
             _trayMenu.Items.Add(openBoxDir);
 
@@ -3052,7 +3048,7 @@ namespace GlassDesk
             Forms.ToolStripMenuItem openCfgDir = new Forms.ToolStripMenuItem(L.T("tray_open_cfg"));
             openCfgDir.Click += delegate
             {
-                try { Process.Start("explorer.exe", "\"" + AppDataStore.DataDir + "\""); } catch { }
+                try { Process.Start("explorer.exe", "\"" + AppDataStore.DataDir + "\""); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             };
             _trayMenu.Items.Add(openCfgDir);
 
@@ -3297,7 +3293,7 @@ namespace GlassDesk
                     else if (isSetupMode)
                     {
                         string curExe = "";
-                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                         SetupWizardWindow sw = new SetupWizardWindow(cfg, curExe, true, isRepairMode);
                         bool? res = sw.ShowDialog();
                         if (res == true && sw.CompletedSuccessfully && !string.IsNullOrEmpty(sw.InstalledTargetExePath))
@@ -3309,13 +3305,13 @@ namespace GlassDesk
                                 psi.UseShellExecute = true;
                                 Process.Start(psi);
                             }
-                            catch { }
+                            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                         }
                     }
                     else
                     {
                         string curExe = "";
-                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                         UninstallWindow uw = new UninstallWindow(cfg, curExe, false, null);
                         uw.ShowDialog();
                     }
@@ -3348,7 +3344,7 @@ namespace GlassDesk
                         L.CurrentLanguage = (curCfg != null && !string.IsNullOrEmpty(curCfg.Language)) ? curCfg.Language : "zh-CN";
                         InstanceLockInfo active = DataSafetyManager.ReadActiveInstanceLock();
                         string myExe = "";
-                        try { myExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        try { myExe = Process.GetCurrentProcess().MainModule.FileName; } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                         if (active != null && !string.IsNullOrEmpty(active.ExePath) &&
                             !string.Equals(Path.GetFullPath(active.ExePath), Path.GetFullPath(myExe), StringComparison.OrdinalIgnoreCase))
                         {
@@ -3356,7 +3352,7 @@ namespace GlassDesk
                             MessageBox.Show(L.F("inst_conflict_msg", modeLbl, active.ExePath), L.T("inst_conflict_title"), MessageBoxButton.OK, MessageBoxImage.Information);
                         }
                     }
-                    catch { }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                 }
                 return;
             }
@@ -3373,7 +3369,7 @@ namespace GlassDesk
             {
                 if (_singleInstanceMutex != null)
                 {
-                    try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+                    try { _singleInstanceMutex.ReleaseMutex(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
                     _singleInstanceMutex.Dispose();
                 }
             }

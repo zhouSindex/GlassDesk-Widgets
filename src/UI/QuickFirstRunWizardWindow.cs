@@ -549,7 +549,7 @@ namespace GlassDesk
                 string copyId;
                 if (!AppDataStore.VerifyManagedCopyIntegrity(srcPath, dstPath, out copyId))
                 {
-                    try { File.Delete(dstPath); } catch { }
+                    try { File.Delete(dstPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "QuickFirstRunWizardWindow"); }
                     return null;
                 }
                 bool removed = false;

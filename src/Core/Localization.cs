@@ -127,7 +127,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Localization"); }
 
             // Fallback: read plain lang/<code>.tsv next to executable (for standalone test builds without embedded resources)
             try
@@ -142,7 +142,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "Localization"); }
             return dict;
         }
 

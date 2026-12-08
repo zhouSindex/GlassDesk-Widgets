@@ -448,7 +448,7 @@ namespace GlassDesk
         {
             _allowClose = true;
             UnhookRendering();
-            try { Close(); } catch { }
+            try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AllIconsPopupWindow"); }
         }
 
         public void OpenForDock()
@@ -474,7 +474,7 @@ namespace GlassDesk
             Opacity = 0.0;
 
             if (!IsVisible) Show();
-            try { Activate(); } catch { }
+            try { Activate(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AllIconsPopupWindow"); }
             ApplyTheme(false);
 
             UpdateRenderingLoopState();
@@ -491,7 +491,7 @@ namespace GlassDesk
 
             if (_dragTile != null && _dragTile.Root.IsMouseCaptured)
             {
-                try { _dragTile.Root.ReleaseMouseCapture(); } catch { }
+                try { _dragTile.Root.ReleaseMouseCapture(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AllIconsPopupWindow"); }
             }
             _dragTile = null;
             _isReordering = false;
@@ -811,7 +811,7 @@ namespace GlassDesk
                     pt = fe.TranslatePoint(new MediaPoint(fe.ActualWidth * 0.5, fe.ActualHeight * 0.5), _burstCanvas);
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AllIconsPopupWindow"); }
             FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeFestKey, pt.X, pt.Y, "popup", true);
             if (popScale != null)
             {

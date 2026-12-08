@@ -327,7 +327,7 @@ namespace GlassDesk
             {
                 if (comObj != null)
                 {
-                    try { Marshal.ReleaseComObject(comObj); } catch { }
+                    try { Marshal.ReleaseComObject(comObj); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                     comObj = null;
                 }
             }
@@ -336,7 +336,7 @@ namespace GlassDesk
             {
                 if (comObj != null)
                 {
-                    try { Marshal.ReleaseComObject(comObj); } catch { }
+                    try { Marshal.ReleaseComObject(comObj); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                     comObj = null;
                 }
             }
@@ -415,9 +415,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
             return DesktopLayoutSnapshot.CreateEmpty();
         }
 
@@ -450,13 +448,11 @@ namespace GlassDesk
                     catch
                     {
                         File.WriteAllText(target, json, Utf8NoBom);
-                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         #endregion
@@ -552,7 +548,7 @@ namespace GlassDesk
                     cellH = spPt.Y;
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
             int count;
             if (view.FolderView.ItemCount(SVGIO_ALLVIEW, out count) != 0 || count <= 0) return list;
@@ -579,7 +575,7 @@ namespace GlassDesk
                     string fileName = "";
                     if (!string.IsNullOrEmpty(parsing) && parsing.IndexOf('\\') >= 0)
                     {
-                        try { fileName = Path.GetFileName(parsing); } catch { }
+                        try { fileName = Path.GetFileName(parsing); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                     }
                     if (string.IsNullOrEmpty(fileName) && !string.IsNullOrEmpty(inFolder) && !inFolder.StartsWith("::{"))
                     {
@@ -611,7 +607,7 @@ namespace GlassDesk
             {
                 if (list[i].Pidl != IntPtr.Zero)
                 {
-                    try { Marshal.FreeCoTaskMem(list[i].Pidl); } catch { }
+                    try { Marshal.FreeCoTaskMem(list[i].Pidl); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                     list[i].Pidl = IntPtr.Zero;
                 }
             }
@@ -707,9 +703,7 @@ namespace GlassDesk
                     list.Add(icon);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
             finally
             {
                 if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, IntPtr.Zero, MEM_RELEASE);
@@ -1124,7 +1118,7 @@ namespace GlassDesk
                     if (string.Equals(Path.GetFullPath(srcPath), Path.GetFullPath(preferred), StringComparison.OrdinalIgnoreCase))
                         return preferred;
                 }
-                catch { }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                 if (FilesAreByteIdentical(srcPath, preferred)) return preferred;
             }
 
@@ -1191,7 +1185,7 @@ namespace GlassDesk
                     if (string.Equals(norm, pNorm, StringComparison.OrdinalIgnoreCase)) return true;
                 }
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
             return false;
         }
 
@@ -1353,7 +1347,7 @@ namespace GlassDesk
                 clampedX = Math.Max(pri.Left + 24, Math.Min(pri.Right - 96, pt.X));
                 clampedY = Math.Max(pri.Top + 24, Math.Min(pri.Bottom - 110, pt.Y));
             }
-            catch { }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         public static void ClampPositionToVisibleDesktop(DockItemConfig item)
@@ -1393,13 +1387,13 @@ namespace GlassDesk
                     }
 
                     // Strip any ReadOnly/Hidden/System/Offline flags that break Explorer thumbnail extraction
-                    try { File.SetAttributes(dstPath, FileAttributes.Normal); } catch { }
+                    try { File.SetAttributes(dstPath, FileAttributes.Normal); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                     // Strip Zone.Identifier ADS if present so SmartScreen never blocks icon extraction
-                    try { DeleteFileW(dstPath + ":Zone.Identifier"); } catch { }
+                    try { DeleteFileW(dstPath + ":Zone.Identifier"); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                     // Fresh LastWriteTimeUtc breaks Windows 11 IconCache tombstoning on recreated same-path .lnk/.url files!
-                    try { File.SetLastWriteTimeUtc(dstPath, DateTime.UtcNow); } catch { }
+                    try { File.SetLastWriteTimeUtc(dstPath, DateTime.UtcNow); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                     createdNewFile = true;
                     return dstPath;
@@ -1409,7 +1403,7 @@ namespace GlassDesk
                     if (fileCreatedThisAttempt)
                     {
                         // Write failed mid-stream (e.g. disk full): delete partial file and abort instead of retrying as name collision!
-                        try { if (File.Exists(dstPath)) File.Delete(dstPath); } catch { }
+                        try { if (File.Exists(dstPath)) File.Delete(dstPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                         throw;
                     }
                     if (!File.Exists(dstPath)) throw;
@@ -1453,9 +1447,7 @@ namespace GlassDesk
                     }
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         /// <summary>
@@ -1506,9 +1498,7 @@ namespace GlassDesk
                         if (proc != null) proc.WaitForExit(1500);
                     }
                 }
-                catch
-                {
-                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                 // 4. Ask desktop SysListView32 to redraw every item image immediately
                 IntPtr lv = GetDesktopListViewHandle();
@@ -1523,9 +1513,7 @@ namespace GlassDesk
                     UpdateWindow(lv);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         #endregion
@@ -1777,9 +1765,7 @@ namespace GlassDesk
                 InvalidateRect(lv, IntPtr.Zero, true);
                 UpdateWindow(lv);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         private static void WriteListViewBatchPositions(
@@ -2144,17 +2130,15 @@ namespace GlassDesk
                 psi.WindowStyle = ProcessWindowStyle.Hidden;
                 Process.Start(psi);
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
         }
 
         public static void SignalCleanExit()
         {
             if (_cleanExitEvent != null)
             {
-                try { _cleanExitEvent.Set(); } catch { }
-                try { _cleanExitEvent.Dispose(); } catch { }
+                try { _cleanExitEvent.Set(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
+                try { _cleanExitEvent.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                 _cleanExitEvent = null;
             }
         }
@@ -2189,7 +2173,7 @@ namespace GlassDesk
                 }
 
                 // Always restore any native Windows taskbar backup on crash / force-kill
-                try { ThemeEngine.RestoreTaskbar(false, true); } catch { }
+                try { ThemeEngine.RestoreTaskbar(false, true); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
 
                 // Main process was force-killed (Task Manager) or crashed -> ALWAYS restore any already-collected shortcuts
                 // even if the user later turned off "auto-collect new desktop shortcuts"!
@@ -2226,18 +2210,16 @@ namespace GlassDesk
                     DesktopLayoutManager.RestoreDesktopLayoutStrict(restored, restoredPaths);
                 }
             }
-            catch
-            {
-            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
             finally
             {
                 if (cleanEvt != null)
                 {
-                    try { cleanEvt.Dispose(); } catch { }
+                    try { cleanEvt.Dispose(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                 }
                 if (hProc != IntPtr.Zero)
                 {
-                    try { CloseHandle(hProc); } catch { }
+                    try { CloseHandle(hProc); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "DesktopLayoutManager"); }
                 }
             }
         }
