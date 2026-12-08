@@ -62,6 +62,10 @@ namespace GlassDesk
         private UniformGrid _gridPanel;
         private Border _dropOverlay;
         private TextBlock _dropHintText;
+        private TextBlock _dropTargetText;
+        private Border _dropPillMove;
+        private Border _dropPillCopy;
+        private Border _dropPillLink;
         private StackPanel _emptyPanel;
         private TextBlock _emptyIconLbl;
         private TextBlock _emptyLine1Lbl;
@@ -592,17 +596,62 @@ namespace GlassDesk
             _dropOverlay.Visibility = Visibility.Collapsed;
             _dropOverlay.IsHitTestVisible = false;
 
+            StackPanel dropStack = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(14, 10, 14, 10)
+            };
             _dropHintText = new TextBlock
             {
-                Text = L.T("box_drop_move"),
+                Text = L.T("box_drop_ask_hint"),
                 Foreground = MediaBrushes.White,
-                FontSize = 15,
+                FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap
             };
-            _dropOverlay.Child = _dropHintText;
+            dropStack.Children.Add(_dropHintText);
+
+            WrapPanel pillRow = new WrapPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 10, 0, 8)
+            };
+            _dropPillMove = MakeDropModePill(L.T("box_drop_btn_move"));
+            _dropPillCopy = MakeDropModePill(L.T("box_drop_btn_copy"));
+            _dropPillLink = MakeDropModePill(L.T("box_drop_btn_link"));
+            pillRow.Children.Add(_dropPillMove);
+            pillRow.Children.Add(_dropPillCopy);
+            pillRow.Children.Add(_dropPillLink);
+            dropStack.Children.Add(pillRow);
+
+            dropStack.Children.Add(new TextBlock
+            {
+                Text = L.T("box_drop_mod_hint"),
+                Foreground = new SolidColorBrush(MediaColor.FromArgb(218, 240, 236, 255)),
+                FontSize = 10.5,
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center
+            });
+
+            _dropTargetText = new TextBlock
+            {
+                Foreground = new SolidColorBrush(MediaColor.FromArgb(205, 224, 220, 246)),
+                FontSize = 10.2,
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = 260,
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            dropStack.Children.Add(_dropTargetText);
+
+            _dropOverlay.Child = dropStack;
             Grid.SetRowSpan(_dropOverlay, 3);
             _rootGrid.Children.Add(_dropOverlay);
 
@@ -2242,6 +2291,47 @@ namespace GlassDesk
         private void OnBoxDragOver(object sender, DragEventArgs e) { UpdateDropFeedback(e); e.Handled = true; }
         private void OnBoxDragLeave(object sender, DragEventArgs e) { _dropOverlay.Visibility = Visibility.Collapsed; }
 
+        private static Border MakeDropModePill(string label)
+        {
+            return new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(8, 3, 8, 3),
+                Margin = new Thickness(3, 2, 3, 2),
+                Background = new SolidColorBrush(MediaColor.FromArgb(80, 18, 16, 30)),
+                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(145, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                Child = new TextBlock
+                {
+                    Text = label,
+                    FontSize = 10.5,
+                    FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                    Foreground = MediaBrushes.White
+                }
+            };
+        }
+
+        private void HighlightDropPill(string activeMode)
+        {
+            SolidColorBrush actBg = new SolidColorBrush(MediaColor.FromArgb(228, 126, 86, 216));
+            SolidColorBrush idleBg = new SolidColorBrush(MediaColor.FromArgb(82, 18, 16, 30));
+            if (_dropPillMove != null) _dropPillMove.Background = (activeMode == "move") ? actBg : idleBg;
+            if (_dropPillCopy != null) _dropPillCopy.Background = (activeMode == "copy") ? actBg : idleBg;
+            if (_dropPillLink != null) _dropPillLink.Background = (activeMode == "shortcut") ? actBg : idleBg;
+        }
+
+        private string ResolveDropModeFromKeys(DragEventArgs e, out bool hasExplicitModifier)
+        {
+            bool isAlt = (e.KeyStates & DragDropKeyStates.AltKey) == DragDropKeyStates.AltKey;
+            bool isCtrl = (e.KeyStates & DragDropKeyStates.ControlKey) == DragDropKeyStates.ControlKey;
+            bool isShift = (e.KeyStates & DragDropKeyStates.ShiftKey) == DragDropKeyStates.ShiftKey;
+            if (isAlt || (isCtrl && isShift)) { hasExplicitModifier = true; return "shortcut"; }
+            if (isCtrl) { hasExplicitModifier = true; return "copy"; }
+            if (isShift) { hasExplicitModifier = true; return "move"; }
+            hasExplicitModifier = false;
+            return (_boxCfg != null && !string.IsNullOrEmpty(_boxCfg.DropActionDefault)) ? _boxCfg.DropActionDefault : "ask";
+        }
+
         private void UpdateDropFeedback(DragEventArgs e)
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
@@ -2253,9 +2343,33 @@ namespace GlassDesk
                     _dropOverlay.Visibility = Visibility.Collapsed;
                     return;
                 }
-                bool isCopy = (e.KeyStates & DragDropKeyStates.ControlKey) == DragDropKeyStates.ControlKey;
-                e.Effects = isCopy ? DragDropEffects.Copy : DragDropEffects.Move;
-                _dropHintText.Text = isCopy ? L.T("box_drop_copy") : L.T("box_drop_move");
+                bool explicitMod;
+                string mode = ResolveDropModeFromKeys(e, out explicitMod);
+                if (mode == "shortcut")
+                {
+                    e.Effects = DragDropEffects.Link;
+                    _dropHintText.Text = L.T("box_drop_link");
+                }
+                else if (mode == "copy")
+                {
+                    e.Effects = DragDropEffects.Copy;
+                    _dropHintText.Text = L.T("box_drop_copy");
+                }
+                else if (mode == "move")
+                {
+                    e.Effects = DragDropEffects.Move;
+                    _dropHintText.Text = L.T("box_drop_move");
+                }
+                else
+                {
+                    e.Effects = DragDropEffects.Copy;
+                    _dropHintText.Text = L.T("box_drop_ask_hint");
+                }
+                HighlightDropPill(mode);
+                if (_dropTargetText != null)
+                {
+                    _dropTargetText.Text = L.F("box_drop_target_fmt", _boxCfg.StoragePath ?? "");
+                }
                 _dropOverlay.Visibility = Visibility.Visible;
             }
             else
@@ -2272,10 +2386,41 @@ namespace GlassDesk
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null || files.Length == 0) return;
 
-            bool isCopy = (e.KeyStates & DragDropKeyStates.ControlKey) == DragDropKeyStates.ControlKey;
-            ImportPathsIntoStorage(files, isCopy);
-            _openedByFileDrag = false;
+            bool explicitMod;
+            string mode = ResolveDropModeFromKeys(e, out explicitMod);
             e.Handled = true;
+
+            // Defer modal choice slightly outside OLE DoDragDrop callback so Explorer cursor unlocks immediately
+            string[] capturedFiles = (string[])files.Clone();
+            if (mode == "ask" && !explicitMod)
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _isModalDialogOpen = true;
+                    try
+                    {
+                        FileBoxDropChoiceDialog dlg = new FileBoxDropChoiceDialog(capturedFiles, _boxCfg.StoragePath);
+                        if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.ChosenAction))
+                        {
+                            if (dlg.RememberChoice)
+                            {
+                                _boxCfg.DropActionDefault = dlg.ChosenAction;
+                                AppDataStore.Save(_config);
+                            }
+                            ImportPathsIntoStorage(capturedFiles, dlg.ChosenAction);
+                        }
+                    }
+                    finally
+                    {
+                        _isModalDialogOpen = false;
+                        _openedByFileDrag = false;
+                    }
+                }));
+                return;
+            }
+
+            ImportPathsIntoStorage(capturedFiles, mode);
+            _openedByFileDrag = false;
         }
 
         private bool IsInsideStorage(string path)
@@ -2313,6 +2458,13 @@ namespace GlassDesk
 
         private void ImportPathsIntoStorage(string[] paths, bool copyMode)
         {
+            ImportPathsIntoStorage(paths, copyMode ? "copy" : "move");
+        }
+
+        private void ImportPathsIntoStorage(string[] paths, string actionMode)
+        {
+            bool shortcutMode = string.Equals(actionMode, "shortcut", StringComparison.OrdinalIgnoreCase);
+            bool copyMode = string.Equals(actionMode, "copy", StringComparison.OrdinalIgnoreCase);
             AppDataStore.EnsureDirectory(_boxCfg.StoragePath);
             List<string> errors = new List<string>();
 
@@ -2326,6 +2478,19 @@ namespace GlassDesk
                     bool isFile = !isDir && File.Exists(src);
                     if (!isDir && !isFile) continue;
 
+                    string name = Path.GetFileName(src.TrimEnd('\\', '/'));
+                    if (shortcutMode)
+                    {
+                        string lnkBase = isDir ? name : Path.GetFileNameWithoutExtension(name);
+                        if (string.IsNullOrEmpty(lnkBase)) lnkBase = name;
+                        string lnkDest = GetUniqueDestPath(_boxCfg.StoragePath, lnkBase + ".lnk", false);
+                        if (!AppDataStore.CreateShortcutLink(lnkDest, src, "GlassDesk FileBox Entry"))
+                        {
+                            errors.Add(name + "：无法创建快捷方式入口");
+                        }
+                        continue;
+                    }
+
                     if (isDir)
                     {
                         string srcFull = Path.GetFullPath(src).TrimEnd('\\') + "\\";
@@ -2333,7 +2498,6 @@ namespace GlassDesk
                         if (dstRoot.StartsWith(srcFull, StringComparison.OrdinalIgnoreCase)) continue;
                     }
 
-                    string name = Path.GetFileName(src.TrimEnd('\\', '/'));
                     string dest = GetUniqueDestPath(_boxCfg.StoragePath, name, isDir);
 
                     if (isDir)

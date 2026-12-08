@@ -131,6 +131,8 @@ namespace GlassDesk
                 };
             }
 
+            DataSafetyManager.WriteInstanceLock(Config);
+            StartExternalExitListener();
             SyncWatchdogState();
 
             _dockWins.Clear();
@@ -229,12 +231,48 @@ namespace GlassDesk
             AppDataStore.SaveDeferred(Config, 250);
         }
 
+        private EventWaitHandle _externalExitEvent;
+        private volatile bool _stopExitListener = false;
+
+        private void StartExternalExitListener()
+        {
+            try
+            {
+                bool created;
+                _externalExitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, DataSafetyManager.RequestExitEventName, out created);
+                _externalExitEvent.Reset();
+                Thread t = new Thread(delegate()
+                {
+                    try
+                    {
+                        while (!_stopExitListener && _externalExitEvent != null)
+                        {
+                            if (_externalExitEvent.WaitOne(500))
+                            {
+                                if (_stopExitListener) break;
+                                // Graceful shutdown requested by `GlassDesk.exe --uninstall` (skip duplicate restore; uninstaller handles it atomically!)
+                                InvokeUI(delegate { ShutdownInternal(true); });
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                });
+                t.IsBackground = true;
+                t.Name = "GlassDeskExitListener";
+                t.Start();
+            }
+            catch { }
+        }
+
         public void SyncWatchdogState()
         {
-            bool enable = (Config != null && Config.Dock != null &&
-                           Config.Dock.AutoCollectAndRestoreDesktop &&
-                           Config.Dock.WatchdogRestoreOnKill);
-            DesktopWatchdog.EnsureStarted(enable);
+            bool watchAllowed = (Config != null && Config.Dock != null && Config.Dock.WatchdogRestoreOnKill);
+            bool needWatch = watchAllowed && (
+                Config.Dock.AutoCollectAndRestoreDesktop ||
+                AppDataStore.HasAnyHiddenDesktopShortcut(Config) ||
+                ThemeEngine.HasAnyTaskbarBackup());
+            DesktopWatchdog.EnsureStarted(needWatch);
         }
 
         public void CaptureAndPinDesktopLayoutInteractive()
@@ -293,10 +331,13 @@ namespace GlassDesk
             for (int i = 0; i < candidates.Count; i++)
             {
                 DesktopShortcutCandidate cand = candidates[i];
+                // Never auto-remove unselected Public Desktop shortcuts silently on startup!
+                if (cand.IsPublicDesktop) continue;
                 if (excluded.Contains(cand.Name)) continue;
 
                 string managedPath = AppDataStore.ImportIfShortcut(cand.SourcePath);
-                bool usable = AppDataStore.VerifyShortcutUsable(managedPath);
+                string copyId;
+                bool copyVerified = AppDataStore.VerifyManagedCopyIntegrity(cand.SourcePath, managedPath, out copyId);
 
                 DockItemConfig entry = null;
                 for (int dIdx = 0; dIdx < Config.Docks.Count && entry == null; dIdx++)
@@ -305,10 +346,12 @@ namespace GlassDesk
                     if (dItems == null) continue;
                     for (int j = 0; j < dItems.Count; j++)
                     {
-                        if (string.Equals(dItems[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(dItems[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                        DockItemConfig di = dItems[j];
+                        if (string.Equals(di.Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(di.SourceFullPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(di.OriginalDesktopPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
                         {
-                            entry = dItems[j];
+                            entry = di;
                             break;
                         }
                     }
@@ -316,6 +359,7 @@ namespace GlassDesk
 
                 if (entry == null)
                 {
+                    if (!copyVerified) continue; // skip invalid/broken shortcuts instead of polluting dock
                     entry = new DockItemConfig();
                     entry.Name = cand.Name;
                     entry.Path = managedPath;
@@ -327,6 +371,9 @@ namespace GlassDesk
                 }
 
                 entry.OriginalDesktopPath = cand.SourcePath;
+                entry.SourceFullPath = cand.SourcePath;
+                entry.SourceOriginKind = cand.IsPublicDesktop ? "public_desktop" : "user_desktop";
+                if (!string.IsNullOrEmpty(copyId)) entry.CopyId = copyId;
                 DesktopIconRecord snapRec = DesktopLayoutManager.FindRecordForDockItem(snap, entry);
                 if (snapRec != null && snapRec.IsPinnedOriginal)
                 {
@@ -345,7 +392,7 @@ namespace GlassDesk
                     }
                 }
 
-                if (usable && !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
+                if (copyVerified && !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
                 {
                     verifiedPathsToHide.Add(cand.SourcePath);
                     byOrigPath[cand.SourcePath] = entry;
@@ -364,6 +411,9 @@ namespace GlassDesk
                         if (byOrigPath.TryGetValue(orig, out entry))
                         {
                             entry.RemovedFromDesktop = true;
+                            entry.ImportMode = "move_to_dock";
+                            entry.RestoreStatus = "managed";
+                            entry.LastRestoreError = "";
                         }
                     }
                 }
@@ -391,34 +441,12 @@ namespace GlassDesk
             if (_suppressRestoreOnExit) return;
             if (_hasRestoredOnExit) return;
             _hasRestoredOnExit = true;
-            if (!Config.Dock.AutoCollectAndRestoreDesktop) return;
-
-            List<DockItemConfig> restoredList = new List<DockItemConfig>();
-            List<string> actualPaths = new List<string>();
-            for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
-            {
-                List<DockItemConfig> items = Config.Docks[dIdx].Items;
-                if (items == null) continue;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    DockItemConfig item = items[i];
-                    if (item.RemovedFromDesktop)
-                    {
-                        string writtenPath;
-                        if (AppDataStore.RestoreShortcutToDesktop(item, out writtenPath))
-                        {
-                            restoredList.Add(item);
-                            actualPaths.Add(writtenPath);
-                        }
-                    }
-                }
-            }
-
-            if (restoredList.Count > 0)
-            {
-                AppDataStore.Save(Config);
-                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList, actualPaths);
-            }
+            // IMPORTANT: Always restore already-collected shortcuts (RemovedFromDesktop == true)
+            // even when the user later turned OFF "auto-collect new desktop shortcuts"!
+            List<DockItemConfig> restoredList;
+            List<string> actualPaths;
+            List<DockItemConfig> failedList;
+            DataSafetyManager.RestoreAllManagedShortcuts(Config, true, out restoredList, out actualPaths, out failedList);
         }
 
         public void RunDesktopShortcutImportWizard(bool isFirstRun)
@@ -451,11 +479,12 @@ namespace GlassDesk
                 }
                 return;
             }
-            if (isFirstRun && (!picker.HideSelectedFromDesktop || picker.SelectedCandidates.Count == 0))
+            // Strictly respect the separate "auto-collect new desktop shortcuts" checkbox!
+            if (isFirstRun || picker.AutoCollectNewShortcuts)
             {
-                Config.Dock.AutoCollectAndRestoreDesktop = false;
-                SyncWatchdogState();
+                Config.Dock.AutoCollectAndRestoreDesktop = picker.AutoCollectNewShortcuts;
             }
+            SyncWatchdogState();
 
             HashSet<string> selectedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < picker.SelectedCandidates.Count; i++)
@@ -491,16 +520,21 @@ namespace GlassDesk
                 DesktopShortcutCandidate cand = picker.SelectedCandidates[i];
                 string managedPath = AppDataStore.ImportIfShortcut(cand.SourcePath);
 
-                // Verify the managed copy is genuinely usable before adding/hiding desktop original
-                bool usable = AppDataStore.VerifyShortcutUsable(managedPath);
+                // Strictly verify byte-identical copy + SHA-256 + usability BEFORE removing any desktop shortcut!
+                string copyId;
+                bool copyVerified = AppDataStore.VerifyManagedCopyIntegrity(cand.SourcePath, managedPath, out copyId);
+                bool usable = copyVerified || AppDataStore.VerifyShortcutUsable(managedPath);
+                if (!usable) continue;
 
                 DockItemConfig existing = null;
                 for (int j = 0; j < Config.Dock.Items.Count; j++)
                 {
-                    if (string.Equals(Config.Dock.Items[j].Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(Config.Dock.Items[j].Name, cand.Name, StringComparison.OrdinalIgnoreCase))
+                    DockItemConfig di = Config.Dock.Items[j];
+                    if (string.Equals(di.Path, managedPath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(di.SourceFullPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(di.OriginalDesktopPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
                     {
-                        existing = Config.Dock.Items[j];
+                        existing = di;
                         break;
                     }
                 }
@@ -521,6 +555,11 @@ namespace GlassDesk
                     entry.RemovedFromDesktop = false;
                     Config.Dock.Items.Add(entry);
                 }
+                entry.SourceFullPath = cand.SourcePath;
+                entry.SourceOriginKind = cand.IsPublicDesktop ? "public_desktop" : "user_desktop";
+                entry.CopyId = !string.IsNullOrEmpty(copyId) ? copyId : AppDataStore.ComputeFileSha256(managedPath);
+                entry.ImportMode = picker.HideSelectedFromDesktop ? "move_to_dock" : "keep_on_desktop";
+                if (!entry.RemovedFromDesktop) entry.RestoreStatus = "kept";
 
                 DesktopIconRecord wRec = DesktopLayoutManager.FindRecordForDockItem(wizardSnap, entry);
                 if (wRec != null && wRec.IsPinnedOriginal)
@@ -540,7 +579,7 @@ namespace GlassDesk
                     }
                 }
 
-                if (picker.HideSelectedFromDesktop && usable &&
+                if (picker.HideSelectedFromDesktop && copyVerified &&
                     !string.Equals(managedPath, cand.SourcePath, StringComparison.OrdinalIgnoreCase))
                 {
                     verifiedPathsToHide.Add(cand.SourcePath);
@@ -560,41 +599,50 @@ namespace GlassDesk
                         if (addedByOrigPath.TryGetValue(orig, out entry))
                         {
                             entry.RemovedFromDesktop = true;
+                            entry.ImportMode = "move_to_dock";
+                            entry.RestoreStatus = "managed";
+                            entry.LastRestoreError = "";
                         }
                     }
                 }
             }
 
             AppDataStore.Save(Config);
+            SyncWatchdogState();
             if (DockWin != null) DockWin.ReloadDockItems();
+        }
+
+        public void OpenRecoveryManagerDialog()
+        {
+            RecoveryManagerWindow rw = new RecoveryManagerWindow(Config);
+            rw.ShowDialog();
+            SyncWatchdogState();
+        }
+
+        public void OpenUninstallDialog()
+        {
+            string curExe = "";
+            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            UninstallWindow uw = new UninstallWindow(Config, curExe, true, delegate { ShutdownInternal(true); });
+            uw.ShowDialog();
+            SyncWatchdogState();
         }
 
         public void RestoreAllHiddenDesktopShortcuts()
         {
-            List<DockItemConfig> restoredList = new List<DockItemConfig>();
-            List<string> actualPaths = new List<string>();
-            for (int dIdx = 0; dIdx < Config.Docks.Count; dIdx++)
+            List<DockItemConfig> restoredList;
+            List<string> actualPaths;
+            List<DockItemConfig> failedList;
+            DataSafetyManager.RestoreAllManagedShortcuts(Config, true, out restoredList, out actualPaths, out failedList);
+            SyncWatchdogState();
+
+            if (failedList.Count > 0)
             {
-                List<DockItemConfig> items = Config.Docks[dIdx].Items;
-                if (items == null) continue;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    DockItemConfig item = items[i];
-                    if (item.RemovedFromDesktop || !string.IsNullOrEmpty(item.OriginalDesktopPath))
-                    {
-                        string writtenPath;
-                        if (AppDataStore.RestoreShortcutToDesktop(item, out writtenPath))
-                        {
-                            restoredList.Add(item);
-                            actualPaths.Add(writtenPath);
-                        }
-                    }
-                }
+                MessageBox.Show(L.F("rec_batch_partial", restoredList.Count, failedList.Count), L.T("rec_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                OpenRecoveryManagerDialog();
             }
-            AppDataStore.Save(Config);
-            if (restoredList.Count > 0)
+            else if (restoredList.Count > 0)
             {
-                DesktopIconPositioner.RestorePositionsOnDesktop(restoredList, actualPaths);
                 MessageBox.Show(L.F("dlg_restore_done_msg", restoredList.Count), L.T("dlg_restore_done_title"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
@@ -1919,6 +1967,14 @@ namespace GlassDesk
                 _trayIcon.Dispose();
                 _trayIcon = null;
             }
+            _stopExitListener = true;
+            if (_externalExitEvent != null)
+            {
+                try { _externalExitEvent.Set(); } catch { }
+                try { _externalExitEvent.Dispose(); } catch { }
+                _externalExitEvent = null;
+            }
+            DataSafetyManager.ClearInstanceLockIfOwned();
             Application.Current.Shutdown();
         }
 
@@ -2399,6 +2455,10 @@ namespace GlassDesk
             restoreShortcuts.Click += delegate { InvokeUI(RestoreAllHiddenDesktopShortcuts); };
             _trayMenu.Items.Add(restoreShortcuts);
 
+            Forms.ToolStripMenuItem recMgrMi = new Forms.ToolStripMenuItem(L.T("tray_recovery_mgr"));
+            recMgrMi.Click += delegate { InvokeUI(OpenRecoveryManagerDialog); };
+            _trayMenu.Items.Add(recMgrMi);
+
             Forms.ToolStripMenuItem pinLayoutMi = new Forms.ToolStripMenuItem(L.T("layout_capture_menu"));
             pinLayoutMi.Click += delegate { InvokeUI(CaptureAndPinDesktopLayoutInteractive); };
             _trayMenu.Items.Add(pinLayoutMi);
@@ -2426,6 +2486,10 @@ namespace GlassDesk
             _trayMenu.Items.Add(checkUpdMi);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
+
+            Forms.ToolStripMenuItem uninstallMi = new Forms.ToolStripMenuItem(L.T("tray_uninstall"));
+            uninstallMi.Click += delegate { InvokeUI(OpenUninstallDialog); };
+            _trayMenu.Items.Add(uninstallMi);
 
             Forms.ToolStripMenuItem exitMi = new Forms.ToolStripMenuItem(L.T("exit_app"));
             exitMi.Click += delegate { InvokeUI(ExitAll); };
@@ -2582,17 +2646,60 @@ namespace GlassDesk
             }
 
             bool isUpdateRestart = false;
+            bool isUninstallMode = false;
+            bool isRestoreOnlyMode = false;
+            bool isSilentStart = false;
             if (args != null)
             {
                 for (int i = 0; i < args.Length; i++)
                 {
-                    if (string.Equals(args[i], "--updated-from", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(args[i], "--update-failed", StringComparison.OrdinalIgnoreCase))
+                    string a = args[i] ?? "";
+                    if (string.Equals(a, "--updated-from", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a, "--update-failed", StringComparison.OrdinalIgnoreCase))
                     {
                         isUpdateRestart = true;
-                        break;
+                    }
+                    else if (string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isUninstallMode = true;
+                    }
+                    else if (string.Equals(a, "--restore-only", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isRestoreOnlyMode = true;
+                    }
+                    else if (string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(a, "--autostart", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isSilentStart = true;
                     }
                 }
+            }
+
+            if (isUninstallMode || isRestoreOnlyMode)
+            {
+                GlassDeskConfig cfg = AppDataStore.Load();
+                Application app = new Application();
+                app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                try
+                {
+                    if (isRestoreOnlyMode)
+                    {
+                        RecoveryManagerWindow rw = new RecoveryManagerWindow(cfg);
+                        rw.ShowDialog();
+                    }
+                    else
+                    {
+                        string curExe = "";
+                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        UninstallWindow uw = new UninstallWindow(cfg, curExe, false, null);
+                        uw.ShowDialog();
+                    }
+                }
+                finally
+                {
+                    app.Shutdown();
+                }
+                return;
             }
 
             bool createdNew = false;
@@ -2607,6 +2714,25 @@ namespace GlassDesk
             }
             if (!createdNew)
             {
+                // Portable vs Installed cross-mode protection: warn clearly if another exe path already owns the desktop!
+                if (!isUpdateRestart && !isSilentStart)
+                {
+                    try
+                    {
+                        GlassDeskConfig curCfg = AppDataStore.Load();
+                        L.CurrentLanguage = (curCfg != null && !string.IsNullOrEmpty(curCfg.Language)) ? curCfg.Language : "zh-CN";
+                        InstanceLockInfo active = DataSafetyManager.ReadActiveInstanceLock();
+                        string myExe = "";
+                        try { myExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        if (active != null && !string.IsNullOrEmpty(active.ExePath) &&
+                            !string.Equals(Path.GetFullPath(active.ExePath), Path.GetFullPath(myExe), StringComparison.OrdinalIgnoreCase))
+                        {
+                            string modeLbl = L.T(active.InstalledMode ? "inst_mode_installed" : "inst_mode_portable");
+                            MessageBox.Show(L.F("inst_conflict_msg", modeLbl, active.ExePath), L.T("inst_conflict_title"), MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+                    }
+                    catch { }
+                }
                 return;
             }
 

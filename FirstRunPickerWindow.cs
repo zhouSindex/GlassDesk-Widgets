@@ -24,23 +24,27 @@ namespace GlassDesk
         private List<DesktopShortcutCandidate> _candidates;
         private List<PickerRowBinding> _bindings = new List<PickerRowBinding>();
         private TextBlock _countText;
-        private CheckBox _hideDesktopCheck;
+        private RadioButton _keepDesktopRadio;
+        private RadioButton _moveToDockRadio;
+        private CheckBox _autoCollectNewCheck;
         private Button _confirmBtn;
 
         public List<DesktopShortcutCandidate> SelectedCandidates { get; private set; }
         public bool HideSelectedFromDesktop { get; private set; }
+        public bool AutoCollectNewShortcuts { get; private set; }
         public bool Confirmed { get; private set; }
 
         public FirstRunPickerWindow(List<DesktopShortcutCandidate> candidates)
         {
             _candidates = candidates ?? new List<DesktopShortcutCandidate>();
             SelectedCandidates = new List<DesktopShortcutCandidate>();
-            HideSelectedFromDesktop = true;
+            HideSelectedFromDesktop = false; // Safe default: keep on desktop & import!
+            AutoCollectNewShortcuts = false; // Separate opt-in checkbox
             Confirmed = false;
 
             Title = L.T("wizard_title");
-            Width = 560;
-            Height = 520;
+            Width = 576;
+            Height = 568;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ResizeMode = ResizeMode.NoResize;
             Topmost = true;
@@ -153,24 +157,44 @@ namespace GlassDesk
             };
 
             StackPanel optStack = new StackPanel();
-            _hideDesktopCheck = new CheckBox
+            _keepDesktopRadio = new RadioButton
             {
+                GroupName = "ImportMode",
                 IsChecked = true,
-                Content = L.T("wizard_hide_cb"),
-                FontSize = 12.5,
+                Content = L.T("wizard_mode_keep"),
+                FontSize = 12.2,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
-                Foreground = new SolidColorBrush(MediaColor.FromRgb(56, 32, 102))
+                Foreground = new SolidColorBrush(MediaColor.FromRgb(42, 24, 78))
             };
-            optStack.Children.Add(_hideDesktopCheck);
-            optStack.Children.Add(new TextBlock
+            _moveToDockRadio = new RadioButton
             {
-                Text = L.T("wizard_hide_note"),
-                FontSize = 11,
+                GroupName = "ImportMode",
+                IsChecked = false,
+                Content = L.T("wizard_mode_move"),
+                FontSize = 12.0,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
-                Foreground = new SolidColorBrush(MediaColor.FromRgb(108, 86, 146)),
-                Margin = new Thickness(20, 3, 0, 0)
+                Foreground = new SolidColorBrush(MediaColor.FromRgb(68, 46, 114)),
+                Margin = new Thickness(0, 5, 0, 0)
+            };
+            _autoCollectNewCheck = new CheckBox
+            {
+                IsChecked = false,
+                Content = L.T("wizard_auto_new_cb"),
+                FontSize = 11.4,
+                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
+                Foreground = new SolidColorBrush(MediaColor.FromRgb(94, 72, 134)),
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            optStack.Children.Add(_keepDesktopRadio);
+            optStack.Children.Add(_moveToDockRadio);
+            optStack.Children.Add(new Border
+            {
+                Height = 1,
+                Background = new SolidColorBrush(MediaColor.FromRgb(218, 202, 244)),
+                Margin = new Thickness(0, 7, 0, 0)
             });
+            optStack.Children.Add(_autoCollectNewCheck);
             optionBox.Child = optStack;
             Grid.SetRow(optionBox, 3);
             root.Children.Add(optionBox);
@@ -227,7 +251,8 @@ namespace GlassDesk
                         SelectedCandidates.Add(_bindings[i].Candidate);
                     }
                 }
-                HideSelectedFromDesktop = (_hideDesktopCheck.IsChecked == true);
+                HideSelectedFromDesktop = (_moveToDockRadio.IsChecked == true);
+                AutoCollectNewShortcuts = (_autoCollectNewCheck.IsChecked == true);
                 Confirmed = true;
                 DialogResult = true;
                 Close();

@@ -27,11 +27,11 @@ namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "1.7.0";
-        public const string ShortVersion = "v1.7.0";
+        public const string Version = "1.8.0";
+        public const string ShortVersion = "v1.8.0";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/1.7.0";
+        public const string UserAgent = "GlassDesk-Widgets/1.8.0";
     }
 
     public static class RenderPerformance
@@ -161,6 +161,28 @@ namespace GlassDesk
 
         [DataMember]
         public bool HasOrigPos { get; set; }
+
+        // Phase 1 Data Safety provenance & recovery fields (backward-compatible with v1.7.0 JSON)
+        [DataMember]
+        public string SourceFullPath { get; set; }
+
+        [DataMember]
+        public string SourceOriginKind { get; set; } // "user_desktop" | "public_desktop" | "other"
+
+        [DataMember]
+        public string CopyId { get; set; } // SHA-256 hex digest prefix/full for copy verification
+
+        [DataMember]
+        public string ImportMode { get; set; } // "keep_on_desktop" | "move_to_dock" | "manual"
+
+        [DataMember]
+        public string RestoreStatus { get; set; } // "" | "managed" | "kept" | "restored" | "failed"
+
+        [DataMember]
+        public string LastRestoreError { get; set; }
+
+        [DataMember]
+        public string LastRestoredPath { get; set; }
     }
 
     public class DesktopShortcutCandidate
@@ -367,7 +389,7 @@ namespace GlassDesk
             d.WaterReflection = false;
             d.ReflectionQuality = "high";
             d.CornerRadius = 23.0;
-            d.AutoCollectAndRestoreDesktop = true;
+            d.AutoCollectAndRestoreDesktop = false; // Safe default: never remove newly added desktop shortcuts unless explicitly opted in
             d.WatchdogRestoreOnKill = true;
             d.LoopScrolling = false;
             d.StaticPagedMode = false;
@@ -409,6 +431,9 @@ namespace GlassDesk
         public string SidebarSide { get; set; }
 
         [DataMember]
+        public string DropActionDefault { get; set; } // "ask" | "move" | "copy" | "shortcut"
+
+        [DataMember]
         public ThemeSettings LocalTheme { get; set; }
 
         [OnDeserializing]
@@ -416,6 +441,7 @@ namespace GlassDesk
         {
             SidebarMode = true;
             SidebarSide = "right";
+            DropActionDefault = "ask";
         }
 
         public static FileBoxSettings CreateDefault()
@@ -432,6 +458,7 @@ namespace GlassDesk
             f.SortMode = "folders_recent";
             f.SidebarMode = true;
             f.SidebarSide = "right";
+            f.DropActionDefault = "ask";
             f.LocalTheme = ThemeSettings.CreateDefault();
             return f;
         }
@@ -573,6 +600,40 @@ namespace GlassDesk
         [DataMember]
         public bool Initialized { get; set; }
 
+        [DataMember]
+        public int ConfigSchemaVersion { get; set; }
+
+        [DataMember]
+        public bool InstalledMode { get; set; }
+
+        [DataMember]
+        public string InstallDir { get; set; }
+
+        [DataMember]
+        public bool CreatedStartMenuShortcut { get; set; }
+
+        [DataMember]
+        public string StartMenuShortcutPath { get; set; }
+
+        [DataMember]
+        public bool CreatedDesktopEntry { get; set; }
+
+        [DataMember]
+        public string DesktopEntryPath { get; set; }
+
+        // Forward-compatible fields reserved for Phase 2/3 (Star reminder & 4-tier performance presets)
+        [DataMember]
+        public string PerformancePreset { get; set; }
+
+        [DataMember]
+        public string SupportPromptState { get; set; } // "" | "later" | "supported" | "dismissed"
+
+        [DataMember]
+        public int SessionLaunchCount { get; set; }
+
+        [DataMember]
+        public bool PendingSupportPrompt { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -580,6 +641,9 @@ namespace GlassDesk
             Festival = FestivalSettings.CreateDefault();
             Update = UpdateSettings.CreateDefault();
             Performance = PerformanceSettings.CreateDefault();
+            ConfigSchemaVersion = 1; // Legacy v1.7.0 and older configs lack this field -> triggers one-time backup migration
+            PerformancePreset = "";
+            SupportPromptState = "";
         }
 
         public static GlassDeskConfig CreateDefault()
@@ -594,6 +658,9 @@ namespace GlassDesk
             cfg.Update = UpdateSettings.CreateDefault();
             cfg.Performance = PerformanceSettings.CreateDefault();
             cfg.Initialized = false;
+            cfg.ConfigSchemaVersion = 2;
+            cfg.PerformancePreset = "balanced";
+            cfg.SupportPromptState = "";
             return cfg;
         }
     }
@@ -633,6 +700,16 @@ namespace GlassDesk
             }
         }
 
+        public static string RecoveryIndexPath
+        {
+            get { return Path.Combine(DataDir, "recovery_index.json"); }
+        }
+
+        public static string InstanceLockPath
+        {
+            get { return Path.Combine(DataDir, "instance.lock.json"); }
+        }
+
         private static readonly Encoding Utf8NoBom = new UTF8Encoding(false);
 
         public static GlassDeskConfig Load()
@@ -649,7 +726,12 @@ namespace GlassDesk
                         GlassDeskConfig cfg = ser.ReadObject(ms) as GlassDeskConfig;
                         if (cfg != null)
                         {
+                            bool migrated = MigrateLegacyConfigIfNeeded(cfg, bytes);
                             Normalize(cfg);
+                            if (migrated)
+                            {
+                                Save(cfg);
+                            }
                             return cfg;
                         }
                     }
@@ -663,6 +745,187 @@ namespace GlassDesk
             def.Initialized = false;
             EnsureDirectory(def.FileBox.StoragePath);
             return def;
+        }
+
+        public static bool MigrateLegacyConfigIfNeeded(GlassDeskConfig cfg, byte[] rawBackupBytes)
+        {
+            if (cfg == null || cfg.ConfigSchemaVersion >= 2) return false;
+            // One-time raw backup of v1.7.0 (or older) config.json before upgrading schema to v2
+            try
+            {
+                if (rawBackupBytes != null && rawBackupBytes.Length > 0)
+                {
+                    string bakPath = Path.Combine(DataDir, "config.v170.bak");
+                    if (!File.Exists(bakPath))
+                    {
+                        File.WriteAllBytes(bakPath, rawBackupBytes);
+                    }
+                }
+            }
+            catch { }
+
+            // Backfill provenance fields strictly from existing records without altering user's layout/styles/theme/auto-collect choice
+            if (cfg.Docks != null)
+            {
+                for (int d = 0; d < cfg.Docks.Count; d++)
+                {
+                    DockSettings ds = cfg.Docks[d];
+                    if (ds == null || ds.Items == null) continue;
+                    for (int i = 0; i < ds.Items.Count; i++)
+                    {
+                        BackfillItemProvenance(ds.Items[i]);
+                    }
+                }
+            }
+            if (cfg.Dock != null && cfg.Dock.Items != null)
+            {
+                for (int i = 0; i < cfg.Dock.Items.Count; i++)
+                {
+                    BackfillItemProvenance(cfg.Dock.Items[i]);
+                }
+            }
+            cfg.ConfigSchemaVersion = 2;
+            return true;
+        }
+
+        public static string ClassifySourceOrigin(string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath)) return "other";
+            try
+            {
+                string norm = Path.GetFullPath(fullPath);
+                string uDesk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string pDesk = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+                if (!string.IsNullOrEmpty(uDesk) && norm.StartsWith(Path.GetFullPath(uDesk).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                    return "user_desktop";
+                if (!string.IsNullOrEmpty(pDesk) && norm.StartsWith(Path.GetFullPath(pDesk).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                    return "public_desktop";
+            }
+            catch { }
+            return "other";
+        }
+
+        public static string ComputeFileSha256(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return "";
+            try
+            {
+                using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    byte[] h = sha.ComputeHash(fs);
+                    StringBuilder sb = new StringBuilder(64);
+                    for (int i = 0; i < h.Length; i++) sb.Append(h[i].ToString("X2"));
+                    return sb.ToString();
+                }
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        public static bool VerifyManagedCopyIntegrity(string sourcePath, string managedPath, out string copyId)
+        {
+            copyId = "";
+            if (string.IsNullOrEmpty(sourcePath) || string.IsNullOrEmpty(managedPath)) return false;
+            if (!File.Exists(sourcePath) || !File.Exists(managedPath)) return false;
+            try
+            {
+                string fullSrc = Path.GetFullPath(sourcePath);
+                string fullDst = Path.GetFullPath(managedPath);
+                if (string.Equals(fullSrc, fullDst, StringComparison.OrdinalIgnoreCase)) return false;
+                FileInfo fiDst = new FileInfo(fullDst);
+                if (fiDst.Length <= 0) return false;
+                if (!DesktopLayoutManager.FilesAreByteIdentical(fullSrc, fullDst)) return false;
+                string sha = ComputeFileSha256(fullDst);
+                if (string.IsNullOrEmpty(sha)) return false;
+                copyId = sha;
+                return VerifyShortcutUsable(fullDst);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void BackfillItemProvenance(DockItemConfig item)
+        {
+            if (item == null) return;
+            if (string.IsNullOrEmpty(item.SourceFullPath))
+            {
+                item.SourceFullPath = !string.IsNullOrEmpty(item.OriginalDesktopPath) ? item.OriginalDesktopPath : (item.Path ?? "");
+            }
+            if (string.IsNullOrEmpty(item.OriginalDesktopPath) && !string.IsNullOrEmpty(item.SourceFullPath))
+            {
+                string kind = ClassifySourceOrigin(item.SourceFullPath);
+                if (kind == "user_desktop" || kind == "public_desktop")
+                    item.OriginalDesktopPath = item.SourceFullPath;
+            }
+            if (string.IsNullOrEmpty(item.SourceOriginKind))
+            {
+                item.SourceOriginKind = ClassifySourceOrigin(!string.IsNullOrEmpty(item.SourceFullPath) ? item.SourceFullPath : item.OriginalDesktopPath);
+            }
+            if (string.IsNullOrEmpty(item.CopyId) && !string.IsNullOrEmpty(item.Path) && File.Exists(item.Path))
+            {
+                item.CopyId = ComputeFileSha256(item.Path);
+            }
+            if (string.IsNullOrEmpty(item.ImportMode))
+            {
+                item.ImportMode = item.RemovedFromDesktop ? "move_to_dock" : "keep_on_desktop";
+            }
+            if (string.IsNullOrEmpty(item.RestoreStatus))
+            {
+                item.RestoreStatus = item.RemovedFromDesktop ? "managed" : "kept";
+            }
+        }
+
+        public static bool HasAnyHiddenDesktopShortcut(GlassDeskConfig cfg)
+        {
+            if (cfg == null || cfg.Docks == null) return false;
+            for (int d = 0; d < cfg.Docks.Count; d++)
+            {
+                List<DockItemConfig> items = cfg.Docks[d] != null ? cfg.Docks[d].Items : null;
+                if (items == null) continue;
+                for (int i = 0; i < items.Count; i++)
+                {
+                    if (items[i] != null && items[i].RemovedFromDesktop) return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool CreateShortcutLink(string shortcutPath, string targetPath, string description)
+        {
+            if (string.IsNullOrEmpty(shortcutPath) || string.IsNullOrEmpty(targetPath)) return false;
+            try
+            {
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return false;
+                object shell = Activator.CreateInstance(shellType);
+                try
+                {
+                    object sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath });
+                    if (sc == null) return false;
+                    try
+                    {
+                        sc.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { targetPath });
+                        string workDir = File.Exists(targetPath) ? Path.GetDirectoryName(targetPath) : targetPath;
+                        if (!string.IsNullOrEmpty(workDir))
+                            sc.GetType().InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { workDir });
+                        if (!string.IsNullOrEmpty(description))
+                            sc.GetType().InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { description });
+                        sc.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+                        return File.Exists(shortcutPath);
+                    }
+                    finally { Marshal.ReleaseComObject(sc); }
+                }
+                finally { Marshal.ReleaseComObject(shell); }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void NormalizeTheme(ThemeSettings t)
@@ -734,6 +997,9 @@ namespace GlassDesk
                 cfg.FileBox.StoragePath = FileBoxSettings.CreateDefault().StoragePath;
             }
             if (string.IsNullOrEmpty(cfg.FileBox.SortMode)) cfg.FileBox.SortMode = "folders_recent";
+            string dropDef = (cfg.FileBox.DropActionDefault ?? "ask").ToLowerInvariant();
+            if (dropDef != "ask" && dropDef != "move" && dropDef != "copy" && dropDef != "shortcut") dropDef = "ask";
+            cfg.FileBox.DropActionDefault = dropDef;
             if (cfg.FileBox.LocalTheme == null) cfg.FileBox.LocalTheme = cfg.GlobalTheme.Clone();
             NormalizeTheme(cfg.FileBox.LocalTheme);
 
@@ -832,10 +1098,79 @@ namespace GlassDesk
                 _pendingSaveCfg = null;
                 string json = SerializeConfig(cfg);
                 WriteJsonAtomic(json);
+                WriteRecoveryIndexAtomic(cfg);
             }
             catch
             {
             }
+        }
+
+        public static void WriteRecoveryIndexAtomic(GlassDeskConfig cfg)
+        {
+            if (cfg == null) return;
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                sb.Append("{\n");
+                sb.Append("  \"schema\": 2,\n");
+                sb.Append("  \"appVersion\": \"").Append(EscapeJson(AppInfo.Version)).Append("\",\n");
+                sb.Append("  \"updatedUtc\": \"").Append(DateTime.UtcNow.ToString("o")).Append("\",\n");
+                sb.Append("  \"managedShortcutsDir\": \"").Append(EscapeJson(ManagedShortcutsDir)).Append("\",\n");
+                string boxDir = (cfg.FileBox != null && !string.IsNullOrEmpty(cfg.FileBox.StoragePath)) ? cfg.FileBox.StoragePath : "";
+                sb.Append("  \"fileBoxStoragePath\": \"").Append(EscapeJson(boxDir)).Append("\",\n");
+                sb.Append("  \"entries\": [\n");
+
+                bool first = true;
+                if (cfg.Docks != null)
+                {
+                    for (int d = 0; d < cfg.Docks.Count; d++)
+                    {
+                        DockSettings ds = cfg.Docks[d];
+                        if (ds == null || ds.Items == null) continue;
+                        for (int i = 0; i < ds.Items.Count; i++)
+                        {
+                            DockItemConfig it = ds.Items[i];
+                            if (it == null) continue;
+                            if (!DesktopLayoutManager.IsShortcutExtension(it.Path) && !it.RemovedFromDesktop) continue;
+                            if (!first) sb.Append(",\n");
+                            first = false;
+                            string srcFull = !string.IsNullOrEmpty(it.SourceFullPath) ? it.SourceFullPath : (it.OriginalDesktopPath ?? "");
+                            sb.Append("    {");
+                            sb.Append("\"dock\": \"").Append(EscapeJson(ds.Name ?? "")).Append("\", ");
+                            sb.Append("\"name\": \"").Append(EscapeJson(it.Name ?? "")).Append("\", ");
+                            sb.Append("\"managedPath\": \"").Append(EscapeJson(it.Path ?? "")).Append("\", ");
+                            sb.Append("\"sourceFullPath\": \"").Append(EscapeJson(srcFull)).Append("\", ");
+                            sb.Append("\"originKind\": \"").Append(EscapeJson(it.SourceOriginKind ?? ClassifySourceOrigin(srcFull))).Append("\", ");
+                            sb.Append("\"copyId\": \"").Append(EscapeJson(it.CopyId ?? "")).Append("\", ");
+                            sb.Append("\"importMode\": \"").Append(EscapeJson(it.ImportMode ?? "")).Append("\", ");
+                            sb.Append("\"removedFromDesktop\": ").Append(it.RemovedFromDesktop ? "true" : "false").Append(", ");
+                            sb.Append("\"hasOrigPos\": ").Append(it.HasOrigPos ? "true" : "false").Append(", ");
+                            sb.Append("\"origX\": ").Append(it.OrigDesktopX).Append(", ");
+                            sb.Append("\"origY\": ").Append(it.OrigDesktopY).Append(", ");
+                            sb.Append("\"restoreStatus\": \"").Append(EscapeJson(it.RestoreStatus ?? "")).Append("\", ");
+                            sb.Append("\"lastRestoredPath\": \"").Append(EscapeJson(it.LastRestoredPath ?? "")).Append("\", ");
+                            sb.Append("\"lastRestoreError\": \"").Append(EscapeJson(it.LastRestoreError ?? "")).Append("\"}");
+                        }
+                    }
+                }
+                sb.Append("\n  ]\n}\n");
+
+                string target = RecoveryIndexPath;
+                string tmp = target + ".tmp";
+                lock (SaveIoLock)
+                {
+                    File.WriteAllText(tmp, sb.ToString(), Utf8NoBom);
+                    if (File.Exists(target)) { File.Copy(tmp, target, true); File.Delete(tmp); }
+                    else { File.Move(tmp, target); }
+                }
+            }
+            catch { }
+        }
+
+        private static string EscapeJson(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
         }
 
         public static void SaveDeferred(GlassDeskConfig cfg)
@@ -985,7 +1320,7 @@ namespace GlassDesk
         public static List<DesktopShortcutCandidate> ScanRawDesktopShortcuts()
         {
             List<DesktopShortcutCandidate> result = new List<DesktopShortcutCandidate>();
-            HashSet<string> seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string pubDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
@@ -1022,14 +1357,20 @@ namespace GlassDesk
                     string cleanName = CleanDisplayName(file);
                     if (string.IsNullOrEmpty(cleanName)) continue;
                     if (IsSelfName(cleanName)) continue;
-                    if (seenNames.Contains(cleanName)) continue;
-                    seenNames.Add(cleanName);
+                    string fullKey = file;
+                    try { fullKey = Path.GetFullPath(file); } catch { }
+                    if (seenPaths.Contains(fullKey)) continue;
+                    seenPaths.Add(fullKey);
+
+                    // Skip invalid/empty .url or broken shortcuts right at scan boundary
+                    if (!VerifyShortcutUsable(file)) continue;
 
                     DesktopShortcutCandidate cand = new DesktopShortcutCandidate();
                     cand.Name = cleanName;
-                    cand.SourcePath = file;
+                    cand.SourcePath = fullKey;
                     cand.IsPublicDesktop = isPublic;
-                    cand.IsSelected = true;
+                    // Default Public Desktop items unchecked so user must explicitly opt in per safety rules!
+                    cand.IsSelected = !isPublic;
                     result.Add(cand);
                 }
             }
@@ -2886,6 +3227,7 @@ namespace GlassDesk
                             try
                             {
                                 File.WriteAllText(ttbPath, updated, new UTF8Encoding(false));
+                                if (i == 0) SaveTaskbarFingerprint("ttb", ComputeStringSha256(updated));
                                 break;
                             }
                             catch (IOException)
@@ -3211,6 +3553,7 @@ namespace GlassDesk
                 }
 
                 _lastWin11AccentKey = key;
+                SaveTaskbarFingerprint("win11", ReadCurrentWin11TaskbarFingerprint());
                 BroadcastImmersiveColorChange();
             }
             catch
@@ -3382,7 +3725,122 @@ namespace GlassDesk
                     {
                     }
                 }
+                ClearTaskbarFingerprint();
             }
+        }
+
+        private static string TaskbarFingerprintPath
+        {
+            get { return Path.Combine(AppDataStore.DataDir, "taskbar_applied.sig"); }
+        }
+
+        private static string ComputeStringSha256(string s)
+        {
+            try
+            {
+                using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                {
+                    byte[] h = sha.ComputeHash(Encoding.UTF8.GetBytes(s ?? ""));
+                    StringBuilder sb = new StringBuilder(64);
+                    for (int i = 0; i < h.Length; i++) sb.Append(h[i].ToString("X2"));
+                    return sb.ToString();
+                }
+            }
+            catch { return ""; }
+        }
+
+        private static string ReadCurrentWin11TaskbarFingerprint()
+        {
+            try
+            {
+                StringBuilder sb = new StringBuilder();
+                using (RegistryKey p = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
+                {
+                    if (p != null)
+                    {
+                        sb.Append(p.GetValue("EnableTransparency") ?? "").Append('|');
+                        sb.Append(p.GetValue("SystemUsesLightTheme") ?? "").Append('|');
+                        sb.Append(p.GetValue("ColorPrevalence") ?? "").Append('|');
+                    }
+                }
+                using (RegistryKey a = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", false))
+                {
+                    if (a != null)
+                    {
+                        byte[] pal = a.GetValue("AccentPalette") as byte[];
+                        if (pal != null) sb.Append(BitConverter.ToString(pal));
+                        sb.Append('|').Append(a.GetValue("AccentColorMenu") ?? "");
+                    }
+                }
+                return ComputeStringSha256(sb.ToString());
+            }
+            catch { return ""; }
+        }
+
+        private static void SaveTaskbarFingerprint(string mode, string hash)
+        {
+            if (string.IsNullOrEmpty(hash)) return;
+            try
+            {
+                AppDataStore.EnsureDirectory(AppDataStore.DataDir);
+                File.WriteAllText(TaskbarFingerprintPath, mode + "|" + hash, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private static void ClearTaskbarFingerprint()
+        {
+            try { if (File.Exists(TaskbarFingerprintPath)) File.Delete(TaskbarFingerprintPath); } catch { }
+        }
+
+        public static bool HasAnyTaskbarBackup()
+        {
+            return File.Exists(WinTaskbarBackupPath) || File.Exists(TtbBackupPath);
+        }
+
+        public static bool DetectTaskbarManualConflict(out string kind)
+        {
+            kind = "";
+            try
+            {
+                if (!File.Exists(TaskbarFingerprintPath)) return false;
+                string raw = File.ReadAllText(TaskbarFingerprintPath, Encoding.UTF8).Trim();
+                int sep = raw.IndexOf('|');
+                if (sep <= 0 || sep >= raw.Length - 1) return false;
+                string mode = raw.Substring(0, sep);
+                string expected = raw.Substring(sep + 1);
+                if (mode == "win11" && File.Exists(WinTaskbarBackupPath))
+                {
+                    string actual = ReadCurrentWin11TaskbarFingerprint();
+                    if (!string.IsNullOrEmpty(actual) && !string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        kind = "Windows 11 Taskbar";
+                        return true;
+                    }
+                }
+                else if (mode == "ttb" && File.Exists(TtbBackupPath))
+                {
+                    List<string> paths = FindAllTranslucentTBSettingsPaths();
+                    if (paths.Count > 0 && File.Exists(paths[0]))
+                    {
+                        string cur = ComputeStringSha256(File.ReadAllText(paths[0], Encoding.UTF8));
+                        if (!string.IsNullOrEmpty(cur) && !string.Equals(cur, expected, StringComparison.OrdinalIgnoreCase))
+                        {
+                            kind = "TranslucentTB";
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static void DiscardTaskbarBackupsKeepingCurrent()
+        {
+            try { if (File.Exists(WinTaskbarBackupPath)) File.Delete(WinTaskbarBackupPath); } catch { }
+            try { if (File.Exists(TtbBackupPath)) File.Delete(TtbBackupPath); } catch { }
+            ClearTaskbarFingerprint();
         }
 
         public static void RestoreTaskbarAsync(bool restoreTtbBackup)
@@ -5812,6 +6270,43 @@ namespace GlassDesk
             {
                 return false;
             }
+        }
+
+        public static bool IsOwnedByGlassDesk()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegKey, false))
+                {
+                    if (key == null) return false;
+                    object val = key.GetValue(ValueName);
+                    if (val == null) return false;
+                    string s = val.ToString();
+                    return s.IndexOf("GlassDesk", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static string GetRegisteredCommand()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegKey, false))
+                {
+                    if (key == null) return "";
+                    object val = key.GetValue(ValueName);
+                    return val != null ? val.ToString() : "";
+                }
+            }
+            catch { return ""; }
+        }
+
+        public static bool RemoveIfOwned()
+        {
+            if (!IsOwnedByGlassDesk()) return false;
+            SetEnabled(false);
+            return true;
         }
 
         public static void SetEnabled(bool enable)

@@ -1114,18 +1114,86 @@ namespace GlassDesk
             return Path.Combine(dir, string.Format("{0}_{1}{2}", stem, Guid.NewGuid().ToString("N").Substring(0, 6), ext));
         }
 
+        private static string FindExistingIdenticalRestoredCopy(string srcPath, string destDir, string desiredName)
+        {
+            string preferred = Path.Combine(destDir, desiredName);
+            if (File.Exists(preferred))
+            {
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(srcPath), Path.GetFullPath(preferred), StringComparison.OrdinalIgnoreCase))
+                        return preferred;
+                }
+                catch { }
+                if (FilesAreByteIdentical(srcPath, preferred)) return preferred;
+            }
+
+            // Scan existing restored suffixes across localized variants ("还原" / "還原" / "Restored")
+            // so repeated restores NEVER create extra "(还原 2)", "(还原 3)" duplicate files!
+            string stem = Path.GetFileNameWithoutExtension(desiredName);
+            string ext = Path.GetExtension(desiredName);
+            string[] suffixes = new string[] { L.T("restore_suffix"), "还原", "還原", "Restored" };
+            HashSet<string> checkedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int s = 0; s < suffixes.Length; s++)
+            {
+                string suf = suffixes[s];
+                if (string.IsNullOrEmpty(suf)) continue;
+                int misses = 0;
+                for (int n = 1; n <= 999; n++)
+                {
+                    string cand = Path.Combine(destDir, string.Format("{0} ({1} {2}){3}", stem, suf, n, ext));
+                    if (!checkedPaths.Add(cand)) continue;
+                    if (File.Exists(cand))
+                    {
+                        misses = 0;
+                        if (FilesAreByteIdentical(srcPath, cand)) return cand;
+                    }
+                    else
+                    {
+                        misses++;
+                        if (misses >= 6) break;
+                    }
+                }
+            }
+            return null;
+        }
+
         public static bool RestoreShortcutFileCleanly(DockItemConfig item, out string actualTargetPath)
         {
+            string err;
+            return RestoreShortcutFileCleanly(item, out actualTargetPath, out err);
+        }
+
+        public static bool RestoreShortcutFileCleanly(DockItemConfig item, out string actualTargetPath, out string errorReason)
+        {
             actualTargetPath = null;
-            if (item == null || string.IsNullOrEmpty(item.Path) || !File.Exists(item.Path)) return false;
+            errorReason = "";
+            if (item == null || string.IsNullOrEmpty(item.Path))
+            {
+                errorReason = "Missing shortcut record path";
+                return false;
+            }
+            if (!File.Exists(item.Path))
+            {
+                errorReason = "Managed copy not found: " + item.Path;
+                item.RestoreStatus = "failed";
+                item.LastRestoreError = errorReason;
+                return false;
+            }
 
             // Safety guard: ONLY restore genuine shortcut files (.lnk / .url). Never overwrite ordinary user documents!
-            if (!IsShortcutExtension(item.Path)) return false;
+            if (!IsShortcutExtension(item.Path))
+            {
+                errorReason = "Skipped non-shortcut file: " + Path.GetFileName(item.Path);
+                item.RestoreStatus = "failed";
+                item.LastRestoreError = errorReason;
+                return false;
+            }
 
             try
             {
                 string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                string targetPath = item.OriginalDesktopPath;
+                string targetPath = !string.IsNullOrEmpty(item.OriginalDesktopPath) ? item.OriginalDesktopPath : item.SourceFullPath;
                 if (string.IsNullOrEmpty(targetPath) || !IsShortcutExtension(targetPath))
                 {
                     targetPath = Path.Combine(userDesktop, Path.GetFileName(item.Path));
@@ -1142,6 +1210,12 @@ namespace GlassDesk
                     targetPath = Path.Combine(userDesktop, desiredName);
                 }
 
+                // Clamp saved coordinates into visible screen area if e.g. secondary monitor was disconnected
+                if (item.HasOrigPos)
+                {
+                    ClampPositionToVisibleDesktop(item);
+                }
+
                 string writtenPath;
                 try
                 {
@@ -1149,41 +1223,63 @@ namespace GlassDesk
                 }
                 catch (UnauthorizedAccessException)
                 {
-                    // Public Desktop requires admin; restore safely to User Desktop without overwriting any existing file
+                    // Public Desktop or protected directory requires admin; restore safely to User Desktop without overwriting
                     writtenPath = CopyShortcutNoOverwrite(item.Path, userDesktop, desiredName);
                 }
 
-                if (string.IsNullOrEmpty(writtenPath)) return false;
+                if (string.IsNullOrEmpty(writtenPath))
+                {
+                    errorReason = "Could not allocate unique destination filename";
+                    item.RestoreStatus = "failed";
+                    item.LastRestoreError = errorReason;
+                    return false;
+                }
+
                 item.RemovedFromDesktop = false;
+                item.RestoreStatus = "restored";
+                item.LastRestoreError = "";
+                item.LastRestoredPath = writtenPath;
                 actualTargetPath = writtenPath;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                errorReason = ex.Message;
+                item.RestoreStatus = "failed";
+                item.LastRestoreError = errorReason;
                 return false;
             }
         }
 
-        private static string CopyShortcutNoOverwrite(string srcPath, string destDir, string desiredName)
+        public static void ClampPositionToVisibleDesktop(DockItemConfig item)
         {
-            string preferred = Path.Combine(destDir, desiredName);
-
-            // If destination already points to the exact same physical file or byte-identical copy, skip rewriting!
-            if (File.Exists(preferred))
+            if (item == null || !item.HasOrigPos) return;
+            try
             {
-                try
+                System.Drawing.Point pt = new System.Drawing.Point(item.OrigDesktopX, item.OrigDesktopY);
+                Forms.Screen[] all = Forms.Screen.AllScreens;
+                for (int i = 0; i < all.Length; i++)
                 {
-                    if (string.Equals(Path.GetFullPath(srcPath), Path.GetFullPath(preferred), StringComparison.OrdinalIgnoreCase))
+                    System.Drawing.Rectangle wa = all[i].WorkingArea;
+                    if (pt.X >= wa.Left - 16 && pt.X <= wa.Right - 24 && pt.Y >= wa.Top - 16 && pt.Y <= wa.Bottom - 24)
                     {
-                        return preferred;
+                        return; // already inside a live connected monitor!
                     }
                 }
-                catch { }
+                System.Drawing.Rectangle pri = Forms.Screen.PrimaryScreen.WorkingArea;
+                item.OrigDesktopX = Math.Max(pri.Left + 24, Math.Min(pri.Right - 96, pt.X));
+                item.OrigDesktopY = Math.Max(pri.Top + 24, Math.Min(pri.Bottom - 110, pt.Y));
+            }
+            catch { }
+        }
 
-                if (FilesAreByteIdentical(srcPath, preferred))
-                {
-                    return preferred;
-                }
+        private static string CopyShortcutNoOverwrite(string srcPath, string destDir, string desiredName)
+        {
+            // Idempotent check: reuse exact preferred path OR an existing byte-identical "(还原 N)" / "(Restored N)" copy!
+            string existingIdentical = FindExistingIdenticalRestoredCopy(srcPath, destDir, desiredName);
+            if (!string.IsNullOrEmpty(existingIdentical))
+            {
+                return existingIdentical;
             }
 
             // Copy raw bytes faithfully (preserves AppUserModelID, IconLocation, HasExpIcon, MSI/Darwin blocks, Unicode strings)
@@ -1993,9 +2089,10 @@ namespace GlassDesk
                 // Always restore any native Windows taskbar backup on crash / force-kill
                 try { ThemeEngine.RestoreTaskbar(false, true); } catch { }
 
-                // Main process was force-killed (Task Manager) or crashed -> restore all collected shortcuts strictly!
+                // Main process was force-killed (Task Manager) or crashed -> ALWAYS restore any already-collected shortcuts
+                // even if the user later turned off "auto-collect new desktop shortcuts"!
                 GlassDeskConfig cfg = AppDataStore.Load();
-                if (cfg == null || cfg.Dock == null || !cfg.Dock.AutoCollectAndRestoreDesktop) return;
+                if (cfg == null) return;
 
                 List<DockItemConfig> restored = new List<DockItemConfig>();
                 List<string> restoredPaths = new List<string>();
