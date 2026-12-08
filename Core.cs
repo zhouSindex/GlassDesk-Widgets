@@ -608,6 +608,9 @@ namespace GlassDesk
         [DataMember]
         public bool FollowSystemTheme { get; set; }
 
+        [DataMember]
+        public string ActiveStorePackId { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -616,6 +619,7 @@ namespace GlassDesk
             GlassMaterial = "frosted";
             BorderLaceStyle = "vine";
             FollowSystemTheme = false;
+            ActiveStorePackId = "";
         }
 
         public static ThemeSettings CreateDefault()
@@ -634,6 +638,7 @@ namespace GlassDesk
             t.GlassMaterial = "liquid";
             t.BorderLaceStyle = "vine";
             t.FollowSystemTheme = false;
+            t.ActiveStorePackId = "";
             return t;
         }
 
@@ -652,6 +657,7 @@ namespace GlassDesk
             c.GlassMaterial = string.IsNullOrEmpty(this.GlassMaterial) ? "frosted" : this.GlassMaterial;
             c.BorderLaceStyle = string.IsNullOrEmpty(this.BorderLaceStyle) ? "vine" : this.BorderLaceStyle;
             c.FollowSystemTheme = this.FollowSystemTheme;
+            c.ActiveStorePackId = this.ActiveStorePackId ?? "";
             return c;
         }
 
@@ -671,7 +677,8 @@ namespace GlassDesk
                 && string.Equals(string.IsNullOrEmpty(this.BorderLaceStyle) ? "vine" : this.BorderLaceStyle,
                                  string.IsNullOrEmpty(other.BorderLaceStyle) ? "vine" : other.BorderLaceStyle,
                                  StringComparison.OrdinalIgnoreCase)
-                && this.FollowSystemTheme == other.FollowSystemTheme;
+                && this.FollowSystemTheme == other.FollowSystemTheme
+                && string.Equals(this.ActiveStorePackId ?? "", other.ActiveStorePackId ?? "", StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -1092,6 +1099,15 @@ namespace GlassDesk
         [DataMember]
         public bool PendingSupportPrompt { get; set; }
 
+        [DataMember]
+        public bool FirstInstallPromptShown { get; set; }
+
+        [DataMember]
+        public int LastPromptedMilestone { get; set; }
+
+        [DataMember]
+        public bool StartExpandedOnBoot { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1102,6 +1118,9 @@ namespace GlassDesk
             ConfigSchemaVersion = 1; // Legacy v1.7.0 and older configs lack this field -> triggers one-time backup migration
             PerformancePreset = "";
             SupportPromptState = "";
+            FirstInstallPromptShown = false;
+            LastPromptedMilestone = 0;
+            StartExpandedOnBoot = true;
         }
 
         public static GlassDeskConfig CreateDefault()
@@ -1119,6 +1138,9 @@ namespace GlassDesk
             cfg.ConfigSchemaVersion = 2;
             cfg.PerformancePreset = "balanced";
             cfg.SupportPromptState = "";
+            cfg.FirstInstallPromptShown = false;
+            cfg.LastPromptedMilestone = 0;
+            cfg.StartExpandedOnBoot = true;
             return cfg;
         }
     }
@@ -1150,6 +1172,32 @@ namespace GlassDesk
             get
             {
                 string dir = Path.Combine(DataDir, "shortcuts");
+                if (!Directory.Exists(dir))
+                {
+                    try { Directory.CreateDirectory(dir); } catch { }
+                }
+                return dir;
+            }
+        }
+
+        public static string ThemesDir
+        {
+            get
+            {
+                string dir = Path.Combine(DataDir, "themes");
+                if (!Directory.Exists(dir))
+                {
+                    try { Directory.CreateDirectory(dir); } catch { }
+                }
+                return dir;
+            }
+        }
+
+        public static string StorePreviewCacheDir
+        {
+            get
+            {
+                string dir = Path.Combine(Path.Combine(DataDir, "cache"), "store_preview");
                 if (!Directory.Exists(dir))
                 {
                     try { Directory.CreateDirectory(dir); } catch { }
@@ -5893,6 +5941,47 @@ namespace GlassDesk
             }
         }
 
+        public static bool IsAnyMonitorOccupiedByFullscreenApp()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero || !IsWindowVisible(fg) || IsIconic(fg)) return false;
+                uint fgPid;
+                GetWindowThreadProcessId(fg, out fgPid);
+                if (fgPid == OwnProcessId) return false;
+                StringBuilder cls = new StringBuilder(64);
+                GetClassName(fg, cls, cls.Capacity);
+                string c = cls.ToString();
+                if (string.Equals(c, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "XamlExplorerHostIslandWindow", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if ((GetWindowLong(fg, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return false;
+                IntPtr fgMon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+                if (fgMon == IntPtr.Zero) return false;
+                MONITORINFO mi = new MONITORINFO();
+                mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                if (!GetMonitorInfo(fgMon, ref mi)) return false;
+                WIN32_RECT wr;
+                if (!GetWindowRect(fg, out wr)) return false;
+                const int tol = 4;
+                return wr.Left <= mi.rcMonitor.Left + tol
+                    && wr.Top <= mi.rcMonitor.Top + tol
+                    && wr.Right >= mi.rcMonitor.Right - tol
+                    && wr.Bottom >= mi.rcMonitor.Bottom - tol;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static Rect GetPrimaryWorkAreaDip(Visual visual)
         {
             try
@@ -7118,15 +7207,21 @@ namespace GlassDesk
 
         public static void SetEnabled(bool enable)
         {
+            string exePath = "";
+            try { exePath = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            SetEnabledForExe(enable, exePath);
+        }
+
+        public static void SetEnabledForExe(bool enable, string exePath)
+        {
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegKey, true))
                 {
                     if (key == null) return;
-                    if (enable)
+                    if (enable && !string.IsNullOrEmpty(exePath))
                     {
-                        string exePath = Process.GetCurrentProcess().MainModule.FileName;
-                        key.SetValue(ValueName, "\"" + exePath + "\"");
+                        key.SetValue(ValueName, "\"" + exePath + "\" --autostart");
                     }
                     else
                     {

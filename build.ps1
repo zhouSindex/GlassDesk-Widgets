@@ -51,6 +51,8 @@ $cscArgs = @(
     (Join-Path $dir 'Core.cs'),
     (Join-Path $dir 'DesktopLayoutManager.cs'),
     (Join-Path $dir 'DataSafetyWindows.cs'),
+    (Join-Path $dir 'ThemeStoreManager.cs'),
+    (Join-Path $dir 'SetupWizardWindow.cs'),
     (Join-Path $dir 'AutoUpdater.cs'),
     (Join-Path $dir 'FestivalEngine.cs'),
     (Join-Path $dir 'StarryThemeRenderer.cs'),

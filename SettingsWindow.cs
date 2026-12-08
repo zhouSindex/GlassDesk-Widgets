@@ -385,6 +385,7 @@ namespace GlassDesk
     {
         public string Language;
         public bool StartupEnabled;
+        public bool StartExpandedOnBoot;
         public string PerfPreset;
         public string PerfCustomBase;
         public int PerfTargetFps;
@@ -412,6 +413,7 @@ namespace GlassDesk
             StartupEnabled = startupEnabled;
             if (cfg == null) return;
             Language = cfg.Language ?? "zh-CN";
+            StartExpandedOnBoot = cfg.StartExpandedOnBoot;
             PerformanceSettings p = cfg.Performance ?? PerformanceSettings.CreateDefault();
             PerfPreset = p.Preset ?? RenderPerformance.TierBalanced;
             PerfCustomBase = p.CustomBasePreset ?? RenderPerformance.TierBalanced;
@@ -472,6 +474,7 @@ namespace GlassDesk
             if (cfg == null) return 0;
             int n = 0;
             if (draftStartupEnabled != StartupEnabled) n++;
+            if (cfg.StartExpandedOnBoot != StartExpandedOnBoot) n++;
             if (!string.Equals(cfg.Language ?? "zh-CN", Language ?? "zh-CN", StringComparison.OrdinalIgnoreCase)) n++;
             PerformanceSettings p = cfg.Performance;
             if (p != null)
@@ -530,6 +533,7 @@ namespace GlassDesk
             GlassDeskConfig cfg = host.Config;
             AppDataStore.RunWithoutSaving(delegate
             {
+                cfg.StartExpandedOnBoot = StartExpandedOnBoot;
                 if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
                 cfg.Performance.Preset = PerfPreset;
                 cfg.Performance.CustomBasePreset = PerfCustomBase;
@@ -704,6 +708,14 @@ namespace GlassDesk
         private Border _perfRuntimeBanner;
         private TextBlock _perfRuntimeText;
         private Button _perfRuntimeActionBtn;
+
+        // Phase 3 Official Theme Store state
+        private List<ThemePackManifest> _storeCatalog = ThemeStoreManager.GetFallbackOfficialCatalog();
+        private bool _storeCatalogFetched = false;
+        private bool _storeCatalogLoading = false;
+        private bool _storeCatalogOnline = false;
+        private string _storeStatusHint = "";
+        private string _storeFilterMode = "all"; // "all" | "available" | "downloaded"
 
         private const string IconPalette  = "M 12,2 A 10,10 0 1 0 12,22 A 2.2,2.2 0 0 0 14.2,19.8 C 14.2,19.2 14,18.7 13.7,18.3 A 2.1,2.1 0 0 1 15.3,14.8 L 17.6,14.8 A 4.4,4.4 0 0 0 22,10.4 C 22,5.6 17.5,2 12,2 Z";
         private const string IconFolder   = "M 3,6 A 2,2 0 0 1 5,4 L 9.5,4 L 11.5,6.5 L 19,6.5 A 2,2 0 0 1 21,8.5 L 21,18 A 2,2 0 0 1 19,20 L 5,20 A 2,2 0 0 1 3,18 Z";
@@ -3083,6 +3095,10 @@ namespace GlassDesk
                 _draftStartupEnabled = v;
                 RefreshDraftIndicators();
             });
+            AddToggleRow(sysCard, L.T("setup_s3_expand_title"), L.T("setup_s3_expand_desc"), cfg.StartExpandedOnBoot, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { cfg.StartExpandedOnBoot = v; });
+            });
             if (cfg.Dock != null)
             {
                 AddToggleRow(sysCard, L.T("set_dock_autocollect_title"), L.T("set_dock_autocollect_desc"), cfg.Dock.AutoCollectAndRestoreDesktop, delegate(bool v)
@@ -3104,6 +3120,11 @@ namespace GlassDesk
             }
 
             WrapPanel recActions = new WrapPanel { Margin = new Thickness(0, 6, 0, 10) };
+            Button setupWizBtn = CreateActionButton(L.T("tray_setup_wizard"), false, IconShield);
+            setupWizBtn.Margin = new Thickness(0, 0, 8, 6);
+            setupWizBtn.Click += delegate { _host.OpenSetupWizardDialog(false); };
+            recActions.Children.Add(setupWizBtn);
+
             Button wizardBtn = CreateActionButton(L.T("set_dock_wizard_btn"), false, IconDownload);
             wizardBtn.Margin = new Thickness(0, 0, 8, 6);
             wizardBtn.Click += delegate { _host.RunDesktopShortcutImportWizard(false); };
@@ -3185,6 +3206,53 @@ namespace GlassDesk
             };
             sysCard.Children.Add(_updCheckBtn);
             RefreshUpdaterControls();
+
+            // Install mode badge & manual GitHub Star support entry (always reachable per PRD §07)
+            sysCard.Children.Add(new Border { Height = 1, Background = BorderSubtle, Margin = new Thickness(0, 12, 0, 10) });
+            sysCard.Children.Add(new TextBlock
+            {
+                Text = cfg.InstalledMode
+                    ? L.F("set_install_mode_installed_fmt", string.IsNullOrEmpty(cfg.InstallDir) ? SetupInstallerEngine.GetDefaultInstallDir() : cfg.InstallDir)
+                    : L.T("set_install_mode_portable_fmt"),
+                FontSize = 11.2, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+            });
+
+            WrapPanel supportRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            Button starBtn = CreateActionButton(L.T("star_btn_github"), true, IconSparkle);
+            starBtn.Margin = new Thickness(0, 0, 8, 4);
+            TextBlock copyStatus = new TextBlock
+            {
+                Text = "", FontSize = 11.0, FontFamily = UiFont, Foreground = LiveChipText,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 4),
+                Visibility = Visibility.Collapsed
+            };
+            starBtn.Click += delegate
+            {
+                bool opened;
+                bool copied;
+                SupportPromptManager.OpenRepoOrCopyLink(out opened, out copied);
+                SupportPromptManager.ApplyUserChoice(_host.Config, SupportPromptManager.StateSupported);
+                AppDataStore.Save(_host.Config);
+                if (!opened)
+                {
+                    copyStatus.Text = copied ? L.T("star_dlg_copied_fallback") : SupportPromptManager.RepoUrl;
+                    copyStatus.Visibility = Visibility.Visible;
+                }
+            };
+            supportRow.Children.Add(starBtn);
+
+            Button copyUrlBtn = CreateActionButton(L.T("star_btn_copy_link"), false, IconList);
+            copyUrlBtn.Margin = new Thickness(0, 0, 8, 4);
+            copyUrlBtn.Click += delegate
+            {
+                bool ok = SupportPromptManager.CopyRepoLinkToClipboard();
+                copyStatus.Text = ok ? L.T("star_copied_short") : SupportPromptManager.RepoUrl;
+                copyStatus.Visibility = Visibility.Visible;
+            };
+            supportRow.Children.Add(copyUrlBtn);
+            supportRow.Children.Add(copyStatus);
+            sysCard.Children.Add(supportRow);
 
             TextBlock credit = new TextBlock
             {
@@ -3876,7 +3944,12 @@ namespace GlassDesk
                 delegate(int v) { fest.DecorScalePercent = v; PushLiveDesktopPreview(true); RefreshDraftIndicators(); },
                 delegate(int v) { fest.DecorScalePercent = v; UpdateLivePreviewStrip(false); PushLiveDesktopPreview(false); RefreshDraftIndicators(); });
 
-            // Group 2: Downloaded / Built-in Offline Themes
+            // Group 2: Downloaded (Installed Store Packs + Built-in Offline Themes) & Space Management
+            if (!_storeCatalogFetched && !_storeCatalogLoading)
+            {
+                RefreshStoreCatalogAsync(false);
+            }
+
             StackPanel themeCard = AddCard(L.T("set_grp_theme_downloaded"));
             Grid topInfo = new Grid { Margin = new Thickness(0, 0, 0, 8) };
             topInfo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -3884,10 +3957,19 @@ namespace GlassDesk
 
             int sc, lc, fc, lqc;
             ThemeEngine.GetCacheCounts(out sc, out lc, out fc, out lqc);
+            List<ThemePackManifest> downloadedPacks = ThemeStoreManager.ListDownloadedPacks();
+            long themesDisk = ThemeStoreManager.GetDownloadedThemesDiskBytes();
+            long previewDisk = ThemeStoreManager.GetPreviewCacheDiskBytes();
+
             TextBlock cacheInfo = new TextBlock
             {
-                Text = L.F("set_theme_offline_meta", NaiwaAudioPlayer.SpriteCacheCount, sc + lc + fc + lqc),
-                FontSize = 11.0, FontFamily = UiFont, Foreground = TextSecondary,
+                Text = L.F("set_theme_disk_meta",
+                    downloadedPacks.Count,
+                    SetupInstallerEngine.FormatBytes(themesDisk),
+                    SetupInstallerEngine.FormatBytes(previewDisk),
+                    NaiwaAudioPlayer.SpriteCacheCount,
+                    sc + lc + fc + lqc),
+                FontSize = 10.9, FontFamily = UiFont, Foreground = TextSecondary,
                 VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 12, 0)
             };
@@ -3909,14 +3991,29 @@ namespace GlassDesk
             Button clearCacheBtn = CreateActionButton(L.T("set_theme_clear_cache"), false, IconTrash);
             clearCacheBtn.Click += delegate
             {
-                ThemeEngine.ClearAllBrushCaches();
-                NaiwaAudioPlayer.ClearSpriteCache();
+                ThemeStoreManager.ClearPreviewCacheOnly();
                 RebuildActivePage();
             };
             topBtns.Children.Add(clearCacheBtn);
             Grid.SetColumn(topBtns, 1);
             topInfo.Children.Add(topBtns);
             themeCard.Children.Add(topInfo);
+
+            if (downloadedPacks.Count > 0)
+            {
+                themeCard.Children.Add(new TextBlock
+                {
+                    Text = L.T("store_downloaded_subhdr"),
+                    FontSize = 11.4, FontWeight = FontWeights.SemiBold, FontFamily = UiFont,
+                    Foreground = TextPrimary, Margin = new Thickness(0, 2, 0, 6)
+                });
+                System.Windows.Controls.Primitives.UniformGrid dlWrap = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 10) };
+                for (int i = 0; i < downloadedPacks.Count; i++)
+                {
+                    dlWrap.Children.Add(BuildDownloadedPackCard(downloadedPacks[i]));
+                }
+                themeCard.Children.Add(dlWrap);
+            }
 
             WrapPanel grid = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
             string[,] items = new string[,]
@@ -4046,30 +4143,430 @@ namespace GlassDesk
             }
             audioCard.Children.Add(clipWrap);
 
-            // Group 3: Official Theme Store placeholder (ready for Phase 3 GitHub catalog.json)
+            // Group 3: Official Theme Store (GitHub catalog.json + offline fallback, download/apply strictly separated)
             StackPanel storeCard = AddCard(L.T("set_grp_theme_store"));
-            Border coming = new Border
+
+            Grid storeBar = new Grid { Margin = new Thickness(0, 0, 0, 9) };
+            storeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            storeBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            StackPanel filterRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            string[,] filters = new string[,]
             {
+                { "all",        L.T("store_filter_all") },
+                { "available",  L.T("store_filter_avail") },
+                { "downloaded", L.T("store_filter_dl") }
+            };
+            for (int f = 0; f < 3; f++)
+            {
+                string fk = filters[f, 0];
+                bool fSel = string.Equals(_storeFilterMode, fk, StringComparison.OrdinalIgnoreCase);
+                Border fp = new Border
+                {
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(9, 3.5, 9, 3.5),
+                    Margin = new Thickness(0, 0, 6, 0),
+                    Cursor = Cursors.Hand,
+                    Background = fSel ? AccentBrush : BgWindow,
+                    BorderBrush = fSel ? AccentBrush : BorderSubtle,
+                    BorderThickness = new Thickness(1)
+                };
+                fp.Child = new TextBlock
+                {
+                    Text = filters[f, 1],
+                    FontSize = 11.0, FontFamily = UiFont,
+                    Foreground = fSel ? MediaBrushes.White : TextPrimary,
+                    FontWeight = fSel ? FontWeights.SemiBold : FontWeights.Normal
+                };
+                fp.MouseLeftButtonUp += delegate
+                {
+                    _storeFilterMode = fk;
+                    RebuildActivePage();
+                };
+                filterRow.Children.Add(fp);
+            }
+            Grid.SetColumn(filterRow, 0);
+            storeBar.Children.Add(filterRow);
+
+            Button refStoreBtn = CreateActionButton(_storeCatalogLoading ? L.T("store_refreshing") : L.T("store_refresh_btn"), false, IconRefresh);
+            refStoreBtn.IsEnabled = !_storeCatalogLoading;
+            refStoreBtn.Opacity = _storeCatalogLoading ? 0.6 : 1.0;
+            refStoreBtn.Click += delegate { RefreshStoreCatalogAsync(true); };
+            Grid.SetColumn(refStoreBtn, 1);
+            storeBar.Children.Add(refStoreBtn);
+            storeCard.Children.Add(storeBar);
+
+            string statusLine = _storeCatalogOnline
+                ? L.T("store_online_hint")
+                : (string.IsNullOrEmpty(_storeStatusHint) ? L.T("store_offline_builtin_hint") : _storeStatusHint);
+            Border storeBanner = new Border
+            {
+                Background = _storeCatalogOnline ? LiveChipBg : BgWindow,
+                BorderBrush = _storeCatalogOnline ? LiveChipBorder : BorderSubtle,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            storeBanner.Child = new TextBlock
+            {
+                Text = statusLine,
+                FontSize = 10.8, FontFamily = UiFont,
+                Foreground = _storeCatalogOnline ? LiveChipText : TextSecondary,
+                TextWrapping = TextWrapping.Wrap
+            };
+            storeCard.Children.Add(storeBanner);
+
+            System.Windows.Controls.Primitives.UniformGrid storeWrap = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+            int shownCount = 0;
+            if (_storeCatalog != null)
+            {
+                for (int i = 0; i < _storeCatalog.Count; i++)
+                {
+                    ThemePackManifest pack = _storeCatalog[i];
+                    if (pack == null) continue;
+                    bool isDl = ThemeStoreManager.IsPackDownloaded(pack.Id);
+                    if (string.Equals(_storeFilterMode, "downloaded", StringComparison.OrdinalIgnoreCase) && !isDl) continue;
+                    if (string.Equals(_storeFilterMode, "available", StringComparison.OrdinalIgnoreCase) && isDl) continue;
+                    storeWrap.Children.Add(BuildStoreCatalogCard(pack, isDl));
+                    shownCount++;
+                }
+            }
+            if (shownCount == 0)
+            {
+                storeCard.Children.Add(new TextBlock
+                {
+                    Text = L.T("store_filter_empty"),
+                    FontSize = 11.4, FontFamily = UiFont, Foreground = TextSecondary, Margin = new Thickness(2, 4, 0, 4)
+                });
+            }
+            else
+            {
+                storeCard.Children.Add(storeWrap);
+            }
+        }
+
+        private void RefreshStoreCatalogAsync(bool force)
+        {
+            if (_storeCatalogLoading) return;
+            if (!force && _storeCatalogFetched) return;
+            _storeCatalogLoading = true;
+            if (_activeTab == TabThemes) RebuildActivePage();
+
+            bool useMirror = (_host == null || _host.Config == null || _host.Config.Update == null) ? true : _host.Config.Update.UseMirrorFallback;
+            ThemeStoreManager.FetchCatalogAsync(useMirror, delegate(List<ThemePackManifest> packs, bool fromOnline, string hint)
+            {
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    _storeCatalogLoading = false;
+                    _storeCatalogFetched = true;
+                    _storeCatalogOnline = fromOnline;
+                    _storeStatusHint = hint ?? "";
+                    if (packs != null && packs.Count > 0)
+                    {
+                        _storeCatalog = packs;
+                    }
+                    if (IsLoaded && _activeTab == TabThemes)
+                    {
+                        RebuildActivePage();
+                    }
+                }));
+            });
+        }
+
+        private void StageStorePackPreview(ThemePackManifest pack)
+        {
+            if (pack == null || _host == null || _host.Config == null) return;
+            _draft.SyncDockTopology(_host.Config);
+
+            ThemeSettings t = ThemeStoreManager.BuildThemeSettingsFromPack(pack, GetEditingThemeDraft());
+            FestivalSettings f = ThemeStoreManager.BuildFestivalSettingsFromPack(pack, _draft.Festival);
+
+            DockSettings editDock = GetEditingDockConfig();
+            if (editDock != null)
+            {
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(editDock);
+                dv.UseCustomStyle = true;
+                dv.LocalTheme = t.Clone();
+            }
+            else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
+            {
+                _draft.GlobalTheme.SyncAll = false;
+                _draft.FileBoxTheme = t.Clone();
+            }
+            else
+            {
+                bool keepSyncAll = _draft.GlobalTheme.SyncAll;
+                bool keepSyncTb = _draft.GlobalTheme.SyncTaskbar;
+                t.SyncAll = keepSyncAll;
+                t.SyncTaskbar = keepSyncTb;
+                _draft.GlobalTheme = t.Clone();
+                if (keepSyncAll) _draft.FileBoxTheme = t.Clone();
+                _draft.Festival = f;
+            }
+
+            UpdateLivePreviewStrip(false);
+            PushLiveDesktopPreview(false);
+            RebuildTargetPills();
+            RebuildActivePage();
+            RefreshDraftIndicators();
+        }
+
+        private void ApplyStorePackNow(ThemePackManifest pack)
+        {
+            if (pack == null) return;
+            if (!ThemePackSecurityValidator.IsVersionCompatible(pack.MinAppVersion, AppInfo.Version))
+            {
+                MessageBox.Show(L.F("store_err_incompatible", pack.MinAppVersion ?? "?", AppInfo.Version),
+                    L.T("set_grp_theme_store"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            StageStorePackPreview(pack);
+            ApplyAllChanges();
+            RebuildTargetPills();
+            RebuildActivePage();
+            RefreshDraftIndicators();
+        }
+
+        private void OpenStorePackDetailDialog(ThemePackManifest pack)
+        {
+            if (pack == null) return;
+            ThemePackDetailDialog dlg = new ThemePackDetailDialog(
+                _host,
+                pack,
+                delegate(ThemePackManifest p) { StageStorePackPreview(p); },
+                delegate(ThemePackManifest p) { ApplyStorePackNow(p); },
+                delegate
+                {
+                    if (_activeTab == TabThemes) RebuildActivePage();
+                });
+            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch { }
+            dlg.ShowDialog();
+        }
+
+        private Border BuildDownloadedPackCard(ThemePackManifest pack)
+        {
+            bool isActive = (_host != null && _host.Config != null && _host.Config.GlobalTheme != null) &&
+                string.Equals(_host.Config.GlobalTheme.ActiveStorePackId ?? "", pack.Id, StringComparison.OrdinalIgnoreCase);
+
+            byte ar, ag, ab;
+            if (!ThemeEngine.TryParseHexRgb(pack.PreviewAccentHex, out ar, out ag, out ab))
+            {
+                ar = 122; ag = 82; ab = 210;
+            }
+
+            Border card = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(11, 9, 11, 9),
+                Margin = new Thickness(0, 0, 8, 8),
+                Background = isActive ? AccentSoftBg : BgWindow,
+                BorderBrush = isActive ? AccentBrush : BorderSubtle,
+                BorderThickness = new Thickness(isActive ? 1.6 : 1.0)
+            };
+            StackPanel sp = new StackPanel();
+            Grid hdr = new Grid();
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            Border sw = new Border
+            {
+                Width = 14, Height = 14, CornerRadius = new CornerRadius(7),
+                Background = CreateFrozenBrush(255, ar, ag, ab),
+                BorderBrush = SwatchBorder, BorderThickness = new Thickness(0.7),
+                Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(sw, 0);
+            hdr.Children.Add(sw);
+
+            TextBlock nm = new TextBlock
+            {
+                Text = pack.GetLocalizedName(),
+                FontSize = 12.0, FontWeight = FontWeights.SemiBold, FontFamily = UiFont,
+                Foreground = isActive ? AccentBrush : TextPrimary,
+                TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(nm, 1);
+            hdr.Children.Add(nm);
+
+            TextBlock ver = new TextBlock
+            {
+                Text = isActive ? L.T("store_in_use_tag") : ("v" + (pack.Version ?? "1.0")),
+                FontSize = 10.2, FontFamily = UiFont,
+                Foreground = isActive ? AccentBrush : TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0)
+            };
+            Grid.SetColumn(ver, 2);
+            hdr.Children.Add(ver);
+            sp.Children.Add(hdr);
+
+            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 7, 0, 0) };
+            Button prevBtn = CreateActionButton(L.T("store_btn_preview_short"), false, null);
+            prevBtn.Padding = new Thickness(8, 3.5, 8, 3.5);
+            prevBtn.Margin = new Thickness(0, 0, 6, 0);
+            prevBtn.Click += delegate { StageStorePackPreview(pack); };
+            btnRow.Children.Add(prevBtn);
+
+            Button appBtn = CreateActionButton(L.T("store_btn_apply"), true, null);
+            appBtn.Padding = new Thickness(9, 3.5, 9, 3.5);
+            appBtn.Margin = new Thickness(0, 0, 6, 0);
+            appBtn.Click += delegate { ApplyStorePackNow(pack); };
+            btnRow.Children.Add(appBtn);
+
+            Button delBtn = CreateActionButton(L.T("store_btn_delete"), false, null);
+            delBtn.Padding = new Thickness(8, 3.5, 8, 3.5);
+            delBtn.Foreground = DangerBrush;
+            delBtn.Click += delegate
+            {
+                string msg;
+                if (ThemeStoreManager.ConfirmAndDeletePackInteractive(this, _host, pack, out msg))
+                {
+                    _draft.ResetFromConfig(_host.Config);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                }
+            };
+            btnRow.Children.Add(delBtn);
+            sp.Children.Add(btnRow);
+
+            card.Child = sp;
+            return card;
+        }
+
+        private Border BuildStoreCatalogCard(ThemePackManifest pack, bool isDownloaded)
+        {
+            bool compat = ThemePackSecurityValidator.IsVersionCompatible(pack.MinAppVersion, AppInfo.Version);
+            byte ar, ag, ab;
+            if (!ThemeEngine.TryParseHexRgb(pack.PreviewAccentHex, out ar, out ag, out ab))
+            {
+                ar = 122; ag = 82; ab = 210;
+            }
+
+            Border card = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(12, 10, 12, 10),
+                Margin = new Thickness(0, 0, 8, 8),
                 Background = BgWindow,
                 BorderBrush = BorderSubtle,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(9),
-                Padding = new Thickness(14, 12, 14, 12)
+                BorderThickness = new Thickness(1)
             };
-            StackPanel csp = new StackPanel();
-            csp.Children.Add(new TextBlock
+            StackPanel sp = new StackPanel();
+
+            Grid hdr = new Grid();
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            hdr.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            Border swatch = new Border
             {
-                Text = L.T("set_store_phase3_title"),
-                FontSize = 12.6, FontWeight = FontWeights.SemiBold, FontFamily = UiFont, Foreground = TextPrimary
-            });
-            csp.Children.Add(new TextBlock
+                Width = 18, Height = 18, CornerRadius = new CornerRadius(6),
+                Background = CreateFrozenBrush(255, ar, ag, ab),
+                BorderBrush = SwatchBorder, BorderThickness = new Thickness(0.7),
+                Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(swatch, 0);
+            hdr.Children.Add(swatch);
+
+            TextBlock titleTb = new TextBlock
             {
-                Text = L.T("set_store_phase3_desc"),
-                FontSize = 11.2, FontFamily = UiFont, Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), LineHeight = 16.5
+                Text = pack.GetLocalizedName(),
+                FontSize = 12.2, FontWeight = FontWeights.SemiBold, FontFamily = UiFont,
+                Foreground = TextPrimary, TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(titleTb, 1);
+            hdr.Children.Add(titleTb);
+
+            Border verPill = new Border
+            {
+                Background = compat ? LiveChipBg : WarnBannerBg,
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 1.5, 6, 1.5),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            verPill.Child = new TextBlock
+            {
+                Text = compat ? ("v" + (pack.MinAppVersion ?? "1.7.0") + "+") : L.F("store_compat_fail", pack.MinAppVersion ?? "?"),
+                FontSize = 9.6, FontFamily = UiFont,
+                Foreground = compat ? LiveChipText : DangerBrush
+            };
+            Grid.SetColumn(verPill, 2);
+            hdr.Children.Add(verPill);
+            sp.Children.Add(hdr);
+
+            sp.Children.Add(new TextBlock
+            {
+                Text = pack.GetLocalizedDesc(),
+                FontSize = 10.7, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 5),
+                MaxHeight = 32, TextTrimming = TextTrimming.CharacterEllipsis
             });
-            coming.Child = csp;
-            storeCard.Children.Add(coming);
+
+            List<string> ch = (pack.Changes != null && pack.Changes.Count > 0) ? pack.Changes : new List<string> { "color", "material" };
+            List<string> scopeNames = new List<string>();
+            for (int c = 0; c < ch.Count; c++) scopeNames.Add(L.T("store_scope_" + ch[c].ToLowerInvariant()));
+            string loadKey = string.IsNullOrEmpty(pack.AnimationLoad) ? "low" : pack.AnimationLoad.ToLowerInvariant();
+            string loadLblKey = (loadKey == "high") ? "set_theme_load_high" : ((loadKey == "medium" || loadKey == "med") ? "set_theme_load_med" : "set_theme_load_low");
+
+            sp.Children.Add(new TextBlock
+            {
+                Text = string.Format("{0} · {1} · {2}",
+                    string.Join("/", scopeNames.ToArray()),
+                    L.T(loadLblKey),
+                    SetupInstallerEngine.FormatBytes(Math.Max(1024, pack.SizeBytes))),
+                FontSize = 9.9, FontFamily = UiFont, Foreground = TextSecondary,
+                TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 7)
+            });
+
+            StackPanel btnRow = new StackPanel { Orientation = Orientation.Horizontal };
+            Button detBtn = CreateActionButton(L.T("store_btn_detail"), false, null);
+            detBtn.Padding = new Thickness(9, 4, 9, 4);
+            detBtn.Margin = new Thickness(0, 0, 6, 0);
+            detBtn.Click += delegate { OpenStorePackDetailDialog(pack); };
+            btnRow.Children.Add(detBtn);
+
+            if (isDownloaded)
+            {
+                Button appBtn = CreateActionButton(L.T("store_btn_apply"), true, null);
+                appBtn.Padding = new Thickness(10, 4, 10, 4);
+                appBtn.IsEnabled = compat;
+                appBtn.Opacity = compat ? 1.0 : 0.45;
+                appBtn.Click += delegate { ApplyStorePackNow(pack); };
+                btnRow.Children.Add(appBtn);
+            }
+            else
+            {
+                Button dlBtn = CreateActionButton(L.T("store_btn_download"), false, IconDownload);
+                dlBtn.Padding = new Thickness(9, 4, 9, 4);
+                dlBtn.IsEnabled = compat;
+                dlBtn.Opacity = compat ? 1.0 : 0.45;
+                dlBtn.Click += delegate
+                {
+                    dlBtn.IsEnabled = false;
+                    SetActionButtonLabel(dlBtn, L.T("store_status_downloading_short"));
+                    bool useMirror = (_host == null || _host.Config == null || _host.Config.Update == null) ? true : _host.Config.Update.UseMirrorFallback;
+                    ThemeStoreManager.DownloadPackAsync(pack, useMirror, null, null, delegate(bool ok, string err)
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            if (!ok && !string.IsNullOrEmpty(err))
+                            {
+                                MessageBox.Show(L.F("store_status_dl_fail", err), L.T("set_grp_theme_store"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                            }
+                            if (IsLoaded && _activeTab == TabThemes) RebuildActivePage();
+                        }));
+                    });
+                };
+                btnRow.Children.Add(dlBtn);
+            }
+            sp.Children.Add(btnRow);
+
+            card.Child = sp;
+            return card;
         }
 
         private void BuildFpsControl(StackPanel parent, PerformanceSettings perf)

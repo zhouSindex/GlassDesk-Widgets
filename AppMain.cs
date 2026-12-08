@@ -80,6 +80,9 @@ namespace GlassDesk
             string updatedFrom = null;
             string updatedTo = null;
             bool updateFailed = false;
+            bool isFirstInstallDone = false;
+            bool isRepairDone = false;
+            bool isSilentAutostart = false;
             if (args != null)
             {
                 for (int i = 0; i < args.Length; i++)
@@ -96,6 +99,19 @@ namespace GlassDesk
                     {
                         updateFailed = true;
                     }
+                    else if (string.Equals(args[i], "--first-install-done", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isFirstInstallDone = true;
+                    }
+                    else if (string.Equals(args[i], "--repair-done", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isRepairDone = true;
+                    }
+                    else if (string.Equals(args[i], "--autostart", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(args[i], "--silent", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isSilentAutostart = true;
+                    }
                 }
             }
 
@@ -110,9 +126,36 @@ namespace GlassDesk
 
             if (!Config.Initialized)
             {
-                RunDesktopShortcutImportWizard(true);
-                Config.Initialized = true;
-                AppDataStore.Save(Config);
+                string curExe = "";
+                try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                SetupWizardWindow wiz = new SetupWizardWindow(Config, curExe, false, false);
+                bool? wizRes = wiz.ShowDialog();
+                if (wizRes == true && wiz.CompletedSuccessfully)
+                {
+                    if (wiz.ShouldLaunchInstalledTarget && !string.IsNullOrEmpty(wiz.InstalledTargetExePath))
+                    {
+                        try
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo(wiz.InstalledTargetExePath, "--first-install-done");
+                            psi.UseShellExecute = true;
+                            Process.Start(psi);
+                        }
+                        catch { }
+                        if (Application.Current != null) Application.Current.Shutdown();
+                        return;
+                    }
+                    Config = AppDataStore.Load();
+                    FestivalEngine.ActiveSettings = Config.Festival;
+                    RenderPerformance.ApplySettings(Config.Performance);
+                    isFirstInstallDone = true;
+                }
+                else
+                {
+                    // Cancelled first-run wizard: keep desktop completely untouched & launch portable offline cleanly
+                    if (Config.Dock != null) Config.Dock.AutoCollectAndRestoreDesktop = false;
+                    Config.Initialized = true;
+                    AppDataStore.Save(Config);
+                }
             }
             else if (Config.Dock.AutoCollectAndRestoreDesktop)
             {
@@ -154,18 +197,19 @@ namespace GlassDesk
             }
             _boxWin = new FileBoxWindow(this);
 
+            bool foldOnSilentBoot = isSilentAutostart && !Config.StartExpandedOnBoot;
             for (int i = 0; i < _dockWins.Count; i++)
             {
                 ConveyorWindow dw = _dockWins[i];
                 if (dw.DockCfg.Visible)
                 {
-                    if (dw.DockCfg.DrawerMode) dw.StartInDrawerCollapsed();
+                    if (dw.DockCfg.DrawerMode || foldOnSilentBoot) dw.StartInDrawerCollapsed();
                     else dw.Show();
                 }
             }
             if (Config.FileBox.Visible)
             {
-                if (Config.FileBox.SidebarMode) _boxWin.StartInSidebarCollapsed();
+                if (Config.FileBox.SidebarMode || foldOnSilentBoot) _boxWin.StartInSidebarCollapsed();
                 else _boxWin.Show();
             }
 
@@ -199,9 +243,108 @@ namespace GlassDesk
             {
                 ShowTrayBalloon(L.T("upd_balloon_title"), L.T("upd_balloon_rollback"));
             }
-            else
+            else if (!isSilentAutostart)
             {
                 ShowTrayBalloon(L.T("balloon_title"), L.T("balloon_text"));
+            }
+
+            bool isUpdateRestart = !string.IsNullOrEmpty(updatedFrom) || updateFailed;
+            ScheduleSupportPromptEvaluation(isFirstInstallDone, isRepairDone, isUpdateRestart, isSilentAutostart);
+        }
+
+        private void ScheduleSupportPromptEvaluation(bool isFirstInstallDone, bool isRepair, bool isUpdateRestart, bool isSilentAutostart)
+        {
+            System.Windows.Threading.DispatcherTimer t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
+            t.Interval = TimeSpan.FromMilliseconds(2400);
+            t.Tick += delegate
+            {
+                t.Stop();
+                try
+                {
+                    bool fsOccupied = NativeMethods.IsAnyMonitorOccupiedByFullscreenApp();
+                    string reason;
+                    bool shouldShow = SupportPromptManager.EvaluateLaunchPrompt(
+                        Config,
+                        isFirstInstallDone,
+                        isRepair,
+                        isUpdateRestart,
+                        isSilentAutostart,
+                        fsOccupied,
+                        out reason);
+                    AppDataStore.Save(Config);
+                    if (shouldShow)
+                    {
+                        SetExternalGuardAllDocks(true);
+                        if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+                        try
+                        {
+                            SupportInviteDialog dlg = new SupportInviteDialog(reason, Config.SessionLaunchCount);
+                            dlg.ShowDialog();
+                            SupportPromptManager.ApplyUserChoice(Config, dlg.SelectedState);
+                            AppDataStore.Save(Config);
+                        }
+                        finally
+                        {
+                            SetExternalGuardAllDocks(false);
+                            if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
+                        }
+                    }
+                }
+                catch { }
+            };
+            t.Start();
+        }
+
+        public void RefreshAllWidgetsFromConfig()
+        {
+            ThemeEngine.ClearStyleCache();
+            FestivalEngine.ActiveSettings = Config.Festival;
+            RenderPerformance.ApplySettings(Config.Performance);
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            UpdateTrayIconColor();
+            NotifySettingsChanged();
+        }
+
+        public void OpenSetupWizardDialog(bool isRepair)
+        {
+            string curExe = "";
+            try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            SetExternalGuardAllDocks(true);
+            if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
+            try
+            {
+                SetupWizardWindow wiz = new SetupWizardWindow(Config, curExe, Config.InstalledMode, isRepair);
+                bool? res = wiz.ShowDialog();
+                if (res == true && wiz.CompletedSuccessfully)
+                {
+                    if (wiz.ShouldLaunchInstalledTarget && !string.IsNullOrEmpty(wiz.InstalledTargetExePath))
+                    {
+                        string target = wiz.InstalledTargetExePath;
+                        string flag = (isRepair || wiz.Draft.IsUpgrade) ? "--repair-done" : "--first-install-done";
+                        ShutdownInternal(true);
+                        try
+                        {
+                            ProcessStartInfo psi = new ProcessStartInfo(target, flag);
+                            psi.UseShellExecute = true;
+                            Process.Start(psi);
+                        }
+                        catch { }
+                        return;
+                    }
+                    SyncWatchdogState();
+                    RefreshAllWidgetsFromConfig();
+                    if (DockWin != null) DockWin.ReloadDockItems();
+                }
+            }
+            finally
+            {
+                SetExternalGuardAllDocks(false);
+                if (_boxWin != null) _boxWin.SetExternalDialogGuard(false);
             }
         }
 
@@ -2818,6 +2961,10 @@ namespace GlassDesk
             recMgrMi.Click += delegate { InvokeUI(OpenRecoveryManagerDialog); };
             _trayMenu.Items.Add(recMgrMi);
 
+            Forms.ToolStripMenuItem setupWizMi = new Forms.ToolStripMenuItem(L.T("tray_setup_wizard"));
+            setupWizMi.Click += delegate { InvokeUI(delegate { OpenSetupWizardDialog(false); }); };
+            _trayMenu.Items.Add(setupWizMi);
+
             Forms.ToolStripMenuItem pinLayoutMi = new Forms.ToolStripMenuItem(L.T("layout_capture_menu"));
             pinLayoutMi.Click += delegate { InvokeUI(CaptureAndPinDesktopLayoutInteractive); };
             _trayMenu.Items.Add(pinLayoutMi);
@@ -3008,6 +3155,8 @@ namespace GlassDesk
             bool isUpdateRestart = false;
             bool isUninstallMode = false;
             bool isRestoreOnlyMode = false;
+            bool isSetupMode = false;
+            bool isRepairMode = false;
             bool isSilentStart = false;
             if (args != null)
             {
@@ -3027,6 +3176,16 @@ namespace GlassDesk
                     {
                         isRestoreOnlyMode = true;
                     }
+                    else if (string.Equals(a, "--setup", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(a, "--install", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isSetupMode = true;
+                    }
+                    else if (string.Equals(a, "--repair", StringComparison.OrdinalIgnoreCase))
+                    {
+                        isSetupMode = true;
+                        isRepairMode = true;
+                    }
                     else if (string.Equals(a, "--silent", StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(a, "--autostart", StringComparison.OrdinalIgnoreCase))
                     {
@@ -3035,9 +3194,10 @@ namespace GlassDesk
                 }
             }
 
-            if (isUninstallMode || isRestoreOnlyMode)
+            if (isUninstallMode || isRestoreOnlyMode || isSetupMode)
             {
                 GlassDeskConfig cfg = AppDataStore.Load();
+                L.CurrentLanguage = (cfg != null && !string.IsNullOrEmpty(cfg.Language)) ? cfg.Language : "zh-CN";
                 Application app = new Application();
                 app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
                 try
@@ -3046,6 +3206,24 @@ namespace GlassDesk
                     {
                         RecoveryManagerWindow rw = new RecoveryManagerWindow(cfg);
                         rw.ShowDialog();
+                    }
+                    else if (isSetupMode)
+                    {
+                        string curExe = "";
+                        try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                        SetupWizardWindow sw = new SetupWizardWindow(cfg, curExe, true, isRepairMode);
+                        bool? res = sw.ShowDialog();
+                        if (res == true && sw.CompletedSuccessfully && !string.IsNullOrEmpty(sw.InstalledTargetExePath))
+                        {
+                            string flag = (isRepairMode || sw.Draft.IsUpgrade) ? "--repair-done" : "--first-install-done";
+                            try
+                            {
+                                ProcessStartInfo psi = new ProcessStartInfo(sw.InstalledTargetExePath, flag);
+                                psi.UseShellExecute = true;
+                                Process.Start(psi);
+                            }
+                            catch { }
+                        }
                     }
                     else
                     {
