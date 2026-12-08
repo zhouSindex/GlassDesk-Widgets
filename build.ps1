@@ -153,6 +153,33 @@ try {
 
     $fi = Get-Item $OutExe
     Write-Output "Build succeeded: $($fi.FullName) ($([Math]::Round($fi.Length / 1KB, 1)) KB, embedded $($festResArgs.Count) festival PNGs, $($langResArgs.Count) GZip TSV locales)"
+
+    # 4. Compile & run zero-dependency pure-logic regression suite (GlassDesk.Tests.exe) unless -SkipTests
+    $testSrc = Join-Path $dir "tests\GlassDesk.Tests.cs"
+    if (-not $SkipTests -and (Test-Path $testSrc)) {
+        $testExe = Join-Path $gzStage "GlassDesk.Tests.exe"
+        # Copy built exe alongside test exe so assembly resolution finds it cleanly
+        $exeCopy = Join-Path $gzStage ([System.IO.Path]::GetFileName($OutExe))
+        Copy-Item -Path $OutExe -Destination $exeCopy -Force
+        $tArgs = @(
+            "/nologo", "/target:exe", "/platform:x64", "/optimize+", "/warn:4", "/warnaserror+", "/codepage:65001",
+            "/out:$testExe",
+            "/r:$exeCopy",
+            "/r:System.dll", "/r:System.Core.dll", "/r:System.Xaml.dll",
+            "/r:$wpf\WindowsBase.dll", "/r:$wpf\PresentationCore.dll", "/r:$wpf\PresentationFramework.dll",
+            $testSrc
+        )
+        $tCompOut = & $csc @tArgs 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            $tCompOut | ForEach-Object { Write-Output $_ }
+            throw "GlassDesk.Tests.exe compilation failed!"
+        }
+        $tRunOut = & $testExe 2>&1
+        $tRunOut | ForEach-Object { Write-Output $_ }
+        if ($LASTEXITCODE -ne 0) {
+            throw "GlassDesk.Tests.exe failed with exit code $LASTEXITCODE"
+        }
+    }
 }
 finally {
     if (Test-Path $gzStage) { Remove-Item $gzStage -Recurse -Force -ErrorAction SilentlyContinue }
