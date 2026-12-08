@@ -263,6 +263,8 @@ namespace GlassDesk
         private Border _collapseBtn;
         private TextBlock _collapseBtnText;
         private Border _closeBtn;
+        private MediaImage _starryHeaderEmblem;
+        private string _lastStarryTileTag = "";
 
         public void ApplyLanguage()
         {
@@ -336,6 +338,19 @@ namespace GlassDesk
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
+
+            _starryHeaderEmblem = new MediaImage
+            {
+                Width = 18,
+                Height = 18,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            RenderOptions.SetBitmapScalingMode(_starryHeaderEmblem, BitmapScalingMode.HighQuality);
+            titleLeft.Children.Add(_starryHeaderEmblem);
 
             _titleLabel = new TextBlock
             {
@@ -1275,7 +1290,15 @@ namespace GlassDesk
                 _outerGlassBorder.BorderThickness = style.OuterBorderThickness;
             }
 
-            if (!isSideless && boxVisualR > 0.5 && Width > 4.0 && Height > 4.0)
+            bool isStarry = StarryThemeRenderer.IsStarryActive();
+            bool isStarryDay = isStarry && StarryThemeRenderer.IsCurrentDay();
+
+            if (isStarryDay && Width > 20.0 && Height > 20.0)
+            {
+                _outerGlassBorder.CornerRadius = new CornerRadius(0);
+                _outerGlassBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, Width, Height, 14.0);
+            }
+            else if (!isSideless && boxVisualR > 0.5 && Width > 4.0 && Height > 4.0)
             {
                 RectangleGeometry oc = new RectangleGeometry(new Rect(0, 0, Width, Height), boxVisualR, boxVisualR);
                 oc.Freeze();
@@ -1289,7 +1312,12 @@ namespace GlassDesk
             if (_laceBorderImg != null)
             {
                 bool isLace = ThemeEngine.IsLaceBorder(active);
-                if (isLace && Width > 20.0 && Height > 20.0)
+                if (isStarry && Width > 20.0 && Height > 20.0)
+                {
+                    _laceBorderImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(Width, Height, 14.0, isStarryDay, true);
+                    _laceBorderImg.Visibility = Visibility.Visible;
+                }
+                else if (isLace && Width > 20.0 && Height > 20.0)
                 {
                     MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, true);
                     _laceBorderImg.Source = ThemeEngine.BuildLaceBorderDrawing(
@@ -1300,6 +1328,20 @@ namespace GlassDesk
                 {
                     _laceBorderImg.Visibility = Visibility.Collapsed;
                     _laceBorderImg.Source = null;
+                }
+            }
+
+            if (_starryHeaderEmblem != null)
+            {
+                if (isStarry)
+                {
+                    _starryHeaderEmblem.Source = StarryThemeRenderer.GetMiniEmblem(isStarryDay, false);
+                    _starryHeaderEmblem.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    _starryHeaderEmblem.Visibility = Visibility.Collapsed;
+                    _starryHeaderEmblem.Source = null;
                 }
             }
 
@@ -1357,7 +1399,15 @@ namespace GlassDesk
             if (_emptyLine1Lbl != null) { _emptyLine1Lbl.Foreground = style.PrimaryTextBrush; _emptyLine1Lbl.Effect = style.TextShadowEffect; }
             if (_emptyLine2Lbl != null) { _emptyLine2Lbl.Foreground = style.SecondaryTextBrush; _emptyLine2Lbl.Effect = style.TextShadowEffect; }
 
-            if (_searchBarBorder != null) { _searchBarBorder.Background = _btnRestBg; _searchBarBorder.BorderBrush = _btnRestBorder; }
+            if (_searchBarBorder != null)
+            {
+                _searchBarBorder.Background = isStarry
+                    ? new SolidColorBrush(isStarryDay ? MediaColor.FromArgb(115, 22, 20, 22) : MediaColor.FromArgb(110, 38, 26, 62))
+                    : _btnRestBg;
+                _searchBarBorder.BorderBrush = isStarry
+                    ? new SolidColorBrush(isStarryDay ? MediaColor.FromArgb(185, 232, 194, 118) : MediaColor.FromArgb(180, 214, 168, 255))
+                    : _btnRestBorder;
+            }
             if (_searchBox != null) { _searchBox.Foreground = style.PrimaryTextBrush; _searchBox.CaretBrush = style.PrimaryTextBrush; }
             if (_searchPlaceholder != null) _searchPlaceholder.Foreground = style.SecondaryTextBrush;
             if (_searchClearText != null) _searchClearText.Foreground = style.PrimaryTextBrush;
@@ -1385,6 +1435,13 @@ namespace GlassDesk
             {
                 _sidebarHandle.ApplyTheme(style);
             }
+            string nextStarryTag = isStarry ? (isStarryDay ? "day" : "night") : "off";
+            if (!fastDraft && !string.Equals(_lastStarryTileTag, nextStarryTag, StringComparison.Ordinal))
+            {
+                _lastStarryTileTag = nextStarryTag;
+                RenderFilteredEntries();
+            }
+
             if (_festivalLayer != null && !fastDraft)
             {
                 _festivalLayer.Configure(
@@ -1411,6 +1468,7 @@ namespace GlassDesk
             if (_frameDecor == null)
             {
                 _frameDecor = new FestivalFrameDecorWindow();
+                _frameDecor.SetBlastTargetCallbacks(CaptureVisibleIconsForBlast, RestoreIconsAfterBlast, UpdateRenderingLoopState);
             }
             ThemeSettings activeTheme = ActiveTheme;
             int opPct = ThemeEngine.GetEffectiveOpacityPercent(activeTheme);
@@ -1420,6 +1478,67 @@ namespace GlassDesk
                 isFeather ? 44.0 : 10.0,
                 IsVisible, Opacity, _boxCfg.PinToDesktop, _hwnd,
                 key, opPct, isFeather);
+        }
+
+        private List<BlastIconSnapshot> CaptureVisibleIconsForBlast()
+        {
+            List<BlastIconSnapshot> list = new List<BlastIconSnapshot>();
+            if (_gridPanel == null || !IsVisible) return list;
+            double dpiX = 1.0, dpiY = 1.0;
+            PresentationSource src = PresentationSource.FromVisual(this);
+            if (src != null && src.CompositionTarget != null)
+            {
+                dpiX = src.CompositionTarget.TransformToDevice.M11;
+                dpiY = src.CompositionTarget.TransformToDevice.M22;
+            }
+            _gridPanel.Opacity = 1.0;
+            for (int i = 0; i < _gridPanel.Children.Count; i++)
+            {
+                FrameworkElement fe = _gridPanel.Children[i] as FrameworkElement;
+                if (fe == null || fe.Visibility != Visibility.Visible) continue;
+                double sw = fe.ActualWidth, sh = fe.ActualHeight;
+                if (sw < 6 || sh < 6) continue;
+                try
+                {
+                    MediaPoint screenPx = fe.PointToScreen(new MediaPoint(0, 0));
+                    int pw = Math.Max(1, (int)Math.Ceiling(sw * dpiX));
+                    int ph = Math.Max(1, (int)Math.Ceiling(sh * dpiY));
+                    DrawingVisual dv = new DrawingVisual();
+                    using (DrawingContext dc = dv.RenderOpen())
+                    {
+                        VisualBrush vb = new VisualBrush(fe) { Stretch = Stretch.Fill };
+                        dc.DrawRectangle(vb, null, new Rect(0, 0, sw, sh));
+                    }
+                    RenderTargetBitmap rtb = new RenderTargetBitmap(pw, ph, 96.0 * dpiX, 96.0 * dpiY, PixelFormats.Pbgra32);
+                    rtb.Render(dv);
+                    rtb.Freeze();
+                    list.Add(new BlastIconSnapshot
+                    {
+                        Image = rtb,
+                        ScreenX = screenPx.X / dpiX,
+                        ScreenY = screenPx.Y / dpiY,
+                        Width = sw,
+                        Height = sh
+                    });
+                }
+                catch { }
+            }
+            if (list.Count > 0)
+            {
+                _gridPanel.Opacity = 0.0;
+                _gridPanel.IsHitTestVisible = false;
+            }
+            return list;
+        }
+
+        private void RestoreIconsAfterBlast()
+        {
+            if (_gridPanel != null)
+            {
+                _gridPanel.Opacity = 1.0;
+                _gridPanel.IsHitTestVisible = true;
+            }
+            UpdateRenderingLoopState();
         }
 
         public void BeginLiveBorderPreview()
@@ -1738,9 +1857,11 @@ namespace GlassDesk
             _emptyPanel.Visibility = Visibility.Collapsed;
             ResolvedGlassStyle curStyle = ThemeEngine.Resolve(ActiveTheme);
 
+            int folderIdx = 0;
             for (int i = 0; i < visible.Count; i++)
             {
-                _gridPanel.Children.Add(CreateTileVisual(visible[i], curStyle.PrimaryTextBrush));
+                int fv = visible[i].IsDirectory ? (folderIdx++) : 0;
+                _gridPanel.Children.Add(CreateTileVisual(visible[i], curStyle.PrimaryTextBrush, fv));
             }
 
             if (filtering && _scrollViewer != null)
@@ -1763,8 +1884,12 @@ namespace GlassDesk
             return bmp;
         }
 
-        private UIElement CreateTileVisual(StoredEntry entry, MediaBrush labelFg)
+        private UIElement CreateTileVisual(StoredEntry entry, MediaBrush labelFg, int folderVariant)
         {
+            bool isStarry = StarryThemeRenderer.IsStarryActive();
+            bool isStarryDay = isStarry && StarryThemeRenderer.IsCurrentDay();
+            bool useGlassFolder = isStarry && entry.IsDirectory;
+
             Border tile = new Border
             {
                 Height = 92,
@@ -1773,11 +1898,19 @@ namespace GlassDesk
                 Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)),
                 BorderBrush = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
+                ClipToBounds = false,
                 Cursor = Cursors.Hand,
                 ToolTip = entry.IsDirectory
                     ? L.F("box_tile_tip_dir", entry.Name, entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm"))
                     : L.F("box_tile_tip_file", entry.Name, FormatFileSize(entry.FileSize), entry.LastWriteTime.ToString("yyyy-MM-dd HH:mm"))
             };
+
+            Grid tileHost = new Grid { ClipToBounds = false };
+            StarryHoverOverlayElement starryHover = new StarryHoverOverlayElement
+            {
+                Margin = new Thickness(1, 1, 1, 2)
+            };
+            tileHost.Children.Add(starryHover);
 
             StackPanel sp = new StackPanel
             {
@@ -1787,12 +1920,15 @@ namespace GlassDesk
                 Margin = new Thickness(3, 4, 3, 2)
             };
 
+            ImageSource restIcon = useGlassFolder
+                ? StarryThemeRenderer.GetStarryFolderIcon(isStarryDay, folderVariant, false)
+                : (ImageSource)GetCachedIcon(entry);
             MediaImage img = new MediaImage
             {
-                Width = 44,
-                Height = 44,
-                Margin = new Thickness(0, 2, 0, 4),
-                Source = GetCachedIcon(entry),
+                Width = useGlassFolder ? 48 : 44,
+                Height = useGlassFolder ? 48 : 44,
+                Margin = useGlassFolder ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 4),
+                Source = restIcon,
                 RenderTransformOrigin = new MediaPoint(0.5, 0.5)
             };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
@@ -1818,7 +1954,8 @@ namespace GlassDesk
             };
             _tileLabels.Add(lbl);
             sp.Children.Add(lbl);
-            tile.Child = sp;
+            tileHost.Children.Add(sp);
+            tile.Child = tileHost;
 
             if (string.Equals(_selectedPath, entry.FullPath, StringComparison.OrdinalIgnoreCase))
             {
@@ -1829,7 +1966,18 @@ namespace GlassDesk
             tile.MouseEnter += delegate
             {
                 AnimateScale(scale, 1.12, 130);
-                if (_selectedTileBorder != tile)
+                if (StarryThemeRenderer.IsStarryActive())
+                {
+                    bool curDay = StarryThemeRenderer.IsCurrentDay();
+                    if (useGlassFolder) img.Source = StarryThemeRenderer.GetStarryFolderIcon(curDay, folderVariant, true);
+                    starryHover.SetState(true, curDay, entry.IsDirectory);
+                    if (_selectedTileBorder != tile)
+                    {
+                        tile.Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
+                        tile.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
+                    }
+                }
+                else if (_selectedTileBorder != tile)
                 {
                     tile.Background = new SolidColorBrush(MediaColor.FromArgb(72, 255, 255, 255));
                     tile.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(120, 255, 255, 255));
@@ -1839,6 +1987,8 @@ namespace GlassDesk
             tile.MouseLeave += delegate
             {
                 AnimateScale(scale, 1.0, 150);
+                starryHover.SetState(false, false, false);
+                if (useGlassFolder) img.Source = restIcon;
                 if (_selectedTileBorder != tile)
                 {
                     tile.Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));

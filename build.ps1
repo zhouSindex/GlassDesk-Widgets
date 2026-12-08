@@ -52,6 +52,8 @@ $cscArgs = @(
     (Join-Path $dir 'DesktopLayoutManager.cs'),
     (Join-Path $dir 'AutoUpdater.cs'),
     (Join-Path $dir 'FestivalEngine.cs'),
+    (Join-Path $dir 'StarryThemeRenderer.cs'),
+    (Join-Path $dir 'FestivalEasterEggStageWindow.cs'),
     (Join-Path $dir 'FestivalFrameDecorWindow.cs'),
     (Join-Path $dir 'FirstRunPickerWindow.cs'),
     (Join-Path $dir 'LiveColorPickerWindow.cs'),

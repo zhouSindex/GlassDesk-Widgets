@@ -27,11 +27,11 @@ namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "1.6.0";
-        public const string ShortVersion = "v1.6.0";
+        public const string Version = "1.7.0";
+        public const string ShortVersion = "v1.7.0";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/1.6.0";
+        public const string UserAgent = "GlassDesk-Widgets/1.7.0";
     }
 
     public static class RenderPerformance
@@ -449,12 +449,20 @@ namespace GlassDesk
         [DataMember]
         public string RegionOverride { get; set; }
 
+        [DataMember]
+        public string StarryPhaseOverride { get; set; }
+
+        [DataMember]
+        public int DecorScalePercent { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
             Enabled = true;
             Mode = "auto";
             RegionOverride = "auto";
+            StarryPhaseOverride = "auto";
+            DecorScalePercent = 60;
         }
 
         public static FestivalSettings CreateDefault()
@@ -463,6 +471,8 @@ namespace GlassDesk
             FestivalSettings f = new FestivalSettings();
             f.Enabled = false;
             f.Mode = "auto";
+            f.StarryPhaseOverride = "auto";
+            f.DecorScalePercent = 60;
             f.RegionOverride = "auto";
             return f;
         }
@@ -2201,6 +2211,10 @@ namespace GlassDesk
             byte r, g, b;
             FestivalPalette festPal = allowFestival ? FestivalEngine.GetCurrentActivePalette() : null;
             string festKey = (allowFestival && festPal != null) ? (FestivalEngine.GetCurrentActiveKey() ?? "") : "";
+            if (StarryThemeRenderer.IsStarryKey(festKey))
+            {
+                festKey = StarryThemeRenderer.GetEffectivePhaseTag();
+            }
             if (festPal != null)
             {
                 r = festPal.BaseR;
@@ -2240,9 +2254,10 @@ namespace GlassDesk
             bool isLace = IsLaceBorder(borderMode);
             bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
 
+            bool isStarryDay = (festPal != null) && StarryThemeRenderer.IsStarryKey(festPal.Key) && StarryThemeRenderer.IsCurrentDay();
             // Disable hard rectangular DWM backdrop for 0% opacity, feather, sideless open-ribbon,
-            // liquid crystal glass, or Smooth Mode so Windows 11 NEVER casts a faint rectangular outer frame!
-            bool disableDwmBackdrop = isNone || isFeather || isSideless || isLiquid || smoothMode;
+            // liquid crystal glass, Smooth Mode, or Starry Day concave astrolabe notched frame so Windows 11 NEVER casts a faint rectangular outer frame!
+            bool disableDwmBackdrop = isNone || isFeather || isSideless || isLiquid || smoothMode || isStarryDay;
 
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
             bool isDark = (pct <= (isLiquid ? 28 : 22)) || (luma < 118.0);

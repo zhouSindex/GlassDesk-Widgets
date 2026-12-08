@@ -55,6 +55,8 @@ namespace GlassDesk
         private Forms.ContextMenuStrip _trayMenu;
         private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
         private string _pendingTaskbarHex = null;
+        private System.Windows.Threading.DispatcherTimer _starryPhaseTimer;
+        private bool _lastObservedStarryDay = false;
         private IntPtr _lastTrayHIcon = IntPtr.Zero;
         private uint _lastTrayRgbKey = 0xFFFFFFFFu;
 
@@ -176,6 +178,7 @@ namespace GlassDesk
 
             Updater = new AutoUpdater(this);
             Updater.StartScheduler();
+            StartStarryPhaseMonitor();
 
             if (!string.IsNullOrEmpty(updatedFrom))
             {
@@ -892,6 +895,62 @@ namespace GlassDesk
                 ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
             }
             UpdateTrayIconColor();
+        }
+
+        public void UpdateStarryPhaseOverride(string phaseOverride)
+        {
+            if (Config.Festival == null) Config.Festival = FestivalSettings.CreateDefault();
+            Config.Festival.StarryPhaseOverride = StarryThemeRenderer.NormalizePhaseOverride(phaseOverride);
+            FestivalEngine.ActiveSettings = Config.Festival;
+            _lastObservedStarryDay = StarryThemeRenderer.IsCurrentDay();
+            ThemeEngine.ClearStyleCache();
+            AppDataStore.Save(Config);
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            UpdateTrayIconColor();
+            NotifySettingsChanged();
+        }
+
+        public void UpdateFestivalDecorScale(int percent, bool deferredSave)
+        {
+            if (Config.Festival == null) Config.Festival = FestivalSettings.CreateDefault();
+            int normalized = FestivalEngine.NormalizeDecorScalePercent(percent);
+            if (Config.Festival.DecorScalePercent == normalized && deferredSave) return;
+            Config.Festival.DecorScalePercent = normalized;
+            FestivalEngine.ActiveSettings = Config.Festival;
+            if (deferredSave) AppDataStore.SaveDeferred(Config, 250);
+            else AppDataStore.Save(Config);
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+        }
+
+        private void StartStarryPhaseMonitor()
+        {
+            _lastObservedStarryDay = StarryThemeRenderer.IsCurrentDay();
+            if (_starryPhaseTimer != null) return;
+            _starryPhaseTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
+            _starryPhaseTimer.Interval = TimeSpan.FromSeconds(60);
+            _starryPhaseTimer.Tick += delegate
+            {
+                if (!StarryThemeRenderer.IsStarryActive()) return;
+                bool nowDay = StarryThemeRenderer.IsCurrentDay();
+                if (nowDay == _lastObservedStarryDay) return;
+                _lastObservedStarryDay = nowDay;
+                ThemeEngine.ClearStyleCache();
+                ApplyThemeToAllDocks();
+                if (_boxWin != null) _boxWin.ApplyTheme();
+                if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar)
+                {
+                    ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+                }
+                UpdateTrayIconColor();
+                NotifySettingsChanged();
+            };
+            _starryPhaseTimer.Start();
         }
 
         public void OpenSettingsWindow(int initialTab)
@@ -1815,6 +1874,11 @@ namespace GlassDesk
             if (Updater != null)
             {
                 Updater.StopScheduler();
+            }
+            if (_starryPhaseTimer != null)
+            {
+                _starryPhaseTimer.Stop();
+                _starryPhaseTimer = null;
             }
             if (forUpdateRestart)
             {

@@ -2273,6 +2273,62 @@ namespace GlassDesk
             cn["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2}（悬停预览，点击锁定）";
             tw["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2}（懸停預覽，點擊鎖定）";
             en["color_picker_swatch_tip"] = "#{0:X2}{1:X2}{2:X2} (Hover to preview, click to lock)";
+
+            // v1.7.0 Starry Day/Night theme (Obsidian Gold Armillary / Amethyst Crystal Crescent)
+            cn["fest_name_starry"] = "星空昼夜";
+            tw["fest_name_starry"] = "星空晝夜";
+            en["fest_name_starry"] = "Starry Cosmos";
+            cn["fest_mode_starry"] = "星空 · 昼夜流转（白昼黑金浑天仪 / 黑夜紫晶新月）";
+            tw["fest_mode_starry"] = "星空 · 晝夜流轉（白晝黑金渾天儀 / 黑夜紫晶新月）";
+            en["fest_mode_starry"] = "Starry Cosmos · Day Gold Armillary / Night Crystal Moon";
+            cn["set_fest_tile_starry"] = "星空 · 昼夜流转";
+            tw["set_fest_tile_starry"] = "星空 · 晝夜流轉";
+            en["set_fest_tile_starry"] = "Starry Cosmos";
+            cn["set_starry_card"] = "星空主题 · 昼夜视觉切换";
+            tw["set_starry_card"] = "星空主題 · 晝夜視覺切換";
+            en["set_starry_card"] = "Starry Cosmos · Day / Night Phase";
+            cn["set_starry_phase_label"] = "昼夜形态";
+            tw["set_starry_phase_label"] = "晝夜形態";
+            en["set_starry_phase_label"] = "Phase Mode";
+            cn["starry_mode_auto"] = "自动 (06:00–18:00)";
+            tw["starry_mode_auto"] = "自動 (06:00–18:00)";
+            en["starry_mode_auto"] = "Auto (06–18)";
+            cn["starry_mode_day"] = "预览白昼 · 黑金";
+            tw["starry_mode_day"] = "預覽白晝 · 黑金";
+            en["starry_mode_day"] = "Day · Gold";
+            cn["starry_mode_night"] = "预览黑夜 · 紫晶";
+            tw["starry_mode_night"] = "預覽黑夜 · 紫晶";
+            en["starry_mode_night"] = "Night · Crystal";
+            cn["starry_phase_day_short"] = "白昼黑金";
+            tw["starry_phase_day_short"] = "白晝黑金";
+            en["starry_phase_day_short"] = "Day Gold";
+            cn["starry_phase_night_short"] = "黑夜紫晶";
+            tw["starry_phase_night_short"] = "黑夜紫晶";
+            en["starry_phase_night_short"] = "Night Moon";
+            cn["starry_phase_day_full"] = "白昼 · 黑金浑天仪（3D 旋转刻度环 + 鎏金四芒星悬停 + 星轨玻璃文件夹）";
+            tw["starry_phase_day_full"] = "白晝 · 黑金渾天儀（3D 旋轉刻度環 + 鎏金四芒星懸停 + 星軌玻璃資料夾）";
+            en["starry_phase_day_full"] = "Day · Obsidian Gold Armillary (3D rings, golden starburst hover & orbital glass folders)";
+            cn["starry_phase_night_full"] = "黑夜 · 紫晶新月（多面水晶折射 + 飘逸星云丝带 + 紫晶菱星悬停 + 银河文件夹）";
+            tw["starry_phase_night_full"] = "黑夜 · 紫晶新月（多面水晶折射 + 飄逸星雲絲帶 + 紫晶菱星懸停 + 銀河資料夾）";
+            en["starry_phase_night_full"] = "Night · Amethyst Crystal Crescent (faceted moon, silk nebula ribbons & galaxy folders)";
+            cn["set_starry_phase_desc"] = "当前形态：{0}。点击切换按钮会自动启用星空主题，点击浑天仪或紫晶新月可触发宇宙彩蛋爆发。";
+            tw["set_starry_phase_desc"] = "目前形態：{0}。點擊切換按鈕會自動啟用星空主題，點擊渾天儀或紫晶新月可觸發宇宙彩蛋爆發。";
+            en["set_starry_phase_desc"] = "Active: {0}. Switching activates Starry Cosmos immediately. Click the armillary sphere or crystal moon for an interactive burst.";
+            cn["set_fest_scale_label"] = "饰件大小（默认 60% 最小精致档）";
+            tw["set_fest_scale_label"] = "飾件大小（預設 60% 最小精緻檔）";
+            en["set_fest_scale_label"] = "Ornament Size (Default 60% Minimal)";
+            cn["set_fest_scale_desc"] = "实时缩放外框饰件（60%–150%），每套主题仅最具代表性的主饰件微放大约 1.4×。若传送带紧贴屏幕顶部，顶部饰件会自动防裁切缩放。";
+            tw["set_fest_scale_desc"] = "即時縮放外框飾件（60%–150%），每套主題僅最具代表性的主飾件微放大約 1.4×。若傳送帶緊貼螢幕頂部，頂部飾件會自動防裁切縮放。";
+            en["set_fest_scale_desc"] = "Scale outer ornaments in real time (60%–150%). Only each theme's signature hero piece is slightly enlarged (~1.4x). Top pieces shrink gently near the top screen edge to avoid clipping.";
+            cn["fest_hero_hold_tip"] = "短按：星光特效 · 长按 0.55 秒：开启全屏 3D 粒子彩蛋秀";
+            tw["fest_hero_hold_tip"] = "短按：星光特效 · 長按 0.55 秒：開啟全螢幕 3D 粒子彩蛋秀";
+            en["fest_hero_hold_tip"] = "Click: sparkle burst · Hold 0.55s: full-screen 3D particle show";
+            cn["fest_creeper_tip"] = "点击引爆苦力怕！把图标炸飞到桌面弹跳（左键或 Esc 立即恢复）";
+            tw["fest_creeper_tip"] = "點擊引爆苦力怕！把圖示炸飛到桌面彈跳（左鍵或 Esc 立即恢復）";
+            en["fest_creeper_tip"] = "Click to trigger Creeper blast! Bounces icons across desktop (click or Esc to restore)";
+            cn["easter_exit_hint"] = "鼠标左键点击任意处或按 Esc 立即退出恢复";
+            tw["easter_exit_hint"] = "滑鼠左鍵點擊任意處或按 Esc 立即退出恢復";
+            en["easter_exit_hint"] = "Left-click anywhere or press Esc to exit and restore";
         }
 
         private static void PutV15(

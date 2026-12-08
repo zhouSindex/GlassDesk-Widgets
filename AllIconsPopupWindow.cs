@@ -699,10 +699,23 @@ namespace GlassDesk
                 ? CreateFrozenBrush(125, 255, 255, 255)
                 : CreateFrozenBrush(115, 70, 56, 102);
 
+            string fKey = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
+            bool isStarry = StarryThemeRenderer.IsStarryKey(fKey);
+            bool starryDay = isStarry && StarryThemeRenderer.IsCurrentDay();
+            if (_outerGlassBorder != null && starryDay && w > 20.0 && h > 20.0)
+            {
+                _outerGlassBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, w, h, 14.0);
+            }
+
             if (_laceBorderImg != null)
             {
                 bool isLace = ThemeEngine.IsLaceBorder(active);
-                if (isLace && w > 20.0 && h > 20.0)
+                if (isStarry && w > 20.0 && h > 20.0)
+                {
+                    _laceBorderImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(w, h, _popupCornerR, starryDay, true);
+                    _laceBorderImg.Visibility = Visibility.Visible;
+                }
+                else if (isLace && w > 20.0 && h > 20.0)
                 {
                     MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, followsFest);
                     _laceBorderImg.Source = ThemeEngine.BuildLaceBorderDrawing(
@@ -716,7 +729,6 @@ namespace GlassDesk
                 }
             }
 
-            string fKey = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
             bool hasFest = !string.Equals(fKey, "none", StringComparison.OrdinalIgnoreCase);
             _activeFestKey = hasFest ? fKey : "none";
             if (!fastDraft)
@@ -730,16 +742,28 @@ namespace GlassDesk
                     _festHeaderBar.Visibility = Visibility.Visible;
                     int itemCount = (_ownerDock.DockCfg.Items != null) ? _ownerDock.DockCfg.Items.Count : 0;
                     string fName = L.T("fest_name_" + fKey);
+                    if (isStarry)
+                    {
+                        fName = fName + " · " + L.T(starryDay ? "starry_phase_day_short" : "starry_phase_night_short");
+                    }
                     _festTitleText.Text = string.Format("{0}  ·  {1}", fName, L.F("popup_app_count", itemCount));
                     _festTitleText.Foreground = style.PrimaryTextBrush;
                     _festTitleText.Effect = style.TextShadowEffect;
                     _festPill.Background = style.ButtonRestBgBrush;
                     _festPill.BorderBrush = style.ButtonRestBorderBrush;
 
-                    string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
-                    string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
-                    _festEmblemL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
-                    _festEmblemR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
+                    if (isStarry)
+                    {
+                        _festEmblemL.Source = StarryThemeRenderer.GetMiniEmblem(starryDay, false);
+                        _festEmblemR.Source = StarryThemeRenderer.GetMiniEmblem(starryDay, true);
+                    }
+                    else
+                    {
+                        string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
+                        string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
+                        _festEmblemL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
+                        _festEmblemR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
+                    }
 
                     FestivalPalette fp = FestivalEngine.GetPalette(fKey);
                     MediaColor dc = (fp != null)
@@ -965,7 +989,7 @@ namespace GlassDesk
             TranslateTransform tf = new TranslateTransform(0, 0);
             root.RenderTransform = tf;
 
-            Grid inner = new Grid();
+            Grid inner = new Grid { ClipToBounds = false };
             Border highlight = new Border
             {
                 CornerRadius = new CornerRadius(12),
@@ -975,6 +999,12 @@ namespace GlassDesk
                 Margin = new Thickness(1)
             };
             inner.Children.Add(highlight);
+
+            StarryHoverOverlayElement starryHover = new StarryHoverOverlayElement
+            {
+                Margin = new Thickness(2, 2, 2, 6)
+            };
+            inner.Children.Add(starryHover);
 
             StackPanel sp = new StackPanel
             {
@@ -1026,13 +1056,24 @@ namespace GlassDesk
             {
                 if (_isReordering && _dragTile != tile) return;
                 AnimateScale(scale, 1.15, 130);
-                highlight.Background = TileHoverBg;
-                highlight.BorderBrush = TileHoverBorder;
+                if (StarryThemeRenderer.IsStarryKey(_activeFestKey))
+                {
+                    highlight.Background = TileRestBg;
+                    highlight.BorderBrush = TileRestBg;
+                    starryHover.SetState(true, StarryThemeRenderer.IsCurrentDay(), false);
+                }
+                else
+                {
+                    starryHover.SetState(false, false, false);
+                    highlight.Background = TileHoverBg;
+                    highlight.BorderBrush = TileHoverBorder;
+                }
             };
             root.MouseLeave += delegate
             {
                 if (_isReordering && _dragTile == tile) return;
                 AnimateScale(scale, 1.0, 150);
+                starryHover.SetState(false, false, false);
                 highlight.Background = TileRestBg;
                 highlight.BorderBrush = TileRestBg;
             };

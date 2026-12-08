@@ -221,6 +221,7 @@ namespace GlassDesk
     {
         public static readonly string[] AllFestivalKeys = new string[]
         {
+            "starry",
             "spring_festival",
             "new_year",
             "valentine",
@@ -233,6 +234,20 @@ namespace GlassDesk
         };
 
         public static FestivalSettings ActiveSettings { get; set; }
+
+        public static int NormalizeDecorScalePercent(int pct)
+        {
+            if (pct <= 0) return 60;
+            if (pct < 60) return 60;
+            if (pct > 150) return 150;
+            return pct;
+        }
+
+        public static double GetDecorScaleFactor()
+        {
+            int pct = (ActiveSettings != null) ? NormalizeDecorScalePercent(ActiveSettings.DecorScalePercent) : 60;
+            return pct / 100.0;
+        }
 
         public static string DetectEffectiveRegion(FestivalSettings cfg)
         {
@@ -363,6 +378,10 @@ namespace GlassDesk
         {
             if (string.IsNullOrEmpty(key) || string.Equals(key, "none", StringComparison.OrdinalIgnoreCase)) return null;
 
+            if (StarryThemeRenderer.IsStarryKey(key))
+            {
+                return StarryThemeRenderer.CreatePalette(StarryThemeRenderer.IsCurrentDay());
+            }
             if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
             {
                 return MakePalette("christmas", 16, 60, 46, 32, 92, 68, 240, 202, 114, 204, 46, 58,
@@ -599,6 +618,9 @@ namespace GlassDesk
         private double _naiwaCenterY = 0;
 
         private string _activeKey = "none";
+        private bool _starryIsDay = false;
+        private StarryAmbientHostElement _starryAmbient;
+        private double _starryAmbientAccum = 0.0;
         private double _width = 0;
         private double _height = 0;
         private double _cornerRadius = 10;
@@ -653,14 +675,17 @@ namespace GlassDesk
         public void Configure(string festivalKey, int opacityPercent, double width, double height, double cornerRadius, bool isFeathered)
         {
             string key = string.IsNullOrEmpty(festivalKey) ? "none" : festivalKey;
+            bool curStarryDay = StarryThemeRenderer.IsCurrentDay();
             bool needRebuild =
                 !string.Equals(key, _activeKey, StringComparison.OrdinalIgnoreCase) ||
+                (StarryThemeRenderer.IsStarryKey(key) && curStarryDay != _starryIsDay) ||
                 Math.Abs(width - _width) > 3.0 ||
                 Math.Abs(height - _height) > 3.0 ||
                 Math.Abs(cornerRadius - _cornerRadius) > 3.0 ||
                 (isFeathered != _isFeathered);
 
             _activeKey = key;
+            _starryIsDay = curStarryDay;
             _width = width;
             _height = height;
             _cornerRadius = cornerRadius;
@@ -713,12 +738,21 @@ namespace GlassDesk
             _naiwaHovered = false;
             _naiwaLightningOverlay = null;
             _naiwaLaughTimer = 0.0;
+            _starryAmbient = null;
+            _starryAmbientAccum = 0.0;
         }
 
         private void BuildScene(string key, double w, double h, double cornerRadius, bool isFeathered)
         {
             ClearAll();
-            if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
+            if (StarryThemeRenderer.IsStarryKey(key))
+            {
+                StarryAmbientHostElement host = new StarryAmbientHostElement();
+                host.Configure(w, h, StarryThemeRenderer.IsCurrentDay());
+                BgCanvas.Children.Add(host);
+                _starryAmbient = host;
+            }
+            else if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
                 BuildChristmasScene(w, h, cornerRadius, isFeathered);
             else if (string.Equals(key, "spring_festival", StringComparison.OrdinalIgnoreCase))
                 BuildSpringFestivalScene(w, h, cornerRadius, isFeathered);
@@ -3194,6 +3228,17 @@ namespace GlassDesk
         public void Tick(double dt, double elapsedSeconds)
         {
             if (!IsActive || BgCanvas.Visibility != Visibility.Visible) return;
+
+            if (_starryAmbient != null)
+            {
+                _starryAmbientAccum += dt;
+                if (_starryAmbientAccum >= 0.032)
+                {
+                    _starryAmbientAccum = 0.0;
+                    _starryAmbient.UpdateFrame(elapsedSeconds);
+                }
+                return;
+            }
 
             // Animate interactive Naiwa Thunder Laugh overdrive!
             if (_naiwaLaughTimer > 0.0)

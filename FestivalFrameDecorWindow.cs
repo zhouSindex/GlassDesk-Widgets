@@ -35,6 +35,7 @@ namespace GlassDesk
         public double Life;
         public double MaxLife;
         public bool IsText;
+        public bool IsRing;
     }
 
     internal static class FestivalEasterEggBurst
@@ -189,6 +190,36 @@ namespace GlassDesk
                 glyphs = new string[] { "■", "◆", "●", "✦" };
                 gravity = 160.0;
             }
+            else if (k == "starry")
+            {
+                bool isDay = StarryThemeRenderer.IsCurrentDay();
+                if (isDay)
+                {
+                    colors = new MediaColor[]
+                    {
+                        MediaColor.FromRgb(255, 244, 204),
+                        MediaColor.FromRgb(255, 212, 114),
+                        MediaColor.FromRgb(224, 174, 78),
+                        MediaColor.FromRgb(255, 252, 238)
+                    };
+                    words = new string[] { "✦", "Solstice", "Orbit ✦", "✧" };
+                    glyphs = new string[] { "✦", "✧", "●", "◆" };
+                    gravity = 42.0;
+                }
+                else
+                {
+                    colors = new MediaColor[]
+                    {
+                        MediaColor.FromRgb(255, 248, 255),
+                        MediaColor.FromRgb(214, 152, 255),
+                        MediaColor.FromRgb(252, 168, 242),
+                        MediaColor.FromRgb(166, 198, 255)
+                    };
+                    words = new string[] { "✦", "Nebula", "Lunar ☾", "✧" };
+                    glyphs = new string[] { "✦", "✧", "◆", "●" };
+                    gravity = 36.0;
+                }
+            }
             else
             {
                 colors = new MediaColor[]
@@ -268,7 +299,84 @@ namespace GlassDesk
                 });
             }
 
-            // Cute rising floating caption toast (e.g. "福", "Merry!", "Tsss... +XP!")
+            bool isFlagshipHero =
+                (string.Equals(k, "christmas", StringComparison.OrdinalIgnoreCase) && string.Equals(tagHint, "tree", StringComparison.OrdinalIgnoreCase)) ||
+                (string.Equals(k, "spring_festival", StringComparison.OrdinalIgnoreCase) && string.Equals(tagHint, "dragon", StringComparison.OrdinalIgnoreCase)) ||
+                (string.Equals(k, "minecraft", StringComparison.OrdinalIgnoreCase) && string.Equals(tagHint, "creeper", StringComparison.OrdinalIgnoreCase)) ||
+                string.Equals(k, "starry", StringComparison.OrdinalIgnoreCase);
+
+            if (isFlagshipHero)
+            {
+                // Luminous expanding shockwave ring + extra glowing sparks (NO plain text pill bubble!)
+                double ringSz = compact ? 38.0 : 54.0;
+                MediaColor ringCol = colors[0];
+                Ellipse ring = new Ellipse
+                {
+                    Width = ringSz,
+                    Height = ringSz,
+                    Stroke = new SolidColorBrush(MediaColor.FromArgb(230, ringCol.R, ringCol.G, ringCol.B)),
+                    StrokeThickness = compact ? 2.2 : 3.0,
+                    Fill = null,
+                    IsHitTestVisible = false
+                };
+                TranslateTransform rPos = new TranslateTransform(originX - ringSz * 0.5, originY - ringSz * 0.5);
+                ScaleTransform rSc = new ScaleTransform(0.28, 0.28, ringSz * 0.5, ringSz * 0.5);
+                TransformGroup rTg = new TransformGroup();
+                rTg.Children.Add(rSc);
+                rTg.Children.Add(rPos);
+                ring.RenderTransform = rTg;
+                hostCanvas.Children.Add(ring);
+                pool.Add(new FestivalBurstParticle
+                {
+                    Visual = ring,
+                    Pos = rPos,
+                    Scale = rSc,
+                    X = originX - ringSz * 0.5,
+                    Y = originY - ringSz * 0.5,
+                    Life = 0.52,
+                    MaxLife = 0.52,
+                    IsRing = true
+                });
+
+                // Second delicate inner star-halo burst for richer visual flair
+                int extra = compact ? 6 : 12;
+                for (int e = 0; e < extra; e++)
+                {
+                    double ang = (e / (double)extra) * Math.PI * 2.0 + Rng.NextDouble() * 0.25;
+                    double spd = (42.0 + Rng.NextDouble() * 98.0) * speedScale;
+                    MediaColor ec = colors[e % colors.Length];
+                    double rDot = 4.0 + Rng.NextDouble() * 4.5;
+                    RadialGradientBrush orbBr = new RadialGradientBrush(
+                        MediaColor.FromArgb(245, 255, 252, 246),
+                        MediaColor.FromArgb(0, ec.R, ec.G, ec.B));
+                    orbBr.Freeze();
+                    Ellipse orb = new Ellipse { Width = rDot * 2.2, Height = rDot * 2.2, Fill = orbBr, IsHitTestVisible = false };
+                    TranslateTransform ep = new TranslateTransform(originX - rDot, originY - rDot);
+                    ScaleTransform es = new ScaleTransform(1.0, 1.0, rDot, rDot);
+                    TransformGroup etg = new TransformGroup();
+                    etg.Children.Add(es); etg.Children.Add(ep);
+                    orb.RenderTransform = etg;
+                    hostCanvas.Children.Add(orb);
+                    double ml = 0.65 + Rng.NextDouble() * 0.45;
+                    pool.Add(new FestivalBurstParticle
+                    {
+                        Visual = orb,
+                        Pos = ep,
+                        Scale = es,
+                        X = originX - rDot,
+                        Y = originY - rDot,
+                        Vx = Math.Cos(ang) * spd,
+                        Vy = Math.Sin(ang) * spd - 16.0,
+                        Gravity = gravity * 0.45,
+                        Drag = 0.95,
+                        Life = ml,
+                        MaxLife = ml
+                    });
+                }
+                return;
+            }
+
+            // Cute rising floating caption toast for secondary/supporting props
             string caption = words[Rng.Next(words.Length)];
             MediaColor txtCol = colors[0];
             SolidColorBrush txtBr = new SolidColorBrush(txtCol);
@@ -333,6 +441,15 @@ namespace GlassDesk
                     continue;
                 }
                 double frac = p.Life / p.MaxLife;
+                if (p.IsRing)
+                {
+                    double prog = 1.0 - frac;
+                    double rs = 0.28 + (1.0 - (1.0 - prog) * (1.0 - prog)) * 2.15;
+                    p.Scale.ScaleX = rs;
+                    p.Scale.ScaleY = rs;
+                    p.Visual.Opacity = frac * frac * 0.92;
+                    continue;
+                }
                 p.Vy += p.Gravity * dt;
                 if (!p.IsText)
                 {
@@ -370,11 +487,11 @@ namespace GlassDesk
 
     internal class FestivalFrameDecorWindow : Window
     {
-        // Generous safety margins so NO 3D figurine, tassel, glow halo, sway arc, or Easter egg burst is EVER clipped!
-        public const double PadTop = 82.0;
-        public const double PadLeft = 72.0;
-        public const double PadRight = 72.0;
-        public const double PadBottom = 48.0;
+        // Generous safety margins for 60%-150% scale, glow halos, charge rings, and Easter egg bursts
+        public const double PadTop = 148.0;
+        public const double PadLeft = 112.0;
+        public const double PadRight = 112.0;
+        public const double PadBottom = 96.0;
 
         private class AnimProp
         {
@@ -403,12 +520,54 @@ namespace GlassDesk
         private bool _allowClose = false;
 
         private string _activeKey = "none";
+        private bool _starryIsDay = false;
+        private StarryDecorHostElement _starryDecorHost;
+        private double _starryClickBoost = 0.0;
+        private double _starryFrameAccum = 0.0;
         private double _hostW = 0;
         private double _hostH = 0;
         private double _hostCorner = 10;
         private bool _isFeathered = false;
         private double _topScale = 1.0;
+        private double _userScale = 0.60;
         private int _opacityPercent = 32;
+
+        // Flagship hero interactive callbacks (host provides icon capture/restore for Creeper blast!)
+        private Func<List<BlastIconSnapshot>> _captureBlastIcons;
+        private Action _restoreBlastIcons;
+        private Action _wakeHostLoop;
+
+        // Self-contained high-FPS timer active ONLY during 0.55s long-press charge or 0.70s Creeper fuse (0% idle CPU!)
+        private System.Windows.Threading.DispatcherTimer _heroActionTimer;
+        private System.Diagnostics.Stopwatch _heroActionSw;
+        private double _heroActionLastSec = 0.0;
+
+        // Long-press circular charge ring state (Christmas tree / Dragon / Starry Armillary / Starry Crescent)
+        private const double HoldTriggerSeconds = 0.55;
+        private bool _holdActive = false;
+        private bool _holdFired = false;
+        private double _holdElapsed = 0.0;
+        private double _holdCx = 0.0, _holdCy = 0.0, _holdRadius = 28.0;
+        private EasterEggShowKind _holdShowKind;
+        private UIElement _holdSourceEl;
+        private AnimProp _holdAnimProp;
+        private MediaColor _holdRingColor;
+        private Ellipse _chargeRingBg;
+        private MediaPath _chargeRingArc;
+
+        // Minecraft Creeper 0.70s hiss/flash/swell fuse state
+        private const double CreeperFuseSeconds = 0.70;
+        private bool _creeperFuseActive = false;
+        private double _creeperFuseElapsed = 0.0;
+        private double _creeperCx = 0.0, _creeperCy = 0.0;
+        private AnimProp _creeperProp;
+
+        public void SetBlastTargetCallbacks(Func<List<BlastIconSnapshot>> captureCb, Action restoreCb, Action wakeHostLoop)
+        {
+            _captureBlastIcons = captureCb;
+            _restoreBlastIcons = restoreCb;
+            _wakeHostLoop = wakeHostLoop;
+        }
 
         private List<AnimProp> _animProps = new List<AnimProp>();
         private List<FestivalBurstParticle> _burstParticles = new List<FestivalBurstParticle>();
@@ -418,11 +577,12 @@ namespace GlassDesk
         private TranslateTransform _naiwaPeekShake;
         private ScaleTransform _naiwaPeekScale;
         private FrameworkElement _naiwaBoltCrown;
+        private double _naiwaBaseScale = 1.0;
         private double _naiwaLaughTimer = 0.0;
         private int _naiwaPoseToggle = 0;
 
         public IntPtr Handle { get { return _hwnd; } }
-        public bool HasActiveBurst { get { return _burstParticles.Count > 0; } }
+        public bool HasActiveBurst { get { return _burstParticles.Count > 0 || _starryClickBoost > 0.01 || _holdActive || _creeperFuseActive; } }
 
         public FestivalFrameDecorWindow()
         {
@@ -490,6 +650,10 @@ namespace GlassDesk
 
         public void ForceClose()
         {
+            CancelHoldCharge(false);
+            CancelCreeperFuse();
+            if (_heroActionTimer != null) { _heroActionTimer.Stop(); _heroActionTimer = null; }
+            FestivalEasterEggStageWindow.CancelActiveImmediately();
             NaiwaAudioPlayer.OnThunderLaughTriggered -= HandleNaiwaLaugh;
             _allowClose = true;
             Close();
@@ -564,9 +728,11 @@ namespace GlassDesk
                 Forms.Screen scr = Forms.Screen.FromPoint(pt);
                 double screenTopDip = scr.Bounds.Top / dpiY;
                 double availTop = hostTop - screenTopDip;
-                if (availTop >= 62.0) return 1.0;
-                if (availTop <= 18.0) return 0.0; // Dock flush against top edge: hide oversized top crown to prevent chopping!
-                return Math.Max(0.48, Math.Min(1.0, (availTop - 4.0) / 58.0));
+                double userScale = FestivalEngine.GetDecorScaleFactor();
+                double needTop = 86.0 * userScale;
+                if (availTop >= needTop) return 1.0;
+                if (availTop <= 14.0) return 0.0; // Dock flush against top edge: hide oversized top crown to prevent chopping!
+                return Math.Max(0.28, Math.Min(1.0, (availTop - 2.0) / Math.Max(28.0, needTop - 6.0)));
             }
             catch
             {
@@ -608,21 +774,27 @@ namespace GlassDesk
             }
 
             double nextTopScale = Math.Round(ComputeSafeTopScale(hostLeft, hostTop, hostW) * 20.0) / 20.0;
+            double nextUserScale = FestivalEngine.GetDecorScaleFactor();
+            bool curStarryDay = StarryThemeRenderer.IsCurrentDay();
             bool needRebuild =
                 !string.Equals(key, _activeKey, StringComparison.OrdinalIgnoreCase) ||
+                (StarryThemeRenderer.IsStarryKey(key) && curStarryDay != _starryIsDay) ||
                 Math.Abs(hostW - _hostW) > 3.0 ||
                 Math.Abs(hostH - _hostH) > 3.0 ||
                 Math.Abs(hostCornerRadius - _hostCorner) > 3.0 ||
-                Math.Abs(nextTopScale - _topScale) > 0.08 ||
+                Math.Abs(nextTopScale - _topScale) > 0.04 ||
+                Math.Abs(nextUserScale - _userScale) > 0.01 ||
                 (_isFeathered != isFeathered) ||
                 _canvas.Children.Count == 0;
 
             _activeKey = key;
+            _starryIsDay = curStarryDay;
             _hostW = hostW;
             _hostH = hostH;
             _hostCorner = hostCornerRadius;
             _isFeathered = isFeathered;
             _topScale = nextTopScale;
+            _userScale = nextUserScale;
 
             double targetW = hostW + PadLeft + PadRight;
             double targetH = hostH + PadTop + PadBottom;
@@ -671,9 +843,11 @@ namespace GlassDesk
             if (Math.Abs(Top - targetT) > 0.4) Top = targetT;
 
             double nextTopScale = Math.Round(ComputeSafeTopScale(hostLeft, hostTop, _hostW) * 20.0) / 20.0;
-            if (Math.Abs(nextTopScale - _topScale) > 0.12 && _hostW >= 60)
+            double nextUserScale = FestivalEngine.GetDecorScaleFactor();
+            if ((Math.Abs(nextTopScale - _topScale) > 0.05 || Math.Abs(nextUserScale - _userScale) > 0.01) && _hostW >= 60)
             {
                 _topScale = nextTopScale;
+                _userScale = nextUserScale;
                 BuildDecorScene(_activeKey, _hostW, _hostH, _hostCorner, _isFeathered);
             }
 
@@ -774,7 +948,7 @@ namespace GlassDesk
                     double intensity = Math.Min(1.0, _naiwaLaughTimer / 0.8);
                     _naiwaPeekShake.X = Math.Sin(elapsed * 42.0) * 3.8 * intensity;
                     _naiwaPeekShake.Y = -Math.Abs(Math.Sin(elapsed * 26.0)) * 5.5 * intensity;
-                    double s = 1.0 + 0.14 * Math.Abs(Math.Sin(elapsed * 20.0)) * intensity;
+                    double s = (1.0 + 0.14 * Math.Abs(Math.Sin(elapsed * 20.0)) * intensity) * _naiwaBaseScale;
                     _naiwaPeekScale.ScaleX = s;
                     _naiwaPeekScale.ScaleY = s;
                     if (_naiwaBoltCrown != null)
@@ -785,8 +959,8 @@ namespace GlassDesk
                     {
                         _naiwaPeekShake.X = 0;
                         _naiwaPeekShake.Y = 0;
-                        _naiwaPeekScale.ScaleX = 1.0;
-                        _naiwaPeekScale.ScaleY = 1.0;
+                        _naiwaPeekScale.ScaleX = _naiwaBaseScale;
+                        _naiwaPeekScale.ScaleY = _naiwaBaseScale;
                         if (_naiwaBoltCrown != null) _naiwaBoltCrown.Opacity = 0.52;
                         UpdateNaiwaPeekSprite();
                     }
@@ -794,8 +968,8 @@ namespace GlassDesk
                 else
                 {
                     _naiwaPeekShake.X = 0;
-                    _naiwaPeekShake.Y = Math.Sin(elapsed * 2.4) * 1.8;
-                    double breathe = 1.0 + 0.025 * Math.Sin(elapsed * 2.4);
+                    _naiwaPeekShake.Y = Math.Sin(elapsed * 2.4) * 1.8 * Math.Max(0.8, _naiwaBaseScale * 0.65);
+                    double breathe = (1.0 + 0.025 * Math.Sin(elapsed * 2.4)) * _naiwaBaseScale;
                     _naiwaPeekScale.ScaleX = breathe;
                     _naiwaPeekScale.ScaleY = breathe;
                     if (_naiwaBoltCrown != null)
@@ -805,11 +979,29 @@ namespace GlassDesk
                 }
             }
 
+            if (_starryDecorHost != null)
+            {
+                bool boosted = _starryClickBoost > 0.0;
+                if (boosted)
+                {
+                    _starryClickBoost = Math.Max(0.0, _starryClickBoost - dt * 0.92);
+                }
+                _starryFrameAccum += dt;
+                double minStep = boosted ? 0.016 : 0.024;
+                if (_starryFrameAccum >= minStep || (boosted && _starryClickBoost <= 0.0))
+                {
+                    _starryFrameAccum = 0.0;
+                    _starryDecorHost.UpdateFrame(elapsed, _starryClickBoost);
+                }
+            }
+
             FestivalEasterEggBurst.TickPool(_burstCanvas, _burstParticles, dt);
         }
 
         private void ClearScene()
         {
+            CancelHoldCharge(false);
+            CancelCreeperFuse();
             _canvas.Children.Clear();
             _burstCanvas.Children.Clear();
             _animProps.Clear();
@@ -818,11 +1010,235 @@ namespace GlassDesk
             _naiwaPeekShake = null;
             _naiwaPeekScale = null;
             _naiwaBoltCrown = null;
+            _starryDecorHost = null;
+            _starryClickBoost = 0.0;
+            _starryFrameAccum = 0.0;
+        }
+
+        private void EnsureHeroActionTimerRunning()
+        {
+            if (_heroActionTimer == null)
+            {
+                _heroActionTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render);
+                _heroActionTimer.Interval = TimeSpan.FromMilliseconds(15);
+                _heroActionTimer.Tick += OnHeroActionTimerTick;
+            }
+            if (_heroActionSw == null) _heroActionSw = System.Diagnostics.Stopwatch.StartNew();
+            else _heroActionSw.Restart();
+            _heroActionLastSec = 0.0;
+            if (!_heroActionTimer.IsEnabled) _heroActionTimer.Start();
+            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+        }
+
+        private void StopHeroActionTimerIfIdle()
+        {
+            if (!_holdActive && !_creeperFuseActive && _heroActionTimer != null && _heroActionTimer.IsEnabled)
+            {
+                _heroActionTimer.Stop();
+            }
+        }
+
+        private void OnHeroActionTimerTick(object sender, EventArgs e)
+        {
+            if (_heroActionSw == null) return;
+            double now = _heroActionSw.Elapsed.TotalSeconds;
+            double dt = Math.Max(0.004, Math.Min(0.05, now - _heroActionLastSec));
+            _heroActionLastSec = now;
+
+            if (_holdActive)
+            {
+                _holdElapsed += dt;
+                double prog = Math.Min(1.0, _holdElapsed / HoldTriggerSeconds);
+                UpdateChargeRingVisual(prog);
+                if (_holdAnimProp != null && _holdAnimProp.Scale != null)
+                {
+                    double pulse = 1.0 + prog * 0.22 + Math.Sin(now * 28.0) * 0.025 * prog;
+                    _holdAnimProp.CurScale = pulse;
+                    _holdAnimProp.Scale.ScaleX = pulse;
+                    _holdAnimProp.Scale.ScaleY = pulse;
+                }
+                if (_holdShowKind == EasterEggShowKind.StarryDayArmillary || _holdShowKind == EasterEggShowKind.StarryNightGalaxy)
+                {
+                    _starryClickBoost = Math.Max(_starryClickBoost, 0.25 + prog * 0.95);
+                }
+                if (prog >= 1.0)
+                {
+                    EasterEggShowKind kind = _holdShowKind;
+                    double cx = _holdCx, cy = _holdCy;
+                    _holdFired = true;
+                    CancelHoldCharge(true);
+                    string tag = (kind == EasterEggShowKind.ChristmasTree) ? "tree"
+                        : ((kind == EasterEggShowKind.SpringDragon) ? "dragon"
+                        : ((kind == EasterEggShowKind.StarryDayArmillary) ? "armillary" : "crescent"));
+                    FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, cx, cy, tag, false);
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                    FestivalEasterEggStageWindow.LaunchParticleShow(kind, Left + cx, Top + cy);
+                }
+            }
+
+            if (_creeperFuseActive)
+            {
+                _creeperFuseElapsed += dt;
+                double prog = Math.Min(1.0, _creeperFuseElapsed / CreeperFuseSeconds);
+                if (_creeperProp != null)
+                {
+                    double swell = 1.0 + prog * prog * 0.44 + Math.Sin(now * 44.0) * 0.04;
+                    if (_creeperProp.Scale != null)
+                    {
+                        _creeperProp.CurScale = swell;
+                        _creeperProp.Scale.ScaleX = swell;
+                        _creeperProp.Scale.ScaleY = swell;
+                    }
+                    if (_creeperProp.Sway != null)
+                    {
+                        _creeperProp.Sway.Angle = Math.Sin(now * (36.0 + prog * 45.0)) * (4.0 + prog * 11.0);
+                    }
+                    if (_creeperProp.FlashOverlay != null)
+                    {
+                        // Authentic accelerating Minecraft Creeper white fuse blink!
+                        double freq = 14.0 + prog * 34.0;
+                        _creeperProp.FlashOverlay.Opacity = (Math.Sin(now * freq) > 0.0 || prog > 0.86) ? (0.55 + prog * 0.38) : 0.0;
+                    }
+                }
+                if (prog >= 1.0)
+                {
+                    double bx = _creeperCx, by = _creeperCy;
+                    CancelCreeperFuse();
+                    TriggerCreeperExplosionNow(bx, by);
+                }
+            }
+
+            StopHeroActionTimerIfIdle();
+        }
+
+        private void StartHoldCharge(UIElement sourceEl, AnimProp animProp, EasterEggShowKind kind, double cx, double cy, double radius, MediaColor ringColor)
+        {
+            if (FestivalEasterEggStageWindow.IsAnyActive) return;
+            CancelHoldCharge(false);
+            _holdActive = true;
+            _holdFired = false;
+            _holdElapsed = 0.0;
+            _holdCx = cx;
+            _holdCy = cy;
+            _holdRadius = Math.Max(22.0, Math.Min(68.0, radius));
+            _holdShowKind = kind;
+            _holdSourceEl = sourceEl;
+            _holdAnimProp = animProp;
+            _holdRingColor = ringColor;
+            try { if (sourceEl != null) sourceEl.CaptureMouse(); } catch { }
+
+            _chargeRingBg = new Ellipse
+            {
+                Width = _holdRadius * 2.0,
+                Height = _holdRadius * 2.0,
+                Stroke = new SolidColorBrush(MediaColor.FromArgb(125, 16, 18, 28)),
+                StrokeThickness = 4.2,
+                Fill = null,
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(_chargeRingBg, _holdCx - _holdRadius);
+            Canvas.SetTop(_chargeRingBg, _holdCy - _holdRadius);
+            _burstCanvas.Children.Add(_chargeRingBg);
+
+            _chargeRingArc = new MediaPath
+            {
+                Stroke = new SolidColorBrush(MediaColor.FromArgb(245, _holdRingColor.R, _holdRingColor.G, _holdRingColor.B)),
+                StrokeThickness = 3.2,
+                StrokeStartLineCap = PenLineCap.Round,
+                StrokeEndLineCap = PenLineCap.Round,
+                IsHitTestVisible = false
+            };
+            _burstCanvas.Children.Add(_chargeRingArc);
+            UpdateChargeRingVisual(0.03);
+            EnsureHeroActionTimerRunning();
+        }
+
+        private void UpdateChargeRingVisual(double progress)
+        {
+            if (_chargeRingArc == null) return;
+            double p = Math.Max(0.01, Math.Min(0.999, progress));
+            double startAng = -Math.PI * 0.5;
+            double endAng = startAng + p * Math.PI * 2.0;
+            double x0 = _holdCx + Math.Cos(startAng) * _holdRadius;
+            double y0 = _holdCy + Math.Sin(startAng) * _holdRadius;
+            double x1 = _holdCx + Math.Cos(endAng) * _holdRadius;
+            double y1 = _holdCy + Math.Sin(endAng) * _holdRadius;
+            StreamGeometry sg = new StreamGeometry();
+            using (StreamGeometryContext ctx = sg.Open())
+            {
+                ctx.BeginFigure(new MediaPoint(x0, y0), false, false);
+                ctx.ArcTo(new MediaPoint(x1, y1), new Size(_holdRadius, _holdRadius), 0.0, p > 0.5, SweepDirection.Clockwise, true, false);
+            }
+            sg.Freeze();
+            _chargeRingArc.Data = sg;
+        }
+
+        private void CancelHoldCharge(bool keepFiredFlag)
+        {
+            if (_holdSourceEl != null)
+            {
+                try { if (_holdSourceEl.IsMouseCaptured) _holdSourceEl.ReleaseMouseCapture(); } catch { }
+            }
+            if (_chargeRingBg != null) { _burstCanvas.Children.Remove(_chargeRingBg); _chargeRingBg = null; }
+            if (_chargeRingArc != null) { _burstCanvas.Children.Remove(_chargeRingArc); _chargeRingArc = null; }
+            if (_holdAnimProp != null && _holdAnimProp.Scale != null)
+            {
+                _holdAnimProp.CurScale = 1.0;
+                _holdAnimProp.Scale.ScaleX = 1.0;
+                _holdAnimProp.Scale.ScaleY = 1.0;
+            }
+            _holdActive = false;
+            if (!keepFiredFlag) _holdFired = false;
+            _holdSourceEl = null;
+            _holdAnimProp = null;
+            StopHeroActionTimerIfIdle();
+        }
+
+        private void StartCreeperFuse(AnimProp ap, double cx, double cy)
+        {
+            if (_creeperFuseActive || FestivalEasterEggStageWindow.IsAnyActive) return;
+            _creeperFuseActive = true;
+            _creeperFuseElapsed = 0.0;
+            _creeperProp = ap;
+            _creeperCx = cx;
+            _creeperCy = cy;
+            EasterEggSoundSynth.PlayCreeperHiss();
+            EnsureHeroActionTimerRunning();
+        }
+
+        private void CancelCreeperFuse()
+        {
+            if (_creeperProp != null)
+            {
+                if (_creeperProp.FlashOverlay != null) _creeperProp.FlashOverlay.Opacity = 0.0;
+                if (_creeperProp.Scale != null) { _creeperProp.CurScale = 1.0; _creeperProp.Scale.ScaleX = 1.0; _creeperProp.Scale.ScaleY = 1.0; }
+                if (_creeperProp.Sway != null) _creeperProp.Sway.Angle = 0.0;
+            }
+            _creeperFuseActive = false;
+            _creeperProp = null;
+            StopHeroActionTimerIfIdle();
+        }
+
+        private void TriggerCreeperExplosionNow(double localCx, double localCy)
+        {
+            FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "minecraft", localCx, localCy, "creeper", false);
+            if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+            List<BlastIconSnapshot> snaps = null;
+            if (_captureBlastIcons != null)
+            {
+                try { snaps = _captureBlastIcons(); } catch { snaps = null; }
+            }
+            FestivalEasterEggStageWindow.LaunchCreeperBlast(Left + localCx, Top + localCy, snaps, _restoreBlastIcons);
         }
 
         private double TopSz(double basePx)
         {
-            return Math.Round(basePx * _topScale);
+            return Math.Min(PadTop - 6.0, Math.Round(basePx * _userScale * _topScale));
+        }
+
+        private double SideSz(double basePx)
+        {
+            return Math.Min(PadLeft - 8.0, Math.Round(basePx * _userScale));
         }
 
         private MediaImage AddSpriteProp(
@@ -847,13 +1263,18 @@ namespace GlassDesk
             double px = drawW * 0.5;
             double py = pivotTop ? 2.0 : drawH * 0.88;
 
+            bool isHeroHoldTree = string.Equals(_activeKey, "christmas", StringComparison.OrdinalIgnoreCase) && string.Equals(easterTag, "tree", StringComparison.OrdinalIgnoreCase);
+            bool isHeroHoldDragon = string.Equals(_activeKey, "spring_festival", StringComparison.OrdinalIgnoreCase) && string.Equals(easterTag, "dragon", StringComparison.OrdinalIgnoreCase);
+            bool isHeroCreeper = string.Equals(_activeKey, "minecraft", StringComparison.OrdinalIgnoreCase) && string.Equals(easterTag, "creeper", StringComparison.OrdinalIgnoreCase);
+            string tipKey = isHeroCreeper ? "fest_creeper_tip" : ((isHeroHoldTree || isHeroHoldDragon) ? "fest_hero_hold_tip" : "fest_easter_tip");
+
             Grid holder = new Grid
             {
                 Width = drawW,
                 Height = drawH,
                 Background = null,
                 Cursor = Cursors.Hand,
-                ToolTip = L.T("fest_easter_tip")
+                ToolTip = L.T(tipKey)
             };
 
             MediaImage img = new MediaImage
@@ -918,14 +1339,56 @@ namespace GlassDesk
             string capturedTag = easterTag;
             holder.MouseEnter += delegate { ap.IsHovered = true; };
             holder.MouseLeave += delegate { ap.IsHovered = false; };
-            holder.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
-            holder.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            if (isHeroCreeper)
             {
-                ev.Handled = true;
-                ap.BoostTimer = 0.85;
-                ap.BoostSwayDir = -ap.BoostSwayDir;
-                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, burstX, burstY, capturedTag, false);
-            };
+                holder.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
+                {
+                    ev.Handled = true;
+                    StartCreeperFuse(ap, burstX, burstY);
+                };
+                holder.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+            }
+            else if (isHeroHoldTree || isHeroHoldDragon)
+            {
+                EasterEggShowKind showKind = isHeroHoldTree ? EasterEggShowKind.ChristmasTree : EasterEggShowKind.SpringDragon;
+                MediaColor ringCol = isHeroHoldTree ? MediaColor.FromRgb(118, 255, 178) : MediaColor.FromRgb(255, 212, 84);
+                double ringRad = Math.Max(drawW, drawH) * 0.56;
+                holder.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
+                {
+                    ev.Handled = true;
+                    StartHoldCharge(holder, ap, showKind, burstX, burstY, ringRad, ringCol);
+                };
+                holder.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+                {
+                    ev.Handled = true;
+                    bool alreadyFired = _holdFired;
+                    CancelHoldCharge(false);
+                    if (!alreadyFired)
+                    {
+                        ap.BoostTimer = 0.85;
+                        ap.BoostSwayDir = -ap.BoostSwayDir;
+                        EasterEggSoundSynth.PlayMiniSparkle();
+                        FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, burstX, burstY, capturedTag, false);
+                        if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                    }
+                };
+                holder.LostMouseCapture += delegate
+                {
+                    if (_holdActive && _holdSourceEl == holder) CancelHoldCharge(false);
+                };
+            }
+            else
+            {
+                holder.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
+                holder.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+                {
+                    ev.Handled = true;
+                    ap.BoostTimer = 0.85;
+                    ap.BoostSwayDir = -ap.BoostSwayDir;
+                    FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, burstX, burstY, capturedTag, false);
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                };
+            }
             return img;
         }
 
@@ -980,19 +1443,89 @@ namespace GlassDesk
                 BuildNaiwaFrameProps(ox, oy, w, h, inset);
             else if (string.Equals(key, "minecraft", StringComparison.OrdinalIgnoreCase))
                 BuildMinecraftFrameProps(ox, oy, w, h, inset);
+            else if (StarryThemeRenderer.IsStarryKey(key))
+                BuildStarryFrameProps(ox, oy, w, h, cornerRadius);
 
-            if (h > 220.0)
+            if (h > 220.0 && !StarryThemeRenderer.IsStarryKey(key))
             {
                 BuildTallSideProps(key, ox, oy, w, h);
             }
         }
 
+        private void BuildStarryFrameProps(double ox, double oy, double w, double h, double cornerRadius)
+        {
+            bool isDay = StarryThemeRenderer.IsCurrentDay();
+            bool isBox = h > 210.0;
+
+            StarryDecorHostElement host = new StarryDecorHostElement();
+            host.Configure(ox, oy, w, h, cornerRadius, isDay, _topScale, isBox, _userScale);
+            Canvas.SetLeft(host, 0);
+            Canvas.SetTop(host, 0);
+            _canvas.Children.Add(host);
+            _starryDecorHost = host;
+
+            // Invisible alpha=1 clickable hit target over the hero 3D Armillary Sphere / Crystal Crescent Moon (short-click sparkle / long-press 3D show!)
+            if (!isBox && _topScale <= 0.05) return;
+            double hitCx, hitCy, hitD, heroR;
+            if (!isBox)
+            {
+                double heroScale = Math.Max(0.38, _topScale) * _userScale;
+                heroR = isDay ? Math.Min(60.0, 38.0 * heroScale) : Math.Min(56.0, 35.0 * heroScale);
+                hitD = Math.Max(36.0, heroR * 2.3);
+                hitCx = isDay ? (ox + 46.0) : (ox + 34.0);
+                hitCy = isDay ? (oy - heroR * 0.40) : (oy - heroR * 0.38);
+            }
+            else
+            {
+                heroR = isDay ? Math.Min(48.0, 30.0 * _userScale) : Math.Min(48.0, 31.0 * _userScale);
+                hitD = Math.Max(42.0, heroR * 2.3);
+                hitCx = ox + w - 1.0;
+                hitCy = isDay ? (oy + h - 1.0) : (oy + h - 3.0);
+            }
+
+            Ellipse hitTarget = new Ellipse
+            {
+                Width = hitD,
+                Height = hitD,
+                Fill = new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0)),
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("fest_hero_hold_tip")
+            };
+            Canvas.SetLeft(hitTarget, hitCx - hitD * 0.5);
+            Canvas.SetTop(hitTarget, hitCy - hitD * 0.5);
+            EasterEggShowKind starryKind = isDay ? EasterEggShowKind.StarryDayArmillary : EasterEggShowKind.StarryNightGalaxy;
+            MediaColor starryRingCol = isDay ? MediaColor.FromRgb(255, 224, 128) : MediaColor.FromRgb(218, 154, 255);
+            hitTarget.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                StartHoldCharge(hitTarget, null, starryKind, hitCx, hitCy, Math.Max(24.0, heroR * 1.18), starryRingCol);
+            };
+            hitTarget.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                bool alreadyFired = _holdFired;
+                CancelHoldCharge(false);
+                if (!alreadyFired)
+                {
+                    _starryClickBoost = 1.0;
+                    EasterEggSoundSynth.PlayMiniSparkle();
+                    FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "starry", hitCx, hitCy, isDay ? "armillary" : "crescent", false);
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
+                }
+            };
+            hitTarget.LostMouseCapture += delegate
+            {
+                if (_holdActive && _holdSourceEl == hitTarget) CancelHoldCharge(false);
+            };
+            _canvas.Children.Add(hitTarget);
+        }
+
         private void BuildTallSideProps(string key, double ox, double oy, double w, double h)
         {
-            double lx = ox - 24.0;
-            double rx = ox + w + 24.0;
-            double y1 = oy + h * 0.24;
-            double y2 = oy + h * 0.52;
+            double lx = ox - SideSz(26);
+            double rx = ox + w + SideSz(26);
+            double y1 = oy + h * 0.26;
+            double y2 = oy + h * 0.54;
             double y3 = oy + h * 0.80;
 
             if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
@@ -1000,95 +1533,118 @@ namespace GlassDesk
                 AddVerticalFairyLights(ox - 5.0, oy + 42.0, oy + h - 40.0, 6, MediaColor.FromRgb(255, 224, 112), MediaColor.FromRgb(255, 92, 102));
                 AddVerticalFairyLights(ox + w + 5.0, oy + 42.0, oy + h - 40.0, 6, MediaColor.FromRgb(120, 228, 255), MediaColor.FromRgb(255, 224, 112));
 
-                AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", lx, y1, 30, 30, 0, 10.0, 3.0, 1.5, 0.4, false, false, "snow");
-                AddSpriteProp("GlassDesk.fest.xmas_stocking.png", lx, y2 + 16.0, 34, 34, -8, 6.5, 0, 2.1, 1.2, true, false, "stocking");
-                AddSpriteProp("GlassDesk.fest.xmas_gift.png", lx + 2.0, y3 + 18.0, 34, 34, -6, 2.2, 0, 1.8, 2.1, false, false, "gift");
-                AddSpriteProp("GlassDesk.fest.xmas_candy.png", lx + 2.0, oy + h + 8.0, 32, 32, -16, 3.5, 0, 1.7, 0.9, false, false, "candy");
+                AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", lx, y1 + 8.0, SideSz(30), SideSz(30), 0, 10.0, 3.0, 1.5, 0.4, false, false, "snow");
+                AddSpriteProp("GlassDesk.fest.xmas_stocking.png", lx, y2 + 16.0, SideSz(34), SideSz(34), -8, 6.5, 0, 2.1, 1.2, true, false, "stocking");
+                AddSpriteProp("GlassDesk.fest.xmas_gift.png", lx + 2.0, y3 + 18.0, SideSz(34), SideSz(34), -6, 2.2, 0, 1.8, 2.1, false, false, "gift");
+                AddSpriteProp("GlassDesk.fest.xmas_candy.png", lx + 2.0, oy + h + 8.0, SideSz(32), SideSz(32), -16, 3.5, 0, 1.7, 0.9, false, false, "candy");
 
-                AddSpriteProp("GlassDesk.fest.xmas_ball.png", rx, y1 + 14.0, 32, 32, 8, 7.0, 0, 2.3, 1.9, true, false, "ball");
-                AddSpriteProp("GlassDesk.fest.xmas_bell.png", rx, y2 + 14.0, 32, 32, 10, 6.5, 0, 2.0, 2.5, true, false, "bell");
-                AddSpriteProp("GlassDesk.fest.xmas_house.png", rx, y3 + 18.0, 38, 38, 3, 2.0, 0.8, 1.8, 0.7, false, false, "house");
-                AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", rx - 2.0, oy + h + 6.0, 28, 28, 0, 9.0, 2.5, 1.6, 1.4, false, false, "snow");
+                AddSpriteProp("GlassDesk.fest.xmas_ball.png", rx, y1 + 14.0, SideSz(32), SideSz(32), 8, 7.0, 0, 2.3, 1.9, true, false, "ball");
+                AddSpriteProp("GlassDesk.fest.xmas_bell.png", rx, y2 + 14.0, SideSz(32), SideSz(32), 10, 6.5, 0, 2.0, 2.5, true, false, "bell");
+                AddSpriteProp("GlassDesk.fest.xmas_house.png", rx, y3 + 18.0, SideSz(38), SideSz(38), 3, 2.0, 0.8, 1.8, 0.7, false, false, "house");
+                AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", rx - 2.0, oy + h + 6.0, SideSz(28), SideSz(28), 0, 9.0, 2.5, 1.6, 1.4, false, false, "snow");
             }
             else if (string.Equals(key, "spring_festival", StringComparison.OrdinalIgnoreCase))
             {
-                AddSpriteProp("GlassDesk.fest.sf_bamboo.png", lx, y1 + 16.0, 34, 34, -6, 2.8, 0, 1.7, 0.3, false, false, "bamboo");
-                AddSpriteProp("GlassDesk.fest.sf_firework.png", lx, y2 + 16.0, 34, 34, -10, 4.5, 0, 2.3, 0.8, false, false, "firework");
-                BuildHanging3DLantern(lx, y3 - 20.0, 1.5);
-                AddSpriteProp("GlassDesk.fest.sf_coins.png", lx + 2.0, oy + h + 6.0, 32, 32, -6, 2.0, 0, 1.9, 2.2, false, false, "coins");
+                // Positioned strictly below upper palace lanterns & festive couplet strips (zero overlap at any height/scale!)
+                double cs = Math.Max(0.65, Math.Min(1.35, _userScale));
+                double coupletTop = oy + Math.Min(h * 0.34, 10.0 + SideSz(68));
+                double coupletBot = coupletTop + Math.Round(58.0 * cs);
+                double spanStart = coupletBot + 10.0;
+                double spanEnd = oy + h + 8.0;
+                double avail = spanEnd - spanStart;
+                double propH = SideSz(34);
 
-                AddSpriteProp("GlassDesk.fest.sf_envelope.png", rx, y1 + 14.0, 32, 32, 10, 3.2, 0, 1.8, 1.3, false, false, "envelope");
-                BuildHanging3DLantern(rx, y2 - 18.0, 2.6);
-                AddSpriteProp("GlassDesk.fest.sf_gold.png", rx, y3 + 16.0, 34, 34, 5, 2.0, 0, 1.9, 0.9, false, false, "gold");
-                AddSpriteProp("GlassDesk.fest.sf_firecracker.png", rx, oy + h + 6.0, 34, 34, 8, 4.5, 0, 2.4, 0.5, true, false, "firecracker");
+                if (avail >= propH * 3.0 + 12.0)
+                {
+                    double step = (avail - propH) / 2.0;
+                    double r1 = spanStart + propH;
+                    double r2 = r1 + step;
+                    double r3 = spanEnd;
+                    AddSpriteProp("GlassDesk.fest.sf_bamboo.png", lx, r1, SideSz(34), SideSz(34), -6, 2.8, 0, 1.7, 0.3, false, false, "bamboo");
+                    AddSpriteProp("GlassDesk.fest.sf_firework.png", lx, r2, SideSz(34), SideSz(34), -10, 4.5, 0, 2.3, 0.8, false, false, "firework");
+                    AddSpriteProp("GlassDesk.fest.sf_coins.png", lx + 2.0, r3, SideSz(32), SideSz(32), -6, 2.0, 0, 1.9, 2.2, false, false, "coins");
+
+                    AddSpriteProp("GlassDesk.fest.sf_envelope.png", rx, r1, SideSz(32), SideSz(32), 10, 3.2, 0, 1.8, 1.3, false, false, "envelope");
+                    AddSpriteProp("GlassDesk.fest.sf_gold.png", rx, r2, SideSz(34), SideSz(34), 5, 2.0, 0, 1.9, 0.9, false, false, "gold");
+                    AddSpriteProp("GlassDesk.fest.sf_firecracker.png", rx, r3, SideSz(34), SideSz(34), 8, 4.5, 0, 2.4, 0.5, true, false, "firecracker");
+                }
+                else
+                {
+                    double r1 = Math.Max(spanStart + propH, spanEnd - propH - 10.0);
+                    double r2 = spanEnd;
+                    AddSpriteProp("GlassDesk.fest.sf_firework.png", lx, r1, SideSz(34), SideSz(34), -10, 4.5, 0, 2.3, 0.8, false, false, "firework");
+                    AddSpriteProp("GlassDesk.fest.sf_coins.png", lx + 2.0, r2, SideSz(32), SideSz(32), -6, 2.0, 0, 1.9, 2.2, false, false, "coins");
+
+                    AddSpriteProp("GlassDesk.fest.sf_gold.png", rx, r1, SideSz(34), SideSz(34), 5, 2.0, 0, 1.9, 0.9, false, false, "gold");
+                    AddSpriteProp("GlassDesk.fest.sf_firecracker.png", rx, r2, SideSz(34), SideSz(34), 8, 4.5, 0, 2.4, 0.5, true, false, "firecracker");
+                }
             }
             else if (string.Equals(key, "new_year", StringComparison.OrdinalIgnoreCase))
             {
                 AddVerticalFairyLights(ox - 5.0, oy + 48.0, oy + h - 44.0, 5, MediaColor.FromRgb(255, 220, 96), MediaColor.FromRgb(255, 134, 186));
                 AddVerticalFairyLights(ox + w + 5.0, oy + 48.0, oy + h - 44.0, 5, MediaColor.FromRgb(120, 212, 255), MediaColor.FromRgb(255, 220, 96));
 
-                AddSpriteProp("GlassDesk.fest.ny_balloon.png", lx, y1 + 16.0, 38, 38, -8, 4.5, 3.2, 1.8, 0.5, false, false, "balloon");
-                AddSpriteProp("GlassDesk.fest.ny_sparkles.png", lx, y2 + 12.0, 32, 32, 0, 5.0, 2.4, 2.3, 1.6, false, false, "sparkle");
-                AddSpriteProp("GlassDesk.fest.ny_champagne.png", lx, y3 + 18.0, 36, 36, -10, 3.5, 0, 2.0, 2.4, false, false, "champagne");
+                AddSpriteProp("GlassDesk.fest.ny_balloon.png", lx, y1 + 16.0, SideSz(38), SideSz(38), -8, 4.5, 3.2, 1.8, 0.5, false, false, "balloon");
+                AddSpriteProp("GlassDesk.fest.ny_sparkles.png", lx, y2 + 12.0, SideSz(32), SideSz(32), 0, 5.0, 2.4, 2.3, 1.6, false, false, "sparkle");
+                AddSpriteProp("GlassDesk.fest.ny_champagne.png", lx, y3 + 18.0, SideSz(36), SideSz(36), -10, 3.5, 0, 2.0, 2.4, false, false, "champagne");
 
-                AddSpriteProp("GlassDesk.fest.ny_sparkles.png", rx, y1 + 14.0, 30, 30, 0, 5.0, 2.6, 2.2, 1.2, false, false, "sparkle");
-                AddSpriteProp("GlassDesk.fest.sf_firework.png", rx, y2 + 16.0, 34, 34, 12, 4.0, 2.0, 2.0, 2.0, false, false, "firework");
-                AddSpriteProp("GlassDesk.fest.ny_popper.png", rx, y3 + 18.0, 36, 36, 12, 4.0, 0, 2.1, 0.9, false, false, "popper");
+                AddSpriteProp("GlassDesk.fest.ny_sparkles.png", rx, y1 + 14.0, SideSz(30), SideSz(30), 0, 5.0, 2.6, 2.2, 1.2, false, false, "sparkle");
+                AddSpriteProp("GlassDesk.fest.sf_firework.png", rx, y2 + 16.0, SideSz(34), SideSz(34), 12, 4.0, 2.0, 2.0, 2.0, false, false, "firework");
+                AddSpriteProp("GlassDesk.fest.ny_popper.png", rx, y3 + 18.0, SideSz(36), SideSz(36), 12, 4.0, 0, 2.1, 0.9, false, false, "popper");
             }
             else if (string.Equals(key, "valentine", StringComparison.OrdinalIgnoreCase))
             {
-                AddSpriteProp("GlassDesk.fest.val_balloon.png", lx, y1 + 14.0, 36, 36, -8, 4.5, 3.0, 1.8, 0.4, false, false, "balloon");
-                AddSpriteProp("GlassDesk.fest.val_letter.png", lx, y2 + 14.0, 34, 34, -10, 3.0, 0, 1.9, 1.3, false, false, "letter");
-                AddSpriteProp("GlassDesk.fest.val_bear.png", lx, y3 + 20.0, 38, 38, -4, 2.5, 1.2, 1.7, 2.1, false, false, "bear");
+                AddSpriteProp("GlassDesk.fest.val_balloon.png", lx, y1 + 14.0, SideSz(36), SideSz(36), -8, 4.5, 3.0, 1.8, 0.4, false, false, "balloon");
+                AddSpriteProp("GlassDesk.fest.val_letter.png", lx, y2 + 14.0, SideSz(34), SideSz(34), -10, 3.0, 0, 1.9, 1.3, false, false, "letter");
+                AddSpriteProp("GlassDesk.fest.val_bear.png", lx, y3 + 20.0, SideSz(38), SideSz(38), -4, 2.5, 1.2, 1.7, 2.1, false, false, "bear");
 
-                AddSpriteProp("GlassDesk.fest.val_rose.png", rx, y1 + 14.0, 34, 34, 12, 3.5, 0, 1.9, 1.1, false, false, "rose");
-                AddSpriteProp("GlassDesk.fest.val_ring.png", rx, y2 + 14.0, 30, 30, 8, 3.0, 2.2, 2.1, 1.9, false, false, "ring");
-                AddSpriteProp("GlassDesk.fest.val_gift.png", rx, y3 + 18.0, 36, 36, 6, 2.5, 0, 1.8, 0.6, false, false, "gift");
+                AddSpriteProp("GlassDesk.fest.val_rose.png", rx, y1 + 14.0, SideSz(34), SideSz(34), 12, 3.5, 0, 1.9, 1.1, false, false, "rose");
+                AddSpriteProp("GlassDesk.fest.val_ring.png", rx, y2 + 14.0, SideSz(30), SideSz(30), 8, 3.0, 2.2, 2.1, 1.9, false, false, "ring");
+                AddSpriteProp("GlassDesk.fest.val_gift.png", rx, y3 + 18.0, SideSz(36), SideSz(36), 6, 2.5, 0, 1.8, 0.6, false, false, "gift");
             }
             else if (string.Equals(key, "sakura", StringComparison.OrdinalIgnoreCase))
             {
-                AddSpriteProp("GlassDesk.fest.sakura_flower.png", lx, y1 + 12.0, 32, 32, -12, 5.5, 2.2, 1.7, 0.3, false, false, "flower");
-                AddSpriteProp("GlassDesk.fest.sakura_butterfly.png", lx, y2 + 12.0, 32, 32, -8, 6.0, 4.0, 2.5, 1.4, false, false, "butterfly");
-                AddSpriteProp("GlassDesk.fest.ma_lotus.png", lx, y3 + 16.0, 36, 36, -4, 2.5, 1.6, 1.6, 2.2, false, false, "lotus");
+                AddSpriteProp("GlassDesk.fest.sakura_flower.png", lx, y1 + 12.0, SideSz(32), SideSz(32), -12, 5.5, 2.2, 1.7, 0.3, false, false, "flower");
+                AddSpriteProp("GlassDesk.fest.sakura_butterfly.png", lx, y2 + 12.0, SideSz(32), SideSz(32), -8, 6.0, 4.0, 2.5, 1.4, false, false, "butterfly");
+                AddSpriteProp("GlassDesk.fest.ma_lotus.png", lx, y3 + 16.0, SideSz(36), SideSz(36), -4, 2.5, 1.6, 1.6, 2.2, false, false, "lotus");
 
-                AddSpriteProp("GlassDesk.fest.sakura_chime.png", rx, y1 + 20.0, 38, 38, 0, 7.5, 0, 2.0, 0.8, true, false, "chime");
-                AddSpriteProp("GlassDesk.fest.sakura_origami.png", rx, y2 + 14.0, 30, 30, 10, 4.5, 2.8, 2.1, 1.8, false, false, "origami");
-                AddSpriteProp("GlassDesk.fest.sakura_flower.png", rx, y3 + 16.0, 30, 30, 14, 5.0, 2.0, 1.8, 2.7, false, false, "flower");
+                AddSpriteProp("GlassDesk.fest.sakura_chime.png", rx, y1 + 20.0, SideSz(38), SideSz(38), 0, 7.5, 0, 2.0, 0.8, true, false, "chime");
+                AddSpriteProp("GlassDesk.fest.sakura_origami.png", rx, y2 + 14.0, SideSz(30), SideSz(30), 10, 4.5, 2.8, 2.1, 1.8, false, false, "origami");
+                AddSpriteProp("GlassDesk.fest.sakura_flower.png", rx, y3 + 16.0, SideSz(30), SideSz(30), 14, 5.0, 2.0, 1.8, 2.7, false, false, "flower");
             }
             else if (string.Equals(key, "mid_autumn", StringComparison.OrdinalIgnoreCase))
             {
-                AddSpriteProp("GlassDesk.fest.ma_star.png", lx, y1 + 10.0, 28, 28, -8, 4.0, 2.4, 2.0, 0.5, false, false, "star");
-                AddSpriteProp("GlassDesk.fest.ma_cloud.png", lx, y2 + 14.0, 36, 36, 0, 1.8, 2.6, 1.4, 1.2, false, false, "cloud");
-                AddSpriteProp("GlassDesk.fest.ma_lotus.png", lx, y3 + 18.0, 38, 38, -4, 2.5, 1.8, 1.6, 2.0, false, false, "lotus");
+                AddSpriteProp("GlassDesk.fest.ma_star.png", lx, y1 + 10.0, SideSz(28), SideSz(28), -8, 4.0, 2.4, 2.0, 0.5, false, false, "star");
+                AddSpriteProp("GlassDesk.fest.ma_cloud.png", lx, y2 + 14.0, SideSz(36), SideSz(36), 0, 1.8, 2.6, 1.4, 1.2, false, false, "cloud");
+                AddSpriteProp("GlassDesk.fest.ma_lotus.png", lx, y3 + 18.0, SideSz(38), SideSz(38), -4, 2.5, 1.8, 1.6, 2.0, false, false, "lotus");
 
-                BuildHanging3DLantern(rx, y1 - 14.0, 1.1);
-                AddSpriteProp("GlassDesk.fest.ma_mooncake.png", rx, y2 + 18.0, 32, 32, 8, 2.2, 0, 1.7, 1.8, false, false, "mooncake");
-                AddSpriteProp("GlassDesk.fest.ma_star.png", rx, y3 + 12.0, 26, 26, 10, 4.5, 2.2, 2.2, 2.5, false, false, "star");
+                AddSpriteProp("GlassDesk.fest.ma_mooncake.png", rx, y2 + 18.0, SideSz(32), SideSz(32), 8, 2.2, 0, 1.7, 1.8, false, false, "mooncake");
+                AddSpriteProp("GlassDesk.fest.ma_star.png", rx, y3 + 12.0, SideSz(26), SideSz(26), 10, 4.5, 2.2, 2.2, 2.5, false, false, "star");
             }
             else if (string.Equals(key, "halloween", StringComparison.OrdinalIgnoreCase))
             {
-                AddSpriteProp("GlassDesk.fest.hw_bat.png", lx, y1 + 12.0, 36, 36, -10, 7.5, 3.8, 2.8, 0.4, false, false, "bat");
-                AddSpriteProp("GlassDesk.fest.hw_ghost.png", lx, y2 + 16.0, 38, 38, -6, 4.0, 4.4, 2.2, 1.3, false, false, "ghost");
-                AddSpriteProp("GlassDesk.fest.hw_crystal.png", lx, y3 + 18.0, 34, 34, 0, 2.0, 1.6, 1.9, 2.1, false, false, "crystal");
+                AddSpriteProp("GlassDesk.fest.hw_bat.png", lx, y1 + 12.0, SideSz(36), SideSz(36), -10, 7.5, 3.8, 2.8, 0.4, false, false, "bat");
+                AddSpriteProp("GlassDesk.fest.hw_ghost.png", lx, y2 + 16.0, SideSz(38), SideSz(38), -6, 4.0, 4.4, 2.2, 1.3, false, false, "ghost");
+                AddSpriteProp("GlassDesk.fest.hw_crystal.png", lx, y3 + 18.0, SideSz(34), SideSz(34), 0, 2.0, 1.6, 1.9, 2.1, false, false, "crystal");
 
-                AddSpriteProp("GlassDesk.fest.hw_owl.png", rx, y1 + 16.0, 36, 36, 4, 2.5, 1.0, 1.8, 0.9, false, false, "owl");
-                AddSpriteProp("GlassDesk.fest.hw_candy.png", rx, y2 + 12.0, 30, 30, 14, 5.0, 2.4, 2.1, 1.7, false, false, "candy");
-                AddSpriteProp("GlassDesk.fest.hw_cat.png", rx, y3 + 20.0, 38, 38, 0, 2.2, 0, 1.6, 2.4, false, false, "cat");
+                AddSpriteProp("GlassDesk.fest.hw_owl.png", rx, y1 + 16.0, SideSz(36), SideSz(36), 4, 2.5, 1.0, 1.8, 0.9, false, false, "owl");
+                AddSpriteProp("GlassDesk.fest.hw_candy.png", rx, y2 + 12.0, SideSz(30), SideSz(30), 14, 5.0, 2.4, 2.1, 1.7, false, false, "candy");
+                AddSpriteProp("GlassDesk.fest.hw_cat.png", rx, y3 + 20.0, SideSz(38), SideSz(38), 0, 2.2, 0, 1.6, 2.4, false, false, "cat");
             }
             else if (string.Equals(key, "minecraft", StringComparison.OrdinalIgnoreCase))
             {
-                AddRadialGlow(lx, y1 - 4.0, 40, MediaColor.FromArgb(165, 255, 192, 54), MediaColor.FromArgb(0, 255, 110, 10), 0.85, 4.6, 0.6);
-                AddSpriteProp("GlassDesk.fest.mc_torch.png", lx, y1 + 16.0, 32, 32, -12, 0, 0, 1.0, 0, false, true, "torch");
-                AddSpriteProp("GlassDesk.fest.mc_grass.png", lx, y2 + 16.0, 30, 30, 0, 0, 0, 1.0, 0, false, false, "grass");
-                AddSpriteProp("GlassDesk.fest.mc_poppy.png", lx, y2 - 12.0, 24, 24, 0, 3.0, 0, 2.0, 1.3, false, true, "poppy");
-                AddSpriteProp("GlassDesk.fest.mc_bee.png", lx - 2.0, y3 + 8.0, 36, 36, 6, 4.5, 5.0, 2.7, 1.9, false, false, "bee");
-                AddSpriteProp("GlassDesk.fest.mc_diamond.png", lx, oy + h - 4.0, 28, 28, -10, 0, 2.4, 2.3, 0.8, false, true, "diamond");
+                AddRadialGlow(lx, y1 - 4.0, SideSz(40), MediaColor.FromArgb(165, 255, 192, 54), MediaColor.FromArgb(0, 255, 110, 10), 0.85, 4.6, 0.6);
+                AddSpriteProp("GlassDesk.fest.mc_torch.png", lx, y1 + 16.0, SideSz(32), SideSz(32), -12, 0, 0, 1.0, 0, false, true, "torch");
+                AddSpriteProp("GlassDesk.fest.mc_grass.png", lx, y2 + 16.0, SideSz(30), SideSz(30), 0, 0, 0, 1.0, 0, false, false, "grass");
+                AddSpriteProp("GlassDesk.fest.mc_poppy.png", lx, y2 - SideSz(14), SideSz(24), SideSz(24), 0, 3.0, 0, 2.0, 1.3, false, true, "poppy");
+                AddSpriteProp("GlassDesk.fest.mc_bee.png", lx - 2.0, y3 + 8.0, SideSz(36), SideSz(36), 6, 4.5, 5.0, 2.7, 1.9, false, false, "bee");
+                AddSpriteProp("GlassDesk.fest.mc_diamond.png", lx, oy + h - 2.0, SideSz(28), SideSz(28), -10, 0, 2.4, 2.3, 0.8, false, true, "diamond");
 
-                AddSpriteProp("GlassDesk.fest.mc_bee.png", rx + 2.0, y1 + 14.0, 34, 34, -8, 4.5, 4.8, 2.6, 0.9, false, false, "bee");
-                AddRadialGlow(rx, y2 - 4.0, 40, MediaColor.FromArgb(165, 255, 192, 54), MediaColor.FromArgb(0, 255, 110, 10), 0.85, 4.4, 1.8);
-                AddSpriteProp("GlassDesk.fest.mc_torch.png", rx, y2 + 16.0, 32, 32, 12, 0, 0, 1.0, 0, false, true, "torch");
-                AddSpriteProp("GlassDesk.fest.mc_grass.png", rx, y3 + 16.0, 30, 30, 0, 0, 0, 1.0, 0, false, false, "grass");
-                AddSpriteProp("GlassDesk.fest.mc_creeper.png", rx, oy + h + 6.0, 28, 56, 0, 2.2, 1.0, 1.9, 2.1, false, false, "creeper");
+                AddSpriteProp("GlassDesk.fest.mc_bee.png", rx + 2.0, y1 + 14.0, SideSz(34), SideSz(34), -8, 4.5, 4.8, 2.6, 0.9, false, false, "bee");
+                AddRadialGlow(rx, y2 - 4.0, SideSz(40), MediaColor.FromArgb(165, 255, 192, 54), MediaColor.FromArgb(0, 255, 110, 10), 0.85, 4.4, 1.8);
+                AddSpriteProp("GlassDesk.fest.mc_torch.png", rx, y2 + 16.0, SideSz(32), SideSz(32), 12, 0, 0, 1.0, 0, false, true, "torch");
+                AddSpriteProp("GlassDesk.fest.mc_grass.png", rx, y3 + 12.0, SideSz(30), SideSz(30), 0, 0, 0, 1.0, 0, false, false, "grass");
+                AddSpriteProp("GlassDesk.fest.mc_creeper.png", rx, oy + h + 8.0, SideSz(30), SideSz(60), 0, 2.2, 1.0, 1.9, 2.1, false, false, "creeper");
             }
         }
 
@@ -1117,7 +1673,7 @@ namespace GlassDesk
         }
 
         // =========================================================================
-        // 1. CHRISTMAS — Soft Snowdrift + Blender 3D Tree / Gingerbread House / Snowman / Bauble / Gift / Bell
+        // 1. CHRISTMAS — Hero Tree (~1.4x, hold 0.55s -> 3D particle show!) + compact Snowman/House/Gifts
         // =========================================================================
         private void BuildChristmasFrameProps(double ox, double oy, double w, double h, double inset)
         {
@@ -1135,7 +1691,7 @@ namespace GlassDesk
                 {
                     double cx = snowStart + i * step;
                     double pw = step * (1.28 + ((i % 3) * 0.12));
-                    double ph = (10.5 + ((i % 2) * 3.8)) * Math.Max(0.65, _topScale);
+                    double ph = (10.5 + ((i % 2) * 3.8)) * Math.Max(0.55, _topScale) * Math.Min(1.20, 0.5 + 0.5 * _userScale);
                     Ellipse puff = new Ellipse
                     {
                         Width = pw,
@@ -1149,92 +1705,99 @@ namespace GlassDesk
                 }
 
                 double snowmanX = isTall ? (ox + w * 0.24) : (ox + Math.Min(156.0, w * 0.20));
-                AddSpriteProp("GlassDesk.fest.xmas_snowman.png", snowmanX, oy + 4.0, TopSz(50), TopSz(50), 0, 3.8, 1.0, 2.0, 0.3, false, false, "snowman");
+                AddSpriteProp("GlassDesk.fest.xmas_snowman.png", snowmanX, oy + 4.0, TopSz(48), TopSz(48), 0, 3.8, 1.0, 2.0, 0.3, false, false, "snowman");
 
-                if (!isTall && w >= 520)
+                if (!isTall && w >= 500)
                 {
                     double houseX = ox + w * 0.50;
-                    AddRadialGlow(houseX, oy - TopSz(18), TopSz(54), MediaColor.FromArgb(140, 255, 214, 128), MediaColor.FromArgb(0, 255, 178, 72), 0.82, 1.9, 0.7);
-                    AddSpriteProp("GlassDesk.fest.xmas_house.png", houseX, oy + 4.0, TopSz(44), TopSz(44), 0, 1.6, 0, 1.5, 1.1, false, false, "house");
+                    AddRadialGlow(houseX, oy - TopSz(18), TopSz(52), MediaColor.FromArgb(140, 255, 214, 128), MediaColor.FromArgb(0, 255, 178, 72), 0.82, 1.9, 0.7);
+                    AddSpriteProp("GlassDesk.fest.xmas_house.png", houseX, oy + 4.0, TopSz(42), TopSz(42), 0, 1.6, 0, 1.5, 1.1, false, false, "house");
                     AddSpriteProp("GlassDesk.fest.xmas_candy.png", houseX + TopSz(30), oy + 4.0, TopSz(26), TopSz(26), 14, 3.2, 0, 2.1, 1.8, false, false, "candy");
                 }
 
-                double treeX = isTall ? (ox + w * 0.76) : (ox + w - Math.Min(142.0, w * 0.19));
-                AddRadialGlow(treeX, oy - TopSz(34), TopSz(48), MediaColor.FromArgb(170, 255, 228, 110), MediaColor.FromArgb(0, 255, 196, 40), 0.88, 2.2, 1.1);
-                AddSpriteProp("GlassDesk.fest.xmas_tree.png", treeX, oy + 4.0, TopSz(56), TopSz(56), 0, 2.4, 0, 1.8, 1.4, false, false, "tree");
-                AddSpriteProp("GlassDesk.fest.xmas_gift.png", treeX - TopSz(36), oy + 4.0, TopSz(28), TopSz(28), -6, 2.0, 0, 1.6, 0.5, false, false, "gift");
+                // HERO centerpiece: Christmas Tree (56 -> 80px, ~1.43x!)
+                double treeX = isTall ? (ox + w * 0.75) : (ox + w - Math.Min(144.0, w * 0.19));
+                AddRadialGlow(treeX, oy - TopSz(46), TopSz(72), MediaColor.FromArgb(175, 255, 228, 110), MediaColor.FromArgb(0, 255, 196, 40), 0.88, 2.2, 1.1);
+                AddSpriteProp("GlassDesk.fest.xmas_tree.png", treeX, oy + 4.0, TopSz(80), TopSz(80), 0, 2.4, 0, 1.8, 1.4, false, false, "tree");
+                AddSpriteProp("GlassDesk.fest.xmas_gift.png", treeX - TopSz(44), oy + 4.0, TopSz(28), TopSz(28), -6, 2.0, 0, 1.6, 0.5, false, false, "gift");
                 AddSpriteProp("GlassDesk.fest.xmas_star.png", snowmanX - TopSz(34), oy - TopSz(8), TopSz(22), TopSz(22), -10, 6.0, 2.4, 2.3, 2.0, false, false, "star");
             }
 
-            // Complete full-silhouette left & right outer edge ornaments (never clipped even when dock hugs top of screen!)
-            AddSpriteProp("GlassDesk.fest.xmas_bell.png", ox - 22.0, oy + Math.Min(48.0, h * 0.55), 32, 32, -10, 7.5, 0, 2.3, 0.8, true, false, "bell");
-            AddSpriteProp("GlassDesk.fest.xmas_ball.png", ox + w + 22.0, oy + Math.Min(50.0, h * 0.58), 32, 32, 8, 6.5, 0, 2.1, 1.6, true, false, "ball");
-            AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", ox - 24.0, oy + Math.Min(h + 2.0, 88.0), 26, 26, 0, 10.0, 2.8, 1.5, 2.4, false, false, "snow");
-            AddSpriteProp("GlassDesk.fest.xmas_stocking.png", ox + w + 24.0, oy + Math.Min(h + 6.0, 92.0), 28, 28, 10, 5.5, 0, 1.9, 0.4, true, false, "stocking");
+            AddSpriteProp("GlassDesk.fest.xmas_bell.png", ox - SideSz(24), oy + Math.Min(48.0, h * 0.55), SideSz(32), SideSz(32), -10, 7.5, 0, 2.3, 0.8, true, false, "bell");
+            AddSpriteProp("GlassDesk.fest.xmas_ball.png", ox + w + SideSz(24), oy + Math.Min(50.0, h * 0.58), SideSz(32), SideSz(32), 8, 6.5, 0, 2.1, 1.6, true, false, "ball");
+            AddSpriteProp("GlassDesk.fest.xmas_snowflake.png", ox - SideSz(26), oy + Math.Min(h + 2.0, 88.0), SideSz(26), SideSz(26), 0, 10.0, 2.8, 1.5, 2.4, false, false, "snow");
+            AddSpriteProp("GlassDesk.fest.xmas_stocking.png", ox + w + SideSz(26), oy + Math.Min(h + 6.0, 92.0), SideSz(28), SideSz(28), 10, 5.5, 0, 1.9, 0.4, true, false, "stocking");
         }
 
         // =========================================================================
-        // 2. SPRING FESTIVAL — Plump 3D Palace Lanterns + Pagoda + Full-Body Dragon + Firework + Gold + Couplets
+        // 2. SPRING FESTIVAL — Hero Dragon (~1.44x, hold 0.55s -> Golden Dragon & Fireworks show!) + compact Lanterns/Pagoda
         // =========================================================================
         private void BuildSpringFestivalFrameProps(double ox, double oy, double w, double h, double inset)
         {
             bool isTall = h > 220;
             bool showTop = (_topScale > 0.1);
 
-            // Plump glowing palace lanterns hung cleanly outside left & right upper corners
-            BuildHanging3DLantern(ox - 24.0, oy + 4.0, 0.2);
-            BuildHanging3DLantern(ox + w + 24.0, oy + 4.0, 2.0);
+            BuildHanging3DLantern(ox - SideSz(26), oy + 4.0, 0.2);
+            BuildHanging3DLantern(ox + w + SideSz(26), oy + 4.0, 2.0);
 
             if (showTop)
             {
-                AddRadialGlow(ox + w * 0.5, oy - TopSz(22), TopSz(64), MediaColor.FromArgb(148, 255, 206, 82), MediaColor.FromArgb(0, 255, 96, 30), 0.86, 2.0, 0.4);
-                AddSpriteProp("GlassDesk.fest.sf_dragon.png", ox + w * 0.5, oy + 4.0, TopSz(54), TopSz(54), 0, 2.6, 1.6, 1.9, 0.6, false, false, "dragon");
+                // HERO centerpiece: Imperial Golden Dragon (54 -> 78px, ~1.44x!)
+                AddRadialGlow(ox + w * 0.5, oy - TopSz(34), TopSz(96), MediaColor.FromArgb(156, 255, 206, 82), MediaColor.FromArgb(0, 255, 96, 30), 0.88, 2.0, 0.4);
+                AddSpriteProp("GlassDesk.fest.sf_dragon.png", ox + w * 0.5, oy + 5.0, TopSz(78), TopSz(78), 0, 2.6, 1.6, 1.9, 0.6, false, false, "dragon");
 
                 if (!isTall && w >= 480)
                 {
-                    AddSpriteProp("GlassDesk.fest.sf_pagoda.png", ox + inset + 42.0, oy + 4.0, TopSz(48), TopSz(48), 0, 1.4, 0, 1.5, 0.2, false, false, "pagoda");
-                    AddSpriteProp("GlassDesk.fest.sf_coins.png", ox + inset + 78.0, oy + 4.0, TopSz(26), TopSz(26), -6, 2.0, 0, 1.8, 1.2, false, false, "coins");
-                    AddSpriteProp("GlassDesk.fest.sf_gold.png", ox + w - inset - 74.0, oy + 4.0, TopSz(28), TopSz(28), 4, 1.8, 0, 1.7, 2.1, false, false, "gold");
+                    AddSpriteProp("GlassDesk.fest.sf_pagoda.png", ox + inset + TopSz(48), oy + 4.0, TopSz(48), TopSz(48), 0, 1.4, 0, 1.5, 0.2, false, false, "pagoda");
+                    AddSpriteProp("GlassDesk.fest.sf_coins.png", ox + inset + TopSz(84), oy + 4.0, TopSz(26), TopSz(26), -6, 2.0, 0, 1.8, 1.2, false, false, "coins");
+                    AddSpriteProp("GlassDesk.fest.sf_gold.png", ox + w - inset - TopSz(74), oy + 4.0, TopSz(28), TopSz(28), 4, 1.8, 0, 1.7, 2.1, false, false, "gold");
                 }
-                AddSpriteProp("GlassDesk.fest.sf_envelope.png", ox + inset + 12.0, oy + 4.0, TopSz(30), TopSz(30), -12, 3.2, 0, 1.8, 1.1, false, false, "envelope");
-                AddSpriteProp("GlassDesk.fest.sf_firework.png", ox + w - inset - 32.0, oy + 4.0, TopSz(38), TopSz(38), 10, 4.2, 0, 2.4, 1.7, false, false, "firework");
+                AddSpriteProp("GlassDesk.fest.sf_envelope.png", ox + inset + TopSz(14), oy + 4.0, TopSz(30), TopSz(30), -12, 3.2, 0, 1.8, 1.1, false, false, "envelope");
+                AddSpriteProp("GlassDesk.fest.sf_firework.png", ox + w - inset - TopSz(32), oy + 4.0, TopSz(38), TopSz(38), 10, 4.2, 0, 2.4, 1.7, false, false, "firework");
             }
 
             if (isTall)
             {
-                BuildMiniCoupletStrip(ox - 24.0, oy + 96.0, "迎\n春\n纳\n福");
-                BuildMiniCoupletStrip(ox + w + 7.0, oy + 144.0, "吉\n祥\n如\n意");
+                double coupletY = oy + Math.Min(h * 0.34, 10.0 + SideSz(68));
+                BuildMiniCoupletStrip(ox - SideSz(24), coupletY, "迎\n春\n纳\n福");
+                BuildMiniCoupletStrip(ox + w + 6.0, coupletY, "吉\n祥\n如\n意");
             }
         }
 
         private void BuildHanging3DLantern(double anchorX, double anchorY, double phase)
         {
-            AddRadialGlow(anchorX, anchorY + 32.0, 58, MediaColor.FromArgb(160, 255, 138, 42), MediaColor.FromArgb(0, 255, 76, 18), 0.84, 1.9, phase);
+            double ls = Math.Min((PadLeft - 12.0) / 44.0, _userScale);
+            double cw = Math.Round(44.0 * ls);
+            double ch = Math.Round(68.0 * ls);
+            double cx = cw * 0.5;
+            double bodySz = Math.Round(40.0 * ls);
+
+            AddRadialGlow(anchorX, anchorY + 32.0 * ls, 58.0 * ls, MediaColor.FromArgb(160, 255, 138, 42), MediaColor.FromArgb(0, 255, 76, 18), 0.84, 1.9, phase);
 
             Canvas g = new Canvas
             {
-                Width = 44,
-                Height = 68,
+                Width = cw,
+                Height = ch,
                 Background = null,
                 Cursor = Cursors.Hand,
                 ToolTip = L.T("fest_easter_tip")
             };
-            ScaleTransform sc = new ScaleTransform(1.0, 1.0, 22, 28);
-            RotateTransform sway = new RotateTransform(0, 22, 2);
+            ScaleTransform sc = new ScaleTransform(1.0, 1.0, cx, 28.0 * ls);
+            RotateTransform sway = new RotateTransform(0, cx, 2.0 * ls);
             TransformGroup tg = new TransformGroup();
             tg.Children.Add(sc);
             tg.Children.Add(sway);
             g.RenderTransform = tg;
 
-            Line cord = new Line { X1 = 22, Y1 = 0, X2 = 22, Y2 = 10, Stroke = new SolidColorBrush(MediaColor.FromRgb(255, 212, 88)), StrokeThickness = 1.6, IsHitTestVisible = false };
+            Line cord = new Line { X1 = cx, Y1 = 0, X2 = cx, Y2 = 10.0 * ls, Stroke = new SolidColorBrush(MediaColor.FromRgb(255, 212, 88)), StrokeThickness = Math.Max(1.1, 1.6 * ls), IsHitTestVisible = false };
             g.Children.Add(cord);
 
             BitmapSource bmp = NaiwaAudioPlayer.LoadEmbeddedSprite("GlassDesk.fest.sf_lantern.png");
             if (bmp != null)
             {
-                MediaImage img = new MediaImage { Source = bmp, Width = 40, Height = 40, Stretch = Stretch.Uniform };
+                MediaImage img = new MediaImage { Source = bmp, Width = bodySz, Height = bodySz, Stretch = Stretch.Uniform };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                Canvas.SetLeft(img, 2); Canvas.SetTop(img, 8);
+                Canvas.SetLeft(img, (cw - bodySz) * 0.5); Canvas.SetTop(img, 8.0 * ls);
                 g.Children.Add(img);
             }
 
@@ -1242,17 +1805,17 @@ namespace GlassDesk
             {
                 Line tas = new Line
                 {
-                    X1 = 22 + t * 2.2, Y1 = 44,
-                    X2 = 22 + t * 3.2, Y2 = 62 - Math.Abs(t) * 2.5,
+                    X1 = cx + t * 2.2 * ls, Y1 = 44.0 * ls,
+                    X2 = cx + t * 3.2 * ls, Y2 = (62.0 - Math.Abs(t) * 2.5) * ls,
                     Stroke = new SolidColorBrush(MediaColor.FromRgb(255, 198, 66)),
-                    StrokeThickness = 1.4,
+                    StrokeThickness = Math.Max(1.0, 1.4 * ls),
                     IsHitTestVisible = false
                 };
                 g.Children.Add(tas);
             }
 
-            double left = Math.Max(4.0, Math.Min(_canvas.Width - 48.0, anchorX - 22));
-            double top = Math.Max(4.0, Math.Min(_canvas.Height - 72.0, anchorY));
+            double left = Math.Max(4.0, Math.Min(_canvas.Width - cw - 4.0, anchorX - cx));
+            double top = Math.Max(4.0, Math.Min(_canvas.Height - ch - 4.0, anchorY));
             Canvas.SetLeft(g, left);
             Canvas.SetTop(g, top);
             _canvas.Children.Add(g);
@@ -1267,55 +1830,60 @@ namespace GlassDesk
                 ev.Handled = true;
                 ap.BoostTimer = 0.85;
                 ap.BoostSwayDir = -ap.BoostSwayDir;
-                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, left + 22, top + 28, "lantern", false);
+                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, left + cx, top + 28.0 * ls, "lantern", false);
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
             };
         }
 
         private void BuildMiniCoupletStrip(double x, double y, string verticalText)
         {
+            double cs = Math.Max(0.65, Math.Min(1.35, _userScale));
+            double stripW = Math.Round(17.0 * cs);
             Border strip = new Border
             {
-                Width = 17,
-                Padding = new Thickness(0, 4, 0, 4),
-                CornerRadius = new CornerRadius(2.5),
+                Width = stripW,
+                Padding = new Thickness(0, Math.Round(3.5 * cs), 0, Math.Round(3.5 * cs)),
+                CornerRadius = new CornerRadius(2.5 * cs),
                 Background = new LinearGradientBrush(MediaColor.FromRgb(210, 22, 32), MediaColor.FromRgb(158, 12, 20), 90),
                 BorderBrush = new SolidColorBrush(MediaColor.FromRgb(255, 212, 92)),
-                BorderThickness = new Thickness(1.0),
+                BorderThickness = new Thickness(Math.Max(0.9, 1.0 * cs)),
                 Cursor = Cursors.Hand,
                 ToolTip = L.T("fest_easter_tip")
             };
             strip.Child = new TextBlock
             {
                 Text = verticalText,
-                FontSize = 9.5,
-                LineHeight = 12,
+                FontSize = Math.Max(7.0, Math.Round(9.5 * cs * 10.0) / 10.0),
+                LineHeight = Math.Max(9.0, Math.Round(12.0 * cs)),
                 FontWeight = FontWeights.Bold,
                 FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
                 Foreground = new SolidColorBrush(MediaColor.FromRgb(255, 228, 128)),
                 TextAlignment = TextAlignment.Center,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
-            Canvas.SetLeft(strip, x); Canvas.SetTop(strip, y);
+            double clampedX = Math.Max(4.0, Math.Min(_canvas.Width - stripW - 4.0, x));
+            Canvas.SetLeft(strip, clampedX); Canvas.SetTop(strip, y);
             _canvas.Children.Add(strip);
             strip.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev) { ev.Handled = true; };
             strip.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
             {
                 ev.Handled = true;
-                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, x + 8, y + 24, "couplet", false);
+                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, clampedX + stripW * 0.5, y + 24.0 * cs, "couplet", false);
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
             };
         }
 
         // =========================================================================
-        // 3. NEW YEAR — Luxury 3D Crown / Champagne / Golden Confetti Popper / Fireworks / Balloons
+        // 3. NEW YEAR — Hero Crown (~1.43x) + compact Popper/Champagne/Balloons
         // =========================================================================
         private void BuildNewYearFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
-                AddRadialGlow(ox + w * 0.5, oy - TopSz(22), TopSz(60), MediaColor.FromArgb(165, 255, 226, 120), MediaColor.FromArgb(0, 255, 195, 60), 0.88, 2.4, 0.5);
-                AddSpriteProp("GlassDesk.fest.ny_crown.png", ox + w * 0.5, oy + 4.0, TopSz(46), TopSz(46), 0, 3.0, 1.8, 2.0, 0.4, false, false, "crown");
-                AddSpriteProp("GlassDesk.fest.ny_popper.png", ox + inset + 32.0, oy + 4.0, TopSz(44), TopSz(44), -6, 4.5, 0, 2.0, 1.0, false, false, "popper");
-                AddSpriteProp("GlassDesk.fest.ny_champagne.png", ox + w - inset - 36.0, oy + 4.0, TopSz(44), TopSz(44), 10, 3.8, 0, 1.9, 1.8, false, false, "champagne");
+                AddRadialGlow(ox + w * 0.5, oy - TopSz(30), TopSz(82), MediaColor.FromArgb(165, 255, 226, 120), MediaColor.FromArgb(0, 255, 195, 60), 0.88, 2.4, 0.5);
+                AddSpriteProp("GlassDesk.fest.ny_crown.png", ox + w * 0.5, oy + 4.0, TopSz(66), TopSz(66), 0, 3.0, 1.8, 2.0, 0.4, false, false, "crown");
+                AddSpriteProp("GlassDesk.fest.ny_popper.png", ox + inset + TopSz(32), oy + 4.0, TopSz(42), TopSz(42), -6, 4.5, 0, 2.0, 1.0, false, false, "popper");
+                AddSpriteProp("GlassDesk.fest.ny_champagne.png", ox + w - inset - TopSz(36), oy + 4.0, TopSz(42), TopSz(42), 10, 3.8, 0, 1.9, 1.8, false, false, "champagne");
                 if (w >= 520)
                 {
                     AddSpriteProp("GlassDesk.fest.ny_sparkles.png", ox + w * 0.28, oy - TopSz(4), TopSz(30), TopSz(30), 0, 5.0, 2.6, 2.4, 0.9, false, false, "sparkle");
@@ -1323,41 +1891,41 @@ namespace GlassDesk
                 }
             }
 
-            AddSpriteProp("GlassDesk.fest.ny_balloon.png", ox - 24.0, oy + Math.Min(60.0, h * 0.65), 38, 38, -8, 4.8, 3.4, 1.8, 0.6, false, false, "balloon");
-            AddSpriteProp("GlassDesk.fest.ny_sparkles.png", ox + w + 24.0, oy + Math.Min(54.0, h * 0.60), 32, 32, 8, 5.2, 2.8, 2.2, 1.9, false, false, "sparkle");
+            AddSpriteProp("GlassDesk.fest.ny_balloon.png", ox - SideSz(26), oy + Math.Min(60.0, h * 0.65), SideSz(38), SideSz(38), -8, 4.8, 3.4, 1.8, 0.6, false, false, "balloon");
+            AddSpriteProp("GlassDesk.fest.ny_sparkles.png", ox + w + SideSz(26), oy + Math.Min(54.0, h * 0.60), SideSz(32), SideSz(32), 8, 5.2, 2.8, 2.2, 1.9, false, false, "sparkle");
         }
 
         // =========================================================================
-        // 4. VALENTINE — 3D Rose / Teddy Bear / Heart Balloon / Love Letter / Bouquet / Wedding Gift
+        // 4. VALENTINE — Hero Bouquet (~1.42x) + compact Bear/Letter/Rose/Balloons
         // =========================================================================
         private void BuildValentineFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
                 AddRadialGlow(ox + w * 0.5, oy - TopSz(18), TopSz(56), MediaColor.FromArgb(145, 255, 118, 162), MediaColor.FromArgb(0, 255, 86, 132), 0.82, 1.8, 0.5);
-                AddSpriteProp("GlassDesk.fest.val_bear.png", ox + inset + 34.0, oy + 5.0, TopSz(46), TopSz(46), -4, 3.0, 1.0, 1.9, 0.3, false, false, "bear");
-                AddSpriteProp("GlassDesk.fest.val_letter.png", ox + w * 0.5, oy + 4.0, TopSz(40), TopSz(40), 6, 3.5, 1.8, 2.0, 1.4, false, false, "letter");
-                AddSpriteProp("GlassDesk.fest.val_bouquet.png", ox + w - inset - 36.0, oy + 4.0, TopSz(48), TopSz(48), 6, 3.0, 0, 1.7, 2.1, false, false, "bouquet");
+                AddSpriteProp("GlassDesk.fest.val_bear.png", ox + inset + TopSz(34), oy + 5.0, TopSz(44), TopSz(44), -4, 3.0, 1.0, 1.9, 0.3, false, false, "bear");
+                AddSpriteProp("GlassDesk.fest.val_letter.png", ox + w * 0.5, oy + 4.0, TopSz(38), TopSz(38), 6, 3.5, 1.8, 2.0, 1.4, false, false, "letter");
+                AddSpriteProp("GlassDesk.fest.val_bouquet.png", ox + w - inset - TopSz(42), oy + 4.0, TopSz(68), TopSz(68), 6, 3.0, 0, 1.7, 2.1, false, false, "bouquet");
                 if (w >= 540)
                 {
-                    AddSpriteProp("GlassDesk.fest.val_rose.png", ox + w * 0.30, oy + 4.0, TopSz(34), TopSz(34), -12, 3.5, 0, 2.1, 0.9, false, false, "rose");
-                    AddSpriteProp("GlassDesk.fest.val_gift.png", ox + w * 0.70, oy + 4.0, TopSz(34), TopSz(34), 6, 2.4, 0, 1.8, 1.7, false, false, "gift");
+                    AddSpriteProp("GlassDesk.fest.val_rose.png", ox + w * 0.30, oy + 4.0, TopSz(32), TopSz(32), -12, 3.5, 0, 2.1, 0.9, false, false, "rose");
+                    AddSpriteProp("GlassDesk.fest.val_gift.png", ox + w * 0.70, oy + 4.0, TopSz(32), TopSz(32), 6, 2.4, 0, 1.8, 1.7, false, false, "gift");
                 }
             }
 
-            AddSpriteProp("GlassDesk.fest.val_balloon.png", ox - 24.0, oy + Math.Min(58.0, h * 0.65), 38, 38, -8, 4.5, 3.4, 1.9, 0.8, false, false, "balloon");
-            AddSpriteProp("GlassDesk.fest.val_heart.png", ox + w + 24.0, oy + Math.Min(52.0, h * 0.60), 30, 30, 10, 4.8, 2.8, 2.2, 1.5, false, false, "heart");
+            AddSpriteProp("GlassDesk.fest.val_balloon.png", ox - SideSz(26), oy + Math.Min(58.0, h * 0.65), SideSz(38), SideSz(38), -8, 4.5, 3.4, 1.9, 0.8, false, false, "balloon");
+            AddSpriteProp("GlassDesk.fest.val_heart.png", ox + w + SideSz(26), oy + Math.Min(52.0, h * 0.60), SideSz(30), SideSz(30), 10, 4.8, 2.8, 2.2, 1.5, false, false, "heart");
         }
 
         // =========================================================================
-        // 5. SAKURA — Authentic 3D Blooming Cherry Branch + Torii Gate + Edo Wind Chime + Butterfly + Lotus
+        // 5. SAKURA — Hero Blooming Cherry Branch (~1.38x) + compact Torii/Butterfly/Chime
         // =========================================================================
         private void BuildSakuraFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
-                AddSpriteProp("GlassDesk.fest.sakura_branch.png", ox + inset + 36.0, oy + 6.0, TopSz(58), TopSz(58), -6, 2.8, 0, 1.6, 0.2, false, false, "branch");
-                AddSpriteProp("GlassDesk.fest.sakura_torii.png", ox + w - inset - 40.0, oy + 4.0, TopSz(48), TopSz(48), 0, 1.2, 0, 1.5, 1.4, false, false, "torii");
+                AddSpriteProp("GlassDesk.fest.sakura_branch.png", ox + inset + TopSz(42), oy + 6.0, TopSz(80), TopSz(80), -6, 2.8, 0, 1.6, 0.2, false, false, "branch");
+                AddSpriteProp("GlassDesk.fest.sakura_torii.png", ox + w - inset - TopSz(38), oy + 4.0, TopSz(46), TopSz(46), 0, 1.2, 0, 1.5, 1.4, false, false, "torii");
                 if (w >= 480)
                 {
                     AddSpriteProp("GlassDesk.fest.sakura_butterfly.png", ox + w * 0.44, oy - TopSz(10), TopSz(32), TopSz(32), -8, 6.5, 4.2, 2.6, 0.9, false, false, "butterfly");
@@ -1365,25 +1933,25 @@ namespace GlassDesk
                 }
             }
 
-            AddSpriteProp("GlassDesk.fest.ma_lotus.png", ox - 24.0, oy + Math.Min(64.0, h * 0.72), 36, 36, -6, 2.8, 2.0, 1.7, 0.6, false, false, "lotus");
-            AddSpriteProp("GlassDesk.fest.sakura_chime.png", ox + w + 22.0, oy + Math.Min(58.0, h * 0.66), 44, 44, 0, 7.8, 0, 2.0, 1.1, true, false, "chime");
+            AddSpriteProp("GlassDesk.fest.ma_lotus.png", ox - SideSz(26), oy + Math.Min(64.0, h * 0.72), SideSz(36), SideSz(36), -6, 2.8, 2.0, 1.7, 0.6, false, false, "lotus");
+            AddSpriteProp("GlassDesk.fest.sakura_chime.png", ox + w + SideSz(24), oy + Math.Min(58.0, h * 0.66), SideSz(44), SideSz(44), 0, 7.8, 0, 2.0, 1.1, true, false, "chime");
         }
 
         // =========================================================================
-        // 6. MID-AUTUMN — Glowing Full Moon + 3D Cloud + Porcelain Jade Rabbit + Mooncake + Lotus Lantern
+        // 6. MID-AUTUMN — Hero Full Moon (~1.44x) + compact Rabbit/Cloud/Mooncake/Lantern
         // =========================================================================
         private void BuildMidAutumnFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
-                double moonCx = ox + w - inset - 36.0;
-                AddRadialGlow(moonCx, oy - TopSz(24), TopSz(76), MediaColor.FromArgb(175, 255, 228, 128), MediaColor.FromArgb(0, 255, 192, 66), 0.90, 1.5, 0.4);
-                AddSpriteProp("GlassDesk.fest.ma_moon.png", moonCx, oy + 4.0, TopSz(50), TopSz(50), 0, 0, 1.6, 1.3, 0.4, false, false, "moon");
-                AddSpriteProp("GlassDesk.fest.ma_cloud.png", moonCx - TopSz(34), oy + 4.0, TopSz(32), TopSz(32), 0, 1.5, 2.2, 1.4, 1.1, false, false, "cloud");
+                double moonCx = ox + w - inset - TopSz(42);
+                AddRadialGlow(moonCx, oy - TopSz(34), TopSz(104), MediaColor.FromArgb(175, 255, 228, 128), MediaColor.FromArgb(0, 255, 192, 66), 0.90, 1.5, 0.4);
+                AddSpriteProp("GlassDesk.fest.ma_moon.png", moonCx, oy + 4.0, TopSz(72), TopSz(72), 0, 0, 1.6, 1.3, 0.4, false, false, "moon");
+                AddSpriteProp("GlassDesk.fest.ma_cloud.png", moonCx - TopSz(44), oy + 4.0, TopSz(32), TopSz(32), 0, 1.5, 2.2, 1.4, 1.1, false, false, "cloud");
 
                 double rabX = ox + Math.Min(w * 0.28, 152.0);
-                AddSpriteProp("GlassDesk.fest.ma_rabbit.png", rabX, oy + 5.0, TopSz(48), TopSz(48), 0, 2.4, 1.8, 2.1, 1.2, false, false, "rabbit");
-                AddSpriteProp("GlassDesk.fest.ma_mooncake.png", rabX + TopSz(42), oy + 4.0, TopSz(30), TopSz(30), 0, 1.8, 0, 1.6, 0.7, false, false, "mooncake");
+                AddSpriteProp("GlassDesk.fest.ma_rabbit.png", rabX, oy + 5.0, TopSz(46), TopSz(46), 0, 2.4, 1.8, 2.1, 1.2, false, false, "rabbit");
+                AddSpriteProp("GlassDesk.fest.ma_mooncake.png", rabX + TopSz(40), oy + 4.0, TopSz(30), TopSz(30), 0, 1.8, 0, 1.6, 0.7, false, false, "mooncake");
 
                 if (w >= 540)
                 {
@@ -1391,49 +1959,49 @@ namespace GlassDesk
                 }
             }
 
-            AddSpriteProp("GlassDesk.fest.ma_lotus.png", ox - 24.0, oy + Math.Min(64.0, h * 0.72), 38, 38, -4, 2.6, 1.8, 1.6, 0.5, false, false, "lotus");
-            BuildHanging3DLantern(ox + w + 24.0, oy + 4.0, 1.9);
+            AddSpriteProp("GlassDesk.fest.ma_lotus.png", ox - SideSz(26), oy + Math.Min(64.0, h * 0.72), SideSz(38), SideSz(38), -4, 2.6, 1.8, 1.6, 0.5, false, false, "lotus");
+            BuildHanging3DLantern(ox + w + SideSz(26), oy + 4.0, 1.9);
         }
 
         // =========================================================================
-        // 7. HALLOWEEN — Fiery 3D Jack-o'-Lantern + Witch Cat + Crystal Ball + Ghost + Bat + Spiderweb
+        // 7. HALLOWEEN — Hero Jack-o'-Lantern (~1.42x) + compact Cat/Crystal/Bat/Ghost
         // =========================================================================
         private void BuildHalloweenFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
-                double pumpX = ox + inset + 34.0;
-                AddRadialGlow(pumpX, oy - TopSz(20), TopSz(62), MediaColor.FromArgb(170, 255, 138, 22), MediaColor.FromArgb(0, 255, 92, 0), 0.90, 3.4, 0.2);
-                AddSpriteProp("GlassDesk.fest.hw_pumpkin.png", pumpX, oy + 4.0, TopSz(48), TopSz(48), -4, 3.0, 0, 2.0, 0.3, false, false, "pumpkin");
+                double pumpX = ox + inset + TopSz(40);
+                AddRadialGlow(pumpX, oy - TopSz(30), TopSz(88), MediaColor.FromArgb(170, 255, 138, 22), MediaColor.FromArgb(0, 255, 92, 0), 0.90, 3.4, 0.2);
+                AddSpriteProp("GlassDesk.fest.hw_pumpkin.png", pumpX, oy + 4.0, TopSz(68), TopSz(68), -4, 3.0, 0, 2.0, 0.3, false, false, "pumpkin");
 
                 if (w >= 500)
                 {
                     double catX = ox + w * 0.50;
-                    AddSpriteProp("GlassDesk.fest.hw_cat.png", catX, oy + 4.0, TopSz(44), TopSz(44), 0, 2.0, 0, 1.6, 1.0, false, false, "cat");
-                    AddRadialGlow(catX + TopSz(36), oy - TopSz(14), TopSz(38), MediaColor.FromArgb(145, 92, 232, 255), MediaColor.FromArgb(0, 138, 92, 255), 0.85, 2.4, 1.8);
-                    AddSpriteProp("GlassDesk.fest.hw_crystal.png", catX + TopSz(36), oy + 4.0, TopSz(30), TopSz(30), 0, 1.8, 1.2, 2.0, 1.8, false, false, "crystal");
-                    AddSpriteProp("GlassDesk.fest.hw_witch.png", ox + w * 0.28, oy + 4.0, TopSz(34), TopSz(34), -10, 3.5, 0, 1.9, 0.7, false, false, "witch");
+                    AddSpriteProp("GlassDesk.fest.hw_cat.png", catX, oy + 4.0, TopSz(42), TopSz(42), 0, 2.0, 0, 1.6, 1.0, false, false, "cat");
+                    AddRadialGlow(catX + TopSz(34), oy - TopSz(14), TopSz(38), MediaColor.FromArgb(145, 92, 232, 255), MediaColor.FromArgb(0, 138, 92, 255), 0.85, 2.4, 1.8);
+                    AddSpriteProp("GlassDesk.fest.hw_crystal.png", catX + TopSz(34), oy + 4.0, TopSz(28), TopSz(28), 0, 1.8, 1.2, 2.0, 1.8, false, false, "crystal");
+                    AddSpriteProp("GlassDesk.fest.hw_witch.png", ox + w * 0.28, oy + 4.0, TopSz(32), TopSz(32), -10, 3.5, 0, 1.9, 0.7, false, false, "witch");
                 }
 
-                AddSpriteProp("GlassDesk.fest.hw_bat.png", ox + w - inset - 36.0, oy - TopSz(2), TopSz(44), TopSz(44), 10, 8.0, 3.8, 3.0, 1.1, false, false, "bat");
+                AddSpriteProp("GlassDesk.fest.hw_bat.png", ox + w - inset - TopSz(34), oy - TopSz(2), TopSz(42), TopSz(42), 10, 8.0, 3.8, 3.0, 1.1, false, false, "bat");
             }
 
-            AddSpriteProp("GlassDesk.fest.hw_ghost.png", ox - 24.0, oy + Math.Min(68.0, h * 0.68), 40, 40, -6, 4.0, 4.5, 2.2, 0.8, false, false, "ghost");
-            AddSpriteProp("GlassDesk.fest.hw_web.png", ox + w + 18.0, oy + 32.0, 34, 34, 0, 0, 0, 1.0, 0, false, false, "web");
-            AddSpriteProp("GlassDesk.fest.hw_spider.png", ox + w + 24.0, oy + Math.Min(68.0, h * 0.74), 28, 28, 0, 8.5, 0, 1.9, 2.0, true, false, "spider");
+            AddSpriteProp("GlassDesk.fest.hw_ghost.png", ox - SideSz(26), oy + Math.Min(68.0, h * 0.68), SideSz(40), SideSz(40), -6, 4.0, 4.5, 2.2, 0.8, false, false, "ghost");
+            AddSpriteProp("GlassDesk.fest.hw_web.png", ox + w + SideSz(20), oy + 32.0, SideSz(34), SideSz(34), 0, 0, 0, 1.0, 0, false, false, "web");
+            AddSpriteProp("GlassDesk.fest.hw_spider.png", ox + w + SideSz(26), oy + Math.Min(68.0, h * 0.74), SideSz(28), SideSz(28), 0, 8.5, 0, 1.9, 2.0, true, false, "spider");
         }
 
         // =========================================================================
-        // 8. NAIWA — Clickable Peeking Naiwa gripping TOP border + Thunder Crown
+        // 8. NAIWA — Hero Peeking Naiwa (~1.32x) gripping TOP border + Thunder Crown
         // =========================================================================
         private void BuildNaiwaFrameProps(double ox, double oy, double w, double h, double inset)
         {
             double s = (_topScale > 0.1) ? _topScale : 0.78;
-            double peekCx = (_topScale > 0.1) ? (ox + Math.Min(w * 0.28, 165.0)) : (ox - 24.0);
+            double maxFit = (PadTop - 10.0) / 54.0;
+            _naiwaBaseScale = Math.Min(maxFit, s * _userScale * 1.32);
+            double peekCx = (_topScale > 0.1) ? (ox + Math.Min(w * 0.28, 175.0)) : (ox - SideSz(34));
             if (_topScale > 0.1 && w < 420) peekCx = ox + w * 0.50;
 
-            double hw = 68.0 * s;
-            double hh = 54.0 * s;
             Canvas holder = new Canvas
             {
                 Width = 68,
@@ -1442,7 +2010,8 @@ namespace GlassDesk
                 Cursor = Cursors.Hand,
                 ToolTip = L.T("fest_naiwa_tip")
             };
-            _naiwaPeekScale = new ScaleTransform(s, s, 34, 46);
+            // Pivot at paws (34, 46) so her grip stays seated right on the top rim across all scales (60%-150%)!
+            _naiwaPeekScale = new ScaleTransform(_naiwaBaseScale, _naiwaBaseScale, 34, 46);
             _naiwaPeekShake = new TranslateTransform(0, 0);
             TransformGroup tg = new TransformGroup();
             tg.Children.Add(_naiwaPeekScale);
@@ -1490,44 +2059,48 @@ namespace GlassDesk
             Canvas.SetLeft(pawR, 44); Canvas.SetTop(pawR, 42);
             holder.Children.Add(pawL); holder.Children.Add(pawR);
 
-            double leftPos = Math.Max(4.0, peekCx - 34);
-            double topPos = (_topScale > 0.1) ? Math.Max(6.0, oy - 44.0) : (oy + 12.0);
+            double leftPos = Math.Max(4.0, peekCx - 34.0);
+            double topPos = (_topScale > 0.1) ? (oy - 44.0) : (oy + 18.0);
             Canvas.SetLeft(holder, leftPos);
             Canvas.SetTop(holder, topPos);
             _canvas.Children.Add(holder);
 
+            double burstCx = leftPos + 34.0;
+            double burstCy = topPos + 46.0 - 24.0 * _naiwaBaseScale;
             holder.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs ev) { ev.Handled = true; };
             holder.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs ev)
             {
                 ev.Handled = true;
-                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "naiwa", leftPos + hw * 0.5, topPos + hh * 0.4, "naiwa", false);
+                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, "naiwa", burstCx, burstCy, "naiwa", false);
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch { } }
             };
         }
 
         // =========================================================================
-        // 9. MINECRAFT — Official 3D Isometric Renders + Clickable Creeper Safe-Boom + XP Orbs!
+        // 9. MINECRAFT — Hero Creeper (~1.4x, click -> hiss & blast icons across desktop!) + compact Oak/Torch/Blocks
         // =========================================================================
         private void BuildMinecraftFrameProps(double ox, double oy, double w, double h, double inset)
         {
             if (_topScale > 0.1)
             {
-                double creeperX = ox + inset + 36.0;
-                AddSpriteProp("GlassDesk.fest.mc_creeper.png", creeperX, oy + 5.0, TopSz(30), TopSz(60), 0, 2.2, 1.0, 1.8, 0.4, false, false, "creeper");
-                AddSpriteProp("GlassDesk.fest.mc_grass.png", creeperX - TopSz(26), oy + 5.0, TopSz(28), TopSz(28), 0, 0, 0, 1.0, 0, false, false, "grass");
-                AddSpriteProp("GlassDesk.fest.mc_poppy.png", creeperX + TopSz(26), oy + 3.0, TopSz(26), TopSz(26), 0, 3.0, 0, 2.0, 1.1, false, true, "poppy");
+                // HERO centerpiece: Creeper (30x60 -> 42x84, 1.4x!)
+                double creeperX = ox + inset + TopSz(42);
+                AddSpriteProp("GlassDesk.fest.mc_creeper.png", creeperX, oy + 5.0, TopSz(42), TopSz(84), 0, 2.2, 1.0, 1.8, 0.4, false, false, "creeper");
+                AddSpriteProp("GlassDesk.fest.mc_grass.png", creeperX - TopSz(32), oy + 5.0, TopSz(28), TopSz(28), 0, 0, 0, 1.0, 0, false, false, "grass");
+                AddSpriteProp("GlassDesk.fest.mc_poppy.png", creeperX + TopSz(32), oy + 3.0, TopSz(26), TopSz(26), 0, 3.0, 0, 2.0, 1.1, false, true, "poppy");
 
                 double torchX = ox + w * 0.50;
                 AddRadialGlow(torchX, oy - TopSz(22), TopSz(44), MediaColor.FromArgb(185, 255, 192, 54), MediaColor.FromArgb(0, 255, 110, 10), 0.9, 4.8, 1.3);
                 AddSpriteProp("GlassDesk.fest.mc_torch.png", torchX, oy + 4.0, TopSz(32), TopSz(32), 0, 0, 0, 1.0, 0, false, true, "torch");
 
-                double oakX = ox + w - inset - 40.0;
-                AddSpriteProp("GlassDesk.fest.mc_oak.png", oakX, oy + 6.0, TopSz(58), TopSz(58), 0, 1.5, 0, 1.4, 2.0, false, false, "oak");
+                double oakX = ox + w - inset - TopSz(38);
+                AddSpriteProp("GlassDesk.fest.mc_oak.png", oakX, oy + 6.0, TopSz(54), TopSz(54), 0, 1.5, 0, 1.4, 2.0, false, false, "oak");
                 AddRadialGlow(oakX - TopSz(36), oy - TopSz(14), TopSz(30), MediaColor.FromArgb(145, 76, 242, 255), MediaColor.FromArgb(0, 42, 180, 255), 0.85, 2.8, 0.7);
                 AddSpriteProp("GlassDesk.fest.mc_diamond.png", oakX - TopSz(36), oy + 3.0, TopSz(26), TopSz(26), -8, 0, 2.2, 2.4, 0.7, false, true, "diamond");
             }
 
-            AddSpriteProp("GlassDesk.fest.mc_diamond.png", ox - 22.0, oy + Math.Min(56.0, h * 0.62), 28, 28, -8, 3.0, 2.8, 2.2, 0.4, false, true, "diamond");
-            AddSpriteProp("GlassDesk.fest.mc_bee.png", ox + w + 24.0, oy + Math.Min(52.0, h * 0.58), 38, 38, -6, 4.2, 5.2, 2.8, 1.6, false, false, "bee");
+            AddSpriteProp("GlassDesk.fest.mc_diamond.png", ox - SideSz(24), oy + Math.Min(56.0, h * 0.62), SideSz(28), SideSz(28), -8, 3.0, 2.8, 2.2, 0.4, false, true, "diamond");
+            AddSpriteProp("GlassDesk.fest.mc_bee.png", ox + w + SideSz(26), oy + Math.Min(52.0, h * 0.58), SideSz(36), SideSz(36), -6, 4.2, 5.2, 2.8, 1.6, false, false, "bee");
         }
     }
 }

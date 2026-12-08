@@ -118,6 +118,7 @@ namespace GlassDesk
         private ColumnDefinition _rightPadCol;
         private Border _dragGrip;
         private Border _nineDotSlotHighlight;
+        private StarryHoverOverlayElement _nineDotStarryHover;
         private Border _nineDotBtn;
         private ScaleTransform _nineDotScale;
         private Grid _nineDotGrid;
@@ -197,6 +198,7 @@ namespace GlassDesk
         // Top drawer mode & out-of-frame festival decor state
         private ConveyorDrawerHandleWindow _drawerHandle;
         private FestivalFrameDecorWindow _frameDecor;
+        private bool _easterIconsHidden = false;
         private DispatcherTimer _edgeMonitorTimer;
         private bool _drawerExpanded = false;
         private bool _drawerAnimating = false;
@@ -394,6 +396,12 @@ namespace GlassDesk
                 IsHitTestVisible = false
             };
             gripOuter.Children.Add(_nineDotSlotHighlight);
+
+            _nineDotStarryHover = new StarryHoverOverlayElement
+            {
+                Margin = new Thickness(4, 6, 8, 8)
+            };
+            gripOuter.Children.Add(_nineDotStarryHover);
 
             StackPanel nineStack = new StackPanel
             {
@@ -1146,8 +1154,13 @@ namespace GlassDesk
             }
             if (_nineDotSlotHighlight != null)
             {
-                _nineDotSlotHighlight.Background = _nineDotHovered ? SlotHoverBg : SlotRestBg;
-                _nineDotSlotHighlight.BorderBrush = _nineDotHovered ? SlotHoverBorder : SlotRestBg;
+                bool useStarry = _nineDotHovered && FollowsFestival && StarryThemeRenderer.IsStarryActive();
+                if (_nineDotStarryHover != null)
+                {
+                    _nineDotStarryHover.SetState(useStarry, StarryThemeRenderer.IsCurrentDay(), false);
+                }
+                _nineDotSlotHighlight.Background = (_nineDotHovered && !useStarry) ? SlotHoverBg : SlotRestBg;
+                _nineDotSlotHighlight.BorderBrush = (_nineDotHovered && !useStarry) ? SlotHoverBorder : SlotRestBg;
             }
             if (_nineDotReflTile != null)
             {
@@ -2025,6 +2038,7 @@ namespace GlassDesk
             if (_frameDecor == null)
             {
                 _frameDecor = new FestivalFrameDecorWindow();
+                _frameDecor.SetBlastTargetCallbacks(CaptureVisibleIconsForBlast, RestoreIconsAfterBlast, UpdateRenderingLoopState);
             }
             ThemeSettings activeTheme = ActiveTheme;
             int opPct = ThemeEngine.GetEffectiveOpacityPercent(activeTheme);
@@ -2036,6 +2050,83 @@ namespace GlassDesk
                 r,
                 IsVisible, Opacity, _dockCfg.PinToDesktop, _hwnd,
                 key, opPct, isFeather);
+        }
+
+        private List<BlastIconSnapshot> CaptureVisibleIconsForBlast()
+        {
+            List<BlastIconSnapshot> list = new List<BlastIconSnapshot>();
+            if (_trackCanvas == null || _conveyorHost == null || !IsVisible) return list;
+            double dpiX = 1.0, dpiY = 1.0;
+            PresentationSource src = PresentationSource.FromVisual(this);
+            if (src != null && src.CompositionTarget != null)
+            {
+                dpiX = src.CompositionTarget.TransformToDevice.M11;
+                dpiY = src.CompositionTarget.TransformToDevice.M22;
+            }
+            double viewW = _conveyorHost.ActualWidth;
+            double viewH = _conveyorHost.ActualHeight;
+            if (viewW < 10 || viewH < 10) return list;
+
+            // Freeze scroll immediately so every icon's return coordinate stays exact!
+            _currentSpeed = 0.0;
+            _wheelBoost = 0.0;
+            _trackCanvas.Opacity = 1.0;
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                ConveyorSlot slot = _slots[i];
+                if (slot == null || slot.Root == null || slot.Root.Visibility != Visibility.Visible) continue;
+                double sw = slot.Root.ActualWidth > 1 ? slot.Root.ActualWidth : slot.Root.Width;
+                double sh = slot.Root.ActualHeight > 1 ? slot.Root.ActualHeight : slot.Root.Height;
+                if (double.IsNaN(sw) || double.IsNaN(sh) || sw < 6 || sh < 6) continue;
+                double sx = (slot.Translate != null) ? slot.Translate.X : 0.0;
+                // Only blast icons actually visible inside the conveyor viewport
+                if (sx + sw < 4.0 || sx > viewW - 4.0) continue;
+
+                try
+                {
+                    MediaPoint screenPx = slot.Root.PointToScreen(new MediaPoint(0, 0));
+                    int pw = Math.Max(1, (int)Math.Ceiling(sw * dpiX));
+                    int ph = Math.Max(1, (int)Math.Ceiling(sh * dpiY));
+                    DrawingVisual dv = new DrawingVisual();
+                    using (DrawingContext dc = dv.RenderOpen())
+                    {
+                        VisualBrush vb = new VisualBrush(slot.Root) { Stretch = Stretch.Fill };
+                        dc.DrawRectangle(vb, null, new Rect(0, 0, sw, sh));
+                    }
+                    RenderTargetBitmap rtb = new RenderTargetBitmap(pw, ph, 96.0 * dpiX, 96.0 * dpiY, PixelFormats.Pbgra32);
+                    rtb.Render(dv);
+                    rtb.Freeze();
+                    list.Add(new BlastIconSnapshot
+                    {
+                        Image = rtb,
+                        ScreenX = screenPx.X / dpiX,
+                        ScreenY = screenPx.Y / dpiY,
+                        Width = sw,
+                        Height = sh
+                    });
+                }
+                catch { }
+            }
+
+            if (list.Count > 0)
+            {
+                _easterIconsHidden = true;
+                _trackCanvas.Opacity = 0.0;
+                _trackCanvas.IsHitTestVisible = false;
+            }
+            return list;
+        }
+
+        private void RestoreIconsAfterBlast()
+        {
+            _easterIconsHidden = false;
+            if (_trackCanvas != null)
+            {
+                _trackCanvas.Opacity = 1.0;
+                _trackCanvas.IsHitTestVisible = true;
+            }
+            UpdateRenderingLoopState();
         }
 
         public void SetCornerRadius(double radius, bool persist)
@@ -2066,12 +2157,19 @@ namespace GlassDesk
             bool isLiquid = ThemeEngine.IsLiquidMaterial(activeT);
             double visualR = isSideless ? 0.0 : r;
 
+            bool isStarry = FollowsFestival && StarryThemeRenderer.IsStarryActive();
+            bool isStarryDay = isStarry && StarryThemeRenderer.IsCurrentDay();
+
             if (_outerGlassBorder != null)
             {
-                _outerGlassBorder.CornerRadius = new CornerRadius(visualR);
-                // Clip outer border cleanly to exact rounded geometry (normal/custom/feather) so zero child pixels
-                // (e.g. edge resize hit strips or bilinear halo) can EVER leak into the rectangular window corners!
-                if (!isSideless && visualR > 0.5 && Width > 2.0 && CurrentDockHeight > 2.0)
+                _outerGlassBorder.CornerRadius = new CornerRadius(isStarryDay ? 0.0 : visualR);
+                // Clip outer border cleanly to exact geometry (astrolabe notch for Starry Day, rounded for normal/custom/feather)
+                if (isStarryDay && Width > 20.0 && CurrentDockHeight > 20.0)
+                {
+                    double notch = Math.Max(9.0, Math.Min(15.0, CurrentDockHeight * 0.20));
+                    _outerGlassBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, Width, CurrentDockHeight, notch);
+                }
+                else if (!isSideless && visualR > 0.5 && Width > 2.0 && CurrentDockHeight > 2.0)
                 {
                     RectangleGeometry outerClip = new RectangleGeometry(new Rect(0, 0, Width, CurrentDockHeight), visualR, visualR);
                     outerClip.Freeze();
@@ -2128,7 +2226,13 @@ namespace GlassDesk
             if (_laceBorderImg != null)
             {
                 bool isLace = ThemeEngine.IsLaceBorder(activeT);
-                if (isLace && Width > 20.0 && CurrentDockHeight > 20.0)
+                if (isStarry && Width > 20.0 && CurrentDockHeight > 20.0)
+                {
+                    _laceBorderImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(
+                        Width, CurrentDockHeight, visualR, isStarryDay, false);
+                    _laceBorderImg.Visibility = Visibility.Visible;
+                }
+                else if (isLace && Width > 20.0 && CurrentDockHeight > 20.0)
                 {
                     ResolvedGlassStyle lStyle = ThemeEngine.Resolve(activeT, FollowsFestival);
                     MediaColor lCol = ThemeEngine.ResolveLaceColor(activeT, lStyle, FollowsFestival);
@@ -2810,7 +2914,7 @@ namespace GlassDesk
             TranslateTransform translate = new TranslateTransform(baseX, 4);
             root.RenderTransform = translate;
 
-            Grid inner = new Grid();
+            Grid inner = new Grid { ClipToBounds = false };
             Border highlight = new Border
             {
                 CornerRadius = new CornerRadius(12),
@@ -2820,6 +2924,12 @@ namespace GlassDesk
                 Margin = new Thickness(1, 2, 1, 2)
             };
             inner.Children.Add(highlight);
+
+            StarryHoverOverlayElement starryHover = new StarryHoverOverlayElement
+            {
+                Margin = new Thickness(2, 4, 2, 8)
+            };
+            inner.Children.Add(starryHover);
 
             StackPanel sp = new StackPanel
             {
@@ -2971,13 +3081,24 @@ namespace GlassDesk
             root.MouseEnter += delegate
             {
                 AnimateScale(scale, 1.18, 150);
-                highlight.Background = SlotHoverBg;
-                highlight.BorderBrush = SlotHoverBorder;
+                if (FollowsFestival && StarryThemeRenderer.IsStarryActive())
+                {
+                    highlight.Background = SlotRestBg;
+                    highlight.BorderBrush = SlotRestBg;
+                    starryHover.SetState(true, StarryThemeRenderer.IsCurrentDay(), false);
+                }
+                else
+                {
+                    starryHover.SetState(false, false, false);
+                    highlight.Background = SlotHoverBg;
+                    highlight.BorderBrush = SlotHoverBorder;
+                }
             };
 
             root.MouseLeave += delegate
             {
                 AnimateScale(scale, 1.0, 180);
+                starryHover.SetState(false, false, false);
                 highlight.Background = SlotRestBg;
                 highlight.BorderBrush = SlotRestBg;
             };
@@ -3211,7 +3332,7 @@ namespace GlassDesk
             bool activelyMoving = false;
             if (_dockCfg.LoopScrolling)
             {
-                bool shouldPause = _dockCfg.Paused || _isMouseOverDock || _isContextMenuOpen || _isReorderingIcon || _isAllIconsPopupOpen;
+                bool shouldPause = _dockCfg.Paused || _isMouseOverDock || _isContextMenuOpen || _isReorderingIcon || _isAllIconsPopupOpen || _easterIconsHidden;
                 double targetSpeed = shouldPause ? 0.0 : (_dockCfg.Speed * _dockCfg.Direction);
 
                 double dampRate = shouldPause ? 26.0 : 10.0;

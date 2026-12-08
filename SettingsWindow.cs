@@ -682,9 +682,27 @@ namespace GlassDesk
                     _previewDockBorder.Background = style.OuterBackground;
                 }
 
+                string fKeyPreview = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
+                bool isStarryPrev = StarryThemeRenderer.IsStarryKey(fKeyPreview);
+                bool starryDayPrev = isStarryPrev && StarryThemeRenderer.IsCurrentDay();
+                if (starryDayPrev)
+                {
+                    _previewDockBorder.CornerRadius = new CornerRadius(0);
+                    _previewDockBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, pw, ph, 9.5);
+                }
+                else
+                {
+                    _previewDockBorder.Clip = null;
+                }
+
                 if (_previewLaceImg != null)
                 {
-                    if (isLace)
+                    if (isStarryPrev)
+                    {
+                        _previewLaceImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(pw, ph, pr, starryDayPrev, false);
+                        _previewLaceImg.Visibility = Visibility.Visible;
+                    }
+                    else if (isLace)
                     {
                         MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, followsFest);
                         _previewLaceImg.Source = ThemeEngine.BuildLaceBorderDrawing(
@@ -762,10 +780,19 @@ namespace GlassDesk
                 bool hasFest = !string.Equals(fKey, "none", StringComparison.OrdinalIgnoreCase);
                 if (hasFest)
                 {
-                    string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
-                    string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
-                    _previewFestL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
-                    _previewFestR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
+                    if (StarryThemeRenderer.IsStarryKey(fKey))
+                    {
+                        bool sd = StarryThemeRenderer.IsCurrentDay();
+                        _previewFestL.Source = StarryThemeRenderer.GetMiniEmblem(sd, false);
+                        _previewFestR.Source = StarryThemeRenderer.GetMiniEmblem(sd, true);
+                    }
+                    else
+                    {
+                        string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
+                        string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
+                        _previewFestL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
+                        _previewFestR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
+                    }
                     _previewFestL.Visibility = (_previewFestL.Source != null) ? Visibility.Visible : Visibility.Collapsed;
                     _previewFestR.Visibility = (_previewFestR.Source != null) ? Visibility.Visible : Visibility.Collapsed;
                 }
@@ -1639,13 +1666,67 @@ namespace GlassDesk
                 RebuildActivePage();
             });
 
-            // All 9 themes + Auto card grid
+            int curDecorScale = FestivalEngine.NormalizeDecorScalePercent(fest.DecorScalePercent);
+            AddLiveSliderWithPills(
+                ctrlCard,
+                L.T("set_fest_scale_label"),
+                60,
+                150,
+                curDecorScale,
+                "%",
+                new int[] { 60, 80, 100, 125, 150 },
+                delegate(int v) { _host.UpdateFestivalDecorScale(v, true); },
+                delegate(int v) { _host.UpdateFestivalDecorScale(v, false); });
+            ctrlCard.Children.Add(new TextBlock
+            {
+                Text = L.T("set_fest_scale_desc"),
+                FontSize = 11.0,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, -2, 0, 2)
+            });
+
+            // Starry Day/Night phase card (Auto 06:00-18:00 / Force Day / Force Night)
+            StackPanel starryCard = AddCard(L.T("set_starry_card"));
+            string[] phaseKeys = new string[] { "auto", "day", "night" };
+            string[] phaseLabels = new string[]
+            {
+                L.T("starry_mode_auto"),
+                L.T("starry_mode_day"),
+                L.T("starry_mode_night")
+            };
+            string curPhaseOv = StarryThemeRenderer.NormalizePhaseOverride(fest.StarryPhaseOverride);
+            int pIdx = (curPhaseOv == "day") ? 1 : ((curPhaseOv == "night") ? 2 : 0);
+            AddPillGroupRow(starryCard, L.T("set_starry_phase_label"), phaseLabels, pIdx, delegate(int idx)
+            {
+                if (!fest.Enabled || !StarryThemeRenderer.IsStarryKey(fest.Mode))
+                {
+                    _host.UpdateFestivalSettings(true, "starry");
+                }
+                _host.UpdateStarryPhaseOverride(phaseKeys[idx]);
+                UpdateLivePreviewStrip(false);
+                RebuildActivePage();
+            });
+            bool curIsDay = StarryThemeRenderer.ResolveIsDay(fest, DateTime.Now);
+            starryCard.Children.Add(new TextBlock
+            {
+                Text = L.F("set_starry_phase_desc", L.T(curIsDay ? "starry_phase_day_full" : "starry_phase_night_full")),
+                FontSize = 11.0,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+
+            // All 10 themes + Auto card grid
             StackPanel themeCard = AddCard(L.T("set_fest_pick_card"));
             WrapPanel grid = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
 
             string[,] items = new string[,]
             {
                 { "auto",            L.T("set_fest_tile_auto"),            "" },
+                { "starry",          L.T("set_fest_tile_starry"),          "__starry__" },
                 { "christmas",       L.T("set_fest_tile_christmas"),       "GlassDesk.fest.xmas_snowman.png" },
                 { "spring_festival", L.T("set_fest_tile_spring_festival"), "GlassDesk.fest.sf_lantern.png" },
                 { "new_year",        L.T("set_fest_tile_new_year"),        "GlassDesk.fest.ny_popper.png" },
@@ -1677,7 +1758,20 @@ namespace GlassDesk
                     BorderThickness = new Thickness(isSel ? 1.8 : 1.0)
                 };
                 StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                if (!string.IsNullOrEmpty(spriteRes))
+                if (string.Equals(spriteRes, "__starry__", StringComparison.Ordinal))
+                {
+                    System.Windows.Controls.Image starIm = new System.Windows.Controls.Image
+                    {
+                        Source = StarryThemeRenderer.GetMiniEmblem(StarryThemeRenderer.IsCurrentDay(), false),
+                        Width = 28,
+                        Height = 28,
+                        Stretch = Stretch.Uniform,
+                        Margin = new Thickness(0, 0, 8, 0)
+                    };
+                    RenderOptions.SetBitmapScalingMode(starIm, BitmapScalingMode.HighQuality);
+                    sp.Children.Add(starIm);
+                }
+                else if (!string.IsNullOrEmpty(spriteRes))
                 {
                     BitmapSource bmp = NaiwaAudioPlayer.LoadEmbeddedSprite(spriteRes);
                     if (bmp != null)
