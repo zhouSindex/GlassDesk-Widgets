@@ -166,6 +166,8 @@ namespace GlassDesk
 
         private static readonly CubicEase SharedBoxEaseOut = CreateFrozenBoxEase();
         private bool _isDraggingBox = false;
+        private bool _isMouseOverBox = false;
+        private bool _isFullscreenSuppressed = false;
         private bool _themeDirtyWhileHidden = false;
         private Canvas _liquidGlintCanvas;
         private Border _liquidGlintSpot;
@@ -189,14 +191,84 @@ namespace GlassDesk
             UpdateRenderingLoopState();
         }
 
+        public IntPtr WindowHandlePublic
+        {
+            get { return _hwnd; }
+        }
+
+        public void SetFullscreenSuppressed(bool suppressed)
+        {
+            if (_isFullscreenSuppressed == suppressed) return;
+            _isFullscreenSuppressed = suppressed;
+            ApplyPinMode();
+            UpdateRenderingLoopState();
+        }
+
+        public void EnsureVisibleOnConnectedMonitors(bool forcePrimary)
+        {
+            if (_boxCfg == null) return;
+            if (_boxCfg.SidebarMode)
+            {
+                Rect wa;
+                double dh, dTop;
+                ComputeSidebarGeometry(out wa, out dh, out dTop);
+                if (_sidebarHandle != null)
+                {
+                    _sidebarHandle.ConfigureSide(IsRightSidebar, wa, dTop, dh);
+                }
+                if (_sidebarExpanded && IsVisible)
+                {
+                    Height = dh;
+                    Top = dTop;
+                    Left = IsRightSidebar ? (wa.Right - Width) : wa.Left;
+                    SyncFrameDecor();
+                }
+                return;
+            }
+            if (forcePrimary)
+            {
+                Rect pri = NativeMethods.GetPrimaryWorkAreaDip(this);
+                Left = Math.Round(Math.Max(pri.Left + 8.0, pri.Right - Width - 18.0));
+                Top = Math.Round(pri.Top + 14.0);
+                _boxCfg.Left = Left;
+                _boxCfg.Top = Top;
+                AppDataStore.SaveDeferred(_config, 200);
+                SyncFrameDecor();
+                return;
+            }
+            Rect clamped = NativeMethods.ClampRectToConnectedWorkArea(Left, Top, Width, Height, this, 64.0);
+            if (Math.Abs(clamped.Left - Left) > 1.0 || Math.Abs(clamped.Top - Top) > 1.0)
+            {
+                Left = clamped.Left;
+                Top = clamped.Top;
+                _boxCfg.Left = Left;
+                _boxCfg.Top = Top;
+                AppDataStore.SaveDeferred(_config, 250);
+                SyncFrameDecor();
+            }
+        }
+
+        private bool ShouldTickThemeAnimations()
+        {
+            if (_isFullscreenSuppressed || RenderPerformance.IsPausedForLock) return false;
+            if (RenderPerformance.AllowAmbientParticles) return true;
+            if (RenderPerformance.AllowInteractiveThemeAnim)
+            {
+                return _isMouseOverBox || _isSmoothScrolling || _sidebarAnimating;
+            }
+            return false;
+        }
+
         private bool NeedsRenderingLoop()
         {
+            if (RenderPerformance.IsPausedForLock) return false;
             if (_sidebarAnimating) return true;
             if (!IsVisible) return false;
             if (_isSmoothScrolling) return true;
-            if (!RenderPerformance.SmoothMode && _festivalLayer != null && _festivalLayer.IsActive) return true;
-            if (_frameDecor != null && _frameDecor.IsVisible && (!RenderPerformance.SmoothMode || _frameDecor.HasActiveBurst)) return true;
-            if (_liquidGlintActive &&
+            bool themeTick = ShouldTickThemeAnimations();
+            if (themeTick && _festivalLayer != null && _festivalLayer.IsActive) return true;
+            if (_frameDecor != null && _frameDecor.IsVisible && (themeTick || _frameDecor.HasActiveBurst)) return true;
+            if (!_isFullscreenSuppressed && _liquidGlintActive &&
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4))))
             {
@@ -207,18 +279,24 @@ namespace GlassDesk
 
         private void OnBoxMouseEnter(object sender, MouseEventArgs e)
         {
-            if (!_liquidGlintActive) return;
-            MediaPoint p = e.GetPosition(_outerGlassBorder);
-            _glintTargetX = p.X; _glintTargetY = p.Y;
-            if (_glintOpacity <= 0.01) { _glintCurX = p.X; _glintCurY = p.Y; }
-            _glintTargetOpacity = 0.68;
+            _isMouseOverBox = true;
+            if (_liquidGlintActive)
+            {
+                MediaPoint p = e.GetPosition(_outerGlassBorder);
+                _glintTargetX = p.X; _glintTargetY = p.Y;
+                if (_glintOpacity <= 0.01) { _glintCurX = p.X; _glintCurY = p.Y; }
+                _glintTargetOpacity = 0.68;
+            }
             UpdateRenderingLoopState();
         }
 
         private void OnBoxMouseLeave(object sender, MouseEventArgs e)
         {
-            if (!_liquidGlintActive) return;
-            _glintTargetOpacity = 0.0;
+            _isMouseOverBox = false;
+            if (_liquidGlintActive)
+            {
+                _glintTargetOpacity = 0.0;
+            }
             UpdateRenderingLoopState();
         }
 
@@ -309,9 +387,33 @@ namespace GlassDesk
             Close();
         }
 
+        private ThemeSettings _liveThemePreview = null;
+
+        public void SetLivePreviewDraft(ThemeSettings previewTheme, bool fastDraft)
+        {
+            _liveThemePreview = (previewTheme != null) ? previewTheme.Clone() : null;
+            ApplyTheme(fastDraft);
+            UpdateRenderingLoopState();
+        }
+
+        public void ClearLivePreviewDraft()
+        {
+            bool had = (_liveThemePreview != null);
+            _liveThemePreview = null;
+            if (had || FestivalEngine.PreviewSettings == null)
+            {
+                ApplyTheme(false);
+                UpdateRenderingLoopState();
+            }
+        }
+
         private ThemeSettings ActiveTheme
         {
-            get { return _config.GlobalTheme.SyncAll ? _config.GlobalTheme : _boxCfg.LocalTheme; }
+            get
+            {
+                if (_liveThemePreview != null) return _liveThemePreview;
+                return _config.GlobalTheme.SyncAll ? _config.GlobalTheme : _boxCfg.LocalTheme;
+            }
         }
 
         private void BuildUI()
@@ -758,7 +860,7 @@ namespace GlassDesk
 
         private void PositionWindow()
         {
-            Rect workArea = SystemParameters.WorkArea;
+            Rect workArea = NativeMethods.GetPrimaryWorkAreaDip(this);
             if (_boxCfg.Left < -90000 || _boxCfg.Top < -90000)
             {
                 Left = workArea.Right - Width - 18.0;
@@ -766,13 +868,9 @@ namespace GlassDesk
             }
             else
             {
-                double maxLeft = workArea.Right - 60;
-                double minLeft = workArea.Left - Width + 60;
-                double maxTop = workArea.Bottom - 60;
-                double minTop = workArea.Top;
-
-                Left = Math.Max(minLeft, Math.Min(maxLeft, _boxCfg.Left));
-                Top = Math.Max(minTop, Math.Min(maxTop, _boxCfg.Top));
+                Rect clamped = NativeMethods.ClampRectToConnectedWorkArea(_boxCfg.Left, _boxCfg.Top, Width, Height, this, 64.0);
+                Left = clamped.Left;
+                Top = clamped.Top;
             }
         }
 
@@ -1046,6 +1144,7 @@ namespace GlassDesk
         private void OnEdgeMonitorTick(object sender, EventArgs e)
         {
             if (!_boxCfg.SidebarMode || !_boxCfg.Visible) return;
+            if (_isFullscreenSuppressed && !_sidebarExpanded) return;
 
             NativeMethods.WIN32_POINT pt;
             if (!NativeMethods.GetCursorPos(out pt)) return;
@@ -1416,7 +1515,7 @@ namespace GlassDesk
                 }
             }
 
-            _liquidGlintActive = isLiquid && opPct > 0 && !RenderPerformance.SmoothMode;
+            _liquidGlintActive = isLiquid && opPct > 0 && RenderPerformance.AllowLiquidGlint;
             if (_liquidGlintCanvas != null)
             {
                 _liquidGlintCanvas.Visibility = _liquidGlintActive ? Visibility.Visible : Visibility.Collapsed;
@@ -1712,13 +1811,14 @@ namespace GlassDesk
 
         public void ApplyPinMode()
         {
+            bool effectivePinDesktop = _boxCfg.PinToDesktop || (_isFullscreenSuppressed && RenderPerformance.AvoidFullscreenFocus);
             if (_sidebarHandle != null)
             {
-                _sidebarHandle.ApplyPinMode(_boxCfg.PinToDesktop);
+                _sidebarHandle.ApplyPinMode(effectivePinDesktop);
             }
             if (_hwnd == IntPtr.Zero) return;
 
-            if (_boxCfg.PinToDesktop)
+            if (effectivePinDesktop)
             {
                 Topmost = false;
                 IntPtr defHost = NativeMethods.GetDesktopDefViewHost();
@@ -2176,9 +2276,10 @@ namespace GlassDesk
             if (_isDraggingBox) return;
             bool needScroll = IsVisible && _isSmoothScrolling;
             bool needSlide = _sidebarAnimating;
-            bool needFest = IsVisible && _festivalLayer != null && _festivalLayer.IsActive;
-            bool needDecor = _frameDecor != null && _frameDecor.IsVisible;
-            bool needGlint = IsVisible && _liquidGlintActive &&
+            bool themeTick = ShouldTickThemeAnimations();
+            bool needFest = IsVisible && themeTick && _festivalLayer != null && _festivalLayer.IsActive;
+            bool needDecor = _frameDecor != null && _frameDecor.IsVisible && (themeTick || _frameDecor.HasActiveBurst);
+            bool needGlint = IsVisible && !_isFullscreenSuppressed && _liquidGlintActive &&
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4)));
             if (!needScroll && !needSlide && !needFest && !needDecor && !needGlint)

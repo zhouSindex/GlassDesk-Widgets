@@ -50,7 +50,7 @@ namespace GlassDesk
 
         public static bool IsCurrentDay()
         {
-            return ResolveIsDay(FestivalEngine.ActiveSettings, DateTime.Now);
+            return ResolveIsDay(FestivalEngine.EffectiveSettings, DateTime.Now);
         }
 
         public static bool IsStarryKey(string key)

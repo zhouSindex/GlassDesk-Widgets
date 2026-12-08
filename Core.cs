@@ -36,12 +36,55 @@ namespace GlassDesk
 
     public static class RenderPerformance
     {
+        public const string TierLow = "low";
+        public const string TierBalanced = "balanced";
+        public const string TierHigh = "high";
+        public const string TierUltra = "ultra";
+        public const string TierCustom = "custom";
+
         private static readonly Stopwatch SharedClock = Stopwatch.StartNew();
+        private static int _configuredFps = 60;
+        private static bool _configuredSmooth = false;
+        private static string _configuredPreset = TierBalanced;
+        private static string _customBasePreset = TierBalanced;
+        private static bool _pauseOnLockScreen = true;
+        private static bool _avoidFullscreenFocus = true;
+        private static bool _batteryAutoLowPower = true;
+        private static int _audioVolumePercent = 100;
+        private static bool _soundMuted = false;
+
+        // Non-destructive temporary runtime flags (NEVER persisted to config.json)
+        private static bool _isSessionLocked = false;
+        private static bool _isOnBattery = false;
+        private static bool _batteryLowPowerBypassed = false;
+
+        // Resolved effective runtime parameters
+        private static string _effectiveTier = TierBalanced;
         private static int _targetFps = 60;
         private static bool _smoothMode = false;
         private static double _minFrameInterval = 1.0 / 60.0;
 
         public static event Action SettingsChanged;
+
+        public static string ConfiguredPreset
+        {
+            get { return _configuredPreset; }
+        }
+
+        public static string CustomBasePreset
+        {
+            get { return _customBasePreset; }
+        }
+
+        public static string EffectiveTier
+        {
+            get { return _effectiveTier; }
+        }
+
+        public static int ConfiguredFps
+        {
+            get { return _configuredFps; }
+        }
 
         public static int TargetFps
         {
@@ -58,33 +101,333 @@ namespace GlassDesk
             get { return _targetFps <= 0; }
         }
 
+        public static bool IsSessionLocked
+        {
+            get { return _isSessionLocked; }
+        }
+
+        public static bool IsPausedForLock
+        {
+            get { return _isSessionLocked && _pauseOnLockScreen; }
+        }
+
+        public static bool PauseOnLockScreen
+        {
+            get { return _pauseOnLockScreen; }
+        }
+
+        public static bool AvoidFullscreenFocus
+        {
+            get { return _avoidFullscreenFocus; }
+        }
+
+        public static bool BatteryAutoLowPower
+        {
+            get { return _batteryAutoLowPower; }
+        }
+
+        public static bool IsOnBatteryPower
+        {
+            get { return _isOnBattery; }
+        }
+
+        public static bool IsTemporaryBatteryLowPowerActive
+        {
+            get
+            {
+                return _batteryAutoLowPower && _isOnBattery && !_batteryLowPowerBypassed
+                    && !string.Equals(_configuredPreset, TierLow, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public static bool IsBatteryLowPowerBypassedForSession
+        {
+            get
+            {
+                return _batteryAutoLowPower && _isOnBattery && _batteryLowPowerBypassed
+                    && !string.Equals(_configuredPreset, TierLow, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Non-destructive capability gates derived from effective runtime tier
+        public static bool AllowStaticGlassOnly
+        {
+            get { return _smoothMode || string.Equals(_effectiveTier, TierLow, StringComparison.OrdinalIgnoreCase); }
+        }
+
+        public static bool AllowStaticReflection
+        {
+            get { return !AllowStaticGlassOnly; }
+        }
+
+        public static bool AllowDynamicReflection
+        {
+            get
+            {
+                if (AllowStaticGlassOnly || IsPausedForLock) return false;
+                return string.Equals(_effectiveTier, TierHigh, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(_effectiveTier, TierUltra, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public static bool AllowHighQualityReflection
+        {
+            get
+            {
+                return AllowDynamicReflection && string.Equals(_effectiveTier, TierUltra, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public static bool AllowAmbientParticles
+        {
+            get
+            {
+                if (AllowStaticGlassOnly || IsPausedForLock) return false;
+                return string.Equals(_effectiveTier, TierHigh, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(_effectiveTier, TierUltra, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public static bool AllowInteractiveThemeAnim
+        {
+            get { return !AllowStaticGlassOnly && !IsPausedForLock; }
+        }
+
+        public static bool AllowLiquidGlint
+        {
+            get { return !AllowStaticGlassOnly && !IsPausedForLock; }
+        }
+
+        public static bool AllowGrainAndRefraction
+        {
+            get
+            {
+                if (AllowStaticGlassOnly) return false;
+                return string.Equals(_effectiveTier, TierHigh, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(_effectiveTier, TierUltra, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public static double ParticleBudgetFactor
+        {
+            get
+            {
+                if (AllowStaticGlassOnly) return 0.0;
+                if (string.Equals(_effectiveTier, TierBalanced, StringComparison.OrdinalIgnoreCase)) return 0.35;
+                if (string.Equals(_effectiveTier, TierHigh, StringComparison.OrdinalIgnoreCase)) return 0.65;
+                return 1.0;
+            }
+        }
+
+        public static int AudioVolumePercent
+        {
+            get { return _audioVolumePercent; }
+        }
+
+        public static bool SoundMuted
+        {
+            get { return _soundMuted; }
+        }
+
+        public static double EffectiveAudioVolume
+        {
+            get
+            {
+                if (_soundMuted || _audioVolumePercent <= 0) return 0.0;
+                if (_audioVolumePercent >= 100) return 1.0;
+                return _audioVolumePercent / 100.0;
+            }
+        }
+
         public static double NowSeconds
         {
             get { return SharedClock.Elapsed.TotalSeconds; }
         }
 
+        public static string NormalizePreset(string preset)
+        {
+            if (string.IsNullOrEmpty(preset)) return "";
+            string p = preset.Trim().ToLowerInvariant();
+            if (p == TierLow || p == TierBalanced || p == TierHigh || p == TierUltra || p == TierCustom)
+            {
+                return p;
+            }
+            return "";
+        }
+
+        public static string NormalizeBaseTier(string tier)
+        {
+            string p = NormalizePreset(tier);
+            if (p == TierLow || p == TierBalanced || p == TierHigh || p == TierUltra) return p;
+            return TierBalanced;
+        }
+
+        public static int GetCanonicalFpsForPreset(string preset)
+        {
+            string p = NormalizeBaseTier(preset);
+            if (p == TierLow) return 30;
+            if (p == TierBalanced) return 60;
+            if (p == TierHigh) return 120;
+            return 0; // TierUltra = follow screen refresh rate
+        }
+
+        public static string InferPresetFromLegacy(int fps, bool smoothMode)
+        {
+            int nf = NormalizeTargetFps(fps);
+            if (smoothMode) return (nf <= 30) ? TierLow : TierCustom;
+            if (nf == 30) return TierLow;
+            if (nf == 60) return TierBalanced;
+            if (nf == 120) return TierHigh;
+            if (nf == 0) return TierUltra;
+            return TierCustom;
+        }
+
+        public static bool DetectOnBatteryPower()
+        {
+            try
+            {
+                Forms.PowerStatus ps = Forms.SystemInformation.PowerStatus;
+                if (ps == null) return false;
+                // Desktops without a battery report NoSystemBattery (128); never trigger false battery-saver
+                if ((ps.BatteryChargeStatus & Forms.BatteryChargeStatus.NoSystemBattery) != 0)
+                {
+                    return false;
+                }
+                if ((ps.BatteryChargeStatus & Forms.BatteryChargeStatus.Unknown) != 0 &&
+                    ps.PowerLineStatus == Forms.PowerLineStatus.Unknown)
+                {
+                    return false;
+                }
+                return ps.PowerLineStatus == Forms.PowerLineStatus.Offline;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void RefreshBatteryStatus()
+        {
+            SetRuntimePowerState(DetectOnBatteryPower());
+        }
+
+        public static void SetRuntimePowerState(bool onBattery)
+        {
+            if (_isOnBattery == onBattery) return;
+            _isOnBattery = onBattery;
+            if (!onBattery)
+            {
+                // Re-arm automatic battery low-power for the next unplug cycle
+                _batteryLowPowerBypassed = false;
+            }
+            RecomputeEffectiveAndNotify(true);
+        }
+
+        public static void SetBatteryLowPowerBypassedForSession(bool bypassed)
+        {
+            if (_batteryLowPowerBypassed == bypassed) return;
+            _batteryLowPowerBypassed = bypassed;
+            RecomputeEffectiveAndNotify(true);
+        }
+
+        public static void SetSessionLocked(bool locked)
+        {
+            if (_isSessionLocked == locked) return;
+            _isSessionLocked = locked;
+            RecomputeEffectiveAndNotify(false);
+        }
+
+        public static void ApplyPresetToSettings(PerformanceSettings perf, string preset)
+        {
+            if (perf == null) return;
+            string tier = NormalizeBaseTier(preset);
+            perf.Preset = tier;
+            perf.CustomBasePreset = tier;
+            perf.TargetFps = GetCanonicalFpsForPreset(tier);
+            perf.SmoothMode = (tier == TierLow);
+        }
+
+        public static void ApplyManualFpsToSettings(PerformanceSettings perf, int fps)
+        {
+            if (perf == null) return;
+            int nf = NormalizeTargetFps(fps);
+            perf.TargetFps = nf;
+            string baseTier = NormalizeBaseTier(string.IsNullOrEmpty(perf.CustomBasePreset) ? perf.Preset : perf.CustomBasePreset);
+            perf.CustomBasePreset = baseTier;
+            if (nf == GetCanonicalFpsForPreset(baseTier) && perf.SmoothMode == (baseTier == TierLow))
+            {
+                perf.Preset = baseTier;
+            }
+            else
+            {
+                perf.Preset = TierCustom;
+            }
+        }
+
         public static void ApplySettings(PerformanceSettings perf)
         {
-            int nextFps = 60;
-            bool nextSmooth = false;
             if (perf != null)
             {
-                nextFps = NormalizeTargetFps(perf.TargetFps);
-                nextSmooth = perf.SmoothMode;
+                string normP = NormalizePreset(perf.Preset);
+                if (string.IsNullOrEmpty(normP))
+                {
+                    normP = InferPresetFromLegacy(perf.TargetFps, perf.SmoothMode);
+                    perf.Preset = normP;
+                }
+                string baseTier = NormalizeBaseTier(string.IsNullOrEmpty(perf.CustomBasePreset) ? normP : perf.CustomBasePreset);
+                if (normP != TierCustom) baseTier = normP;
+                perf.CustomBasePreset = baseTier;
+
+                _configuredPreset = normP;
+                _customBasePreset = baseTier;
+                _configuredFps = NormalizeTargetFps(perf.TargetFps);
+                _configuredSmooth = (normP == TierLow) || (normP == TierCustom && perf.SmoothMode);
+                _pauseOnLockScreen = perf.PauseOnLockScreen;
+                _avoidFullscreenFocus = perf.AvoidFullscreenFocus;
+                _batteryAutoLowPower = perf.BatteryAutoLowPower;
+                _audioVolumePercent = Math.Max(0, Math.Min(100, perf.AudioVolumePercent));
+                _soundMuted = perf.SoundMuted;
             }
-            bool changed = (nextFps != _targetFps) || (nextSmooth != _smoothMode);
+            else
+            {
+                _configuredPreset = TierBalanced;
+                _customBasePreset = TierBalanced;
+                _configuredFps = 60;
+                _configuredSmooth = false;
+                _pauseOnLockScreen = true;
+                _avoidFullscreenFocus = true;
+                _batteryAutoLowPower = true;
+                _audioVolumePercent = 100;
+                _soundMuted = false;
+            }
+            RecomputeEffectiveAndNotify(true);
+        }
+
+        private static void RecomputeEffectiveAndNotify(bool clearStyleCacheOnChange)
+        {
+            bool tempBatteryLow = _batteryAutoLowPower && _isOnBattery && !_batteryLowPowerBypassed;
+            string nextTier = tempBatteryLow
+                ? TierLow
+                : ((_configuredPreset == TierCustom) ? _customBasePreset : NormalizeBaseTier(_configuredPreset));
+            int nextFps = tempBatteryLow ? 30 : _configuredFps;
+            bool nextSmooth = tempBatteryLow || (nextTier == TierLow) || (_configuredPreset == TierCustom && _configuredSmooth);
+
+            bool visualChanged = (nextFps != _targetFps) || (nextSmooth != _smoothMode) ||
+                !string.Equals(nextTier, _effectiveTier, StringComparison.OrdinalIgnoreCase);
+
+            _effectiveTier = nextTier;
             _targetFps = nextFps;
             _smoothMode = nextSmooth;
             _minFrameInterval = (nextFps <= 0) ? 0.0 : (1.0 / nextFps);
 
-            if (changed)
+            if (visualChanged && clearStyleCacheOnChange)
             {
                 ThemeEngine.ClearStyleCache();
-                Action handler = SettingsChanged;
-                if (handler != null)
-                {
-                    try { handler(); } catch { }
-                }
+            }
+            Action handler = SettingsChanged;
+            if (handler != null)
+            {
+                try { handler(); } catch { }
             }
         }
 
@@ -112,6 +455,11 @@ namespace GlassDesk
 
         public static bool ShouldRenderFrame(double nowSeconds, ref double lastRenderTime, out double dt)
         {
+            if (IsPausedForLock)
+            {
+                dt = 0.0;
+                return false;
+            }
             if (lastRenderTime <= 0.0)
             {
                 lastRenderTime = nowSeconds;
@@ -133,6 +481,30 @@ namespace GlassDesk
             lastRenderTime = nowSeconds;
             dt = (elapsed > 0.05) ? 0.05 : elapsed;
             return true;
+        }
+
+        public static bool IsDynamicReflectionEnabledForDock(DockSettings dockCfg)
+        {
+            if (dockCfg == null || !dockCfg.WaterReflection) return false;
+            if (!AllowDynamicReflection) return false;
+            string q = dockCfg.ReflectionQuality ?? "medium";
+            return !string.Equals(q, "low", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsReflectionVisibleForDock(DockSettings dockCfg)
+        {
+            if (dockCfg == null || !dockCfg.WaterReflection) return false;
+            return AllowStaticReflection;
+        }
+
+        public static string GetEffectiveReflectionQuality(DockSettings dockCfg)
+        {
+            string q = (dockCfg != null && !string.IsNullOrEmpty(dockCfg.ReflectionQuality))
+                ? dockCfg.ReflectionQuality.ToLowerInvariant()
+                : "medium";
+            if (!AllowDynamicReflection) return "low";
+            if (!AllowHighQualityReflection && q == "high") return "medium";
+            return q;
         }
     }
 
@@ -183,6 +555,10 @@ namespace GlassDesk
 
         [DataMember]
         public string LastRestoredPath { get; set; }
+
+        // Phase 2: Pinned favorite application stays anchored on left during paging / loop scroll
+        [DataMember]
+        public bool IsPinned { get; set; }
     }
 
     public class DesktopShortcutCandidate
@@ -229,6 +605,9 @@ namespace GlassDesk
         [DataMember]
         public string BorderLaceStyle { get; set; } // "scallop" | "vine" | "cloud" | "starlight" | "petal" | "cyber"
 
+        [DataMember]
+        public bool FollowSystemTheme { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -236,6 +615,7 @@ namespace GlassDesk
             FeatherBlend = 9;
             GlassMaterial = "frosted";
             BorderLaceStyle = "vine";
+            FollowSystemTheme = false;
         }
 
         public static ThemeSettings CreateDefault()
@@ -253,6 +633,7 @@ namespace GlassDesk
             t.FeatherBlend = 9;
             t.GlassMaterial = "liquid";
             t.BorderLaceStyle = "vine";
+            t.FollowSystemTheme = false;
             return t;
         }
 
@@ -270,7 +651,27 @@ namespace GlassDesk
             c.FeatherBlend = this.FeatherBlend;
             c.GlassMaterial = string.IsNullOrEmpty(this.GlassMaterial) ? "frosted" : this.GlassMaterial;
             c.BorderLaceStyle = string.IsNullOrEmpty(this.BorderLaceStyle) ? "vine" : this.BorderLaceStyle;
+            c.FollowSystemTheme = this.FollowSystemTheme;
             return c;
+        }
+
+        public bool VisualEquals(ThemeSettings other)
+        {
+            if (other == null) return false;
+            return string.Equals(this.ColorPreset ?? "", other.ColorPreset ?? "", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(this.CustomHex ?? "", other.CustomHex ?? "", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(this.FrostLevel ?? "", other.FrostLevel ?? "", StringComparison.OrdinalIgnoreCase)
+                && ThemeEngine.GetEffectiveOpacityPercent(this) == ThemeEngine.GetEffectiveOpacityPercent(other)
+                && string.Equals(this.BorderMode ?? "normal", other.BorderMode ?? "normal", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(this.BorderCustomHex ?? "#FFFFFF", other.BorderCustomHex ?? "#FFFFFF", StringComparison.OrdinalIgnoreCase)
+                && this.FeatherBlend == other.FeatherBlend
+                && string.Equals(string.IsNullOrEmpty(this.GlassMaterial) ? "frosted" : this.GlassMaterial,
+                                 string.IsNullOrEmpty(other.GlassMaterial) ? "frosted" : other.GlassMaterial,
+                                 StringComparison.OrdinalIgnoreCase)
+                && string.Equals(string.IsNullOrEmpty(this.BorderLaceStyle) ? "vine" : this.BorderLaceStyle,
+                                 string.IsNullOrEmpty(other.BorderLaceStyle) ? "vine" : other.BorderLaceStyle,
+                                 StringComparison.OrdinalIgnoreCase)
+                && this.FollowSystemTheme == other.FollowSystemTheme;
         }
     }
 
@@ -503,6 +904,27 @@ namespace GlassDesk
             f.RegionOverride = "auto";
             return f;
         }
+
+        public FestivalSettings Clone()
+        {
+            FestivalSettings c = new FestivalSettings();
+            c.Enabled = this.Enabled;
+            c.Mode = string.IsNullOrEmpty(this.Mode) ? "auto" : this.Mode;
+            c.RegionOverride = string.IsNullOrEmpty(this.RegionOverride) ? "auto" : this.RegionOverride;
+            c.StarryPhaseOverride = string.IsNullOrEmpty(this.StarryPhaseOverride) ? "auto" : this.StarryPhaseOverride;
+            c.DecorScalePercent = this.DecorScalePercent;
+            return c;
+        }
+
+        public bool ContentEquals(FestivalSettings other)
+        {
+            if (other == null) return false;
+            return this.Enabled == other.Enabled
+                && string.Equals(this.Mode ?? "auto", other.Mode ?? "auto", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(this.RegionOverride ?? "auto", other.RegionOverride ?? "auto", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(this.StarryPhaseOverride ?? "auto", other.StarryPhaseOverride ?? "auto", StringComparison.OrdinalIgnoreCase)
+                && this.DecorScalePercent == other.DecorScalePercent;
+        }
     }
 
     [DataContract]
@@ -554,11 +976,40 @@ namespace GlassDesk
         [DataMember]
         public bool SmoothMode { get; set; }
 
+        // Phase 2: 4-tier performance presets & non-destructive power/audio controls
+        [DataMember]
+        public string Preset { get; set; } // "low" | "balanced" | "high" | "ultra" | "custom"
+
+        [DataMember]
+        public string CustomBasePreset { get; set; } // underlying tier when Preset == "custom"
+
+        [DataMember]
+        public bool PauseOnLockScreen { get; set; }
+
+        [DataMember]
+        public bool AvoidFullscreenFocus { get; set; }
+
+        [DataMember]
+        public bool BatteryAutoLowPower { get; set; }
+
+        [DataMember]
+        public int AudioVolumePercent { get; set; } // 0..100
+
+        [DataMember]
+        public bool SoundMuted { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
             TargetFps = 60;
             SmoothMode = false;
+            Preset = "";
+            CustomBasePreset = RenderPerformance.TierBalanced;
+            PauseOnLockScreen = true;
+            AvoidFullscreenFocus = true;
+            BatteryAutoLowPower = true;
+            AudioVolumePercent = 100;
+            SoundMuted = false;
         }
 
         public static PerformanceSettings CreateDefault()
@@ -566,6 +1017,13 @@ namespace GlassDesk
             PerformanceSettings p = new PerformanceSettings();
             p.TargetFps = 60;
             p.SmoothMode = false;
+            p.Preset = RenderPerformance.TierBalanced;
+            p.CustomBasePreset = RenderPerformance.TierBalanced;
+            p.PauseOnLockScreen = true;
+            p.AvoidFullscreenFocus = true;
+            p.BatteryAutoLowPower = true;
+            p.AudioVolumePercent = 100;
+            p.SoundMuted = false;
             return p;
         }
     }
@@ -1015,6 +1473,15 @@ namespace GlassDesk
 
             if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
             cfg.Performance.TargetFps = RenderPerformance.NormalizeTargetFps(cfg.Performance.TargetFps);
+            cfg.Performance.AudioVolumePercent = Math.Max(0, Math.Min(100, cfg.Performance.AudioVolumePercent));
+            if (string.IsNullOrEmpty(RenderPerformance.NormalizePreset(cfg.Performance.Preset)))
+            {
+                string legacyTop = RenderPerformance.NormalizePreset(cfg.PerformancePreset);
+                cfg.Performance.Preset = !string.IsNullOrEmpty(legacyTop)
+                    ? legacyTop
+                    : RenderPerformance.InferPresetFromLegacy(cfg.Performance.TargetFps, cfg.Performance.SmoothMode);
+            }
+            cfg.PerformancePreset = cfg.Performance.Preset;
             RenderPerformance.ApplySettings(cfg.Performance);
 
             EnsureDirectory(cfg.FileBox.StoragePath);
@@ -1037,6 +1504,26 @@ namespace GlassDesk
         private static readonly object SaveIoLock = new object();
         private static DispatcherTimer _deferredSaveTimer;
         private static GlassDeskConfig _pendingSaveCfg;
+        private static int _suppressSaveDepth = 0;
+
+        public static bool IsSavingSuppressed
+        {
+            get { return _suppressSaveDepth > 0; }
+        }
+
+        public static void RunWithoutSaving(Action action)
+        {
+            if (action == null) return;
+            _suppressSaveDepth++;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                _suppressSaveDepth = Math.Max(0, _suppressSaveDepth - 1);
+            }
+        }
 
         private static string SerializeConfig(GlassDeskConfig cfg)
         {
@@ -1089,6 +1576,7 @@ namespace GlassDesk
 
         public static void Save(GlassDeskConfig cfg)
         {
+            if (_suppressSaveDepth > 0) return;
             try
             {
                 if (_deferredSaveTimer != null && _deferredSaveTimer.IsEnabled)
@@ -1180,7 +1668,7 @@ namespace GlassDesk
 
         public static void SaveDeferred(GlassDeskConfig cfg, int delayMs)
         {
-            if (cfg == null) return;
+            if (cfg == null || _suppressSaveDepth > 0) return;
             _pendingSaveCfg = cfg;
             try
             {
@@ -1858,6 +2346,11 @@ namespace GlassDesk
 
         public static MediaColor ResolveLaceColor(ThemeSettings state, ResolvedGlassStyle style, bool allowFestival)
         {
+            return ResolveLaceColor(state, style, allowFestival, null);
+        }
+
+        public static MediaColor ResolveLaceColor(ThemeSettings state, ResolvedGlassStyle style, bool allowFestival, FestivalSettings previewFestivalOverride)
+        {
             if (state != null && !string.IsNullOrEmpty(state.BorderCustomHex))
             {
                 string trimmed = state.BorderCustomHex.Trim();
@@ -1873,7 +2366,17 @@ namespace GlassDesk
             }
             if (allowFestival)
             {
-                FestivalPalette fp = FestivalEngine.GetCurrentActivePalette();
+                FestivalPalette fp;
+                if (previewFestivalOverride != null)
+                {
+                    string pk = FestivalEngine.ResolveActiveFestivalKey(previewFestivalOverride);
+                    bool pDay = StarryThemeRenderer.ResolveIsDay(previewFestivalOverride, DateTime.Now);
+                    fp = FestivalEngine.GetPalette(pk, pDay);
+                }
+                else
+                {
+                    fp = FestivalEngine.GetCurrentActivePalette();
+                }
                 if (fp != null)
                 {
                     return MediaColor.FromRgb(
@@ -2534,33 +3037,103 @@ namespace GlassDesk
             return ds;
         }
 
+        public static bool IsSystemDarkMode()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val is int) return ((int)val) == 0;
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
         public static void ClearStyleCache()
         {
             _styleCache.Clear();
             _laceDrawingCache.Clear();
         }
 
+        public static void ClearAllBrushCaches()
+        {
+            _styleCache.Clear();
+            _laceDrawingCache.Clear();
+            _featherBrushCache.Clear();
+            _featherCacheOrder.Clear();
+            _liquidBrushCache.Clear();
+            _liquidCacheOrder.Clear();
+        }
+
+        public static void GetCacheCounts(out int styleCount, out int laceCount, out int featherCount, out int liquidCount)
+        {
+            styleCount = _styleCache.Count;
+            laceCount = _laceDrawingCache.Count;
+            featherCount = _featherBrushCache.Count;
+            liquidCount = _liquidBrushCache.Count;
+        }
+
         public static ResolvedGlassStyle Resolve(ThemeSettings state)
         {
-            return Resolve(state, true);
+            return Resolve(state, true, null);
         }
 
         public static ResolvedGlassStyle Resolve(ThemeSettings state, bool allowFestival)
         {
+            return Resolve(state, allowFestival, null);
+        }
+
+        public static ResolvedGlassStyle Resolve(ThemeSettings state, bool allowFestival, FestivalSettings previewFestivalOverride)
+        {
             if (state == null) state = ThemeSettings.CreateDefault();
 
             byte r, g, b;
-            FestivalPalette festPal = allowFestival ? FestivalEngine.GetCurrentActivePalette() : null;
-            string festKey = (allowFestival && festPal != null) ? (FestivalEngine.GetCurrentActiveKey() ?? "") : "";
-            if (StarryThemeRenderer.IsStarryKey(festKey))
+            FestivalPalette festPal = null;
+            string festKey = "";
+            bool isStarryDay = false;
+            if (allowFestival)
             {
-                festKey = StarryThemeRenderer.GetEffectivePhaseTag();
+                if (previewFestivalOverride != null)
+                {
+                    string rawKey = FestivalEngine.ResolveActiveFestivalKey(previewFestivalOverride) ?? "";
+                    bool pDay = StarryThemeRenderer.ResolveIsDay(previewFestivalOverride, DateTime.Now);
+                    festPal = FestivalEngine.GetPalette(rawKey, pDay);
+                    if (festPal != null)
+                    {
+                        festKey = StarryThemeRenderer.IsStarryKey(rawKey)
+                            ? (pDay ? "starry_day" : "starry_night")
+                            : rawKey;
+                        isStarryDay = StarryThemeRenderer.IsStarryKey(rawKey) && pDay;
+                    }
+                }
+                else
+                {
+                    festPal = FestivalEngine.GetCurrentActivePalette();
+                    festKey = (festPal != null) ? (FestivalEngine.GetCurrentActiveKey() ?? "") : "";
+                    if (StarryThemeRenderer.IsStarryKey(festKey))
+                    {
+                        isStarryDay = StarryThemeRenderer.IsCurrentDay();
+                        festKey = StarryThemeRenderer.GetEffectivePhaseTag();
+                    }
+                }
             }
             if (festPal != null)
             {
                 r = festPal.BaseR;
                 g = festPal.BaseG;
                 b = festPal.BaseB;
+            }
+            else if (state.FollowSystemTheme)
+            {
+                string sysPreset = IsSystemDarkMode() ? "obsidian_dark" : "lavender";
+                ResolveRgb(sysPreset, state.CustomHex, out r, out g, out b);
             }
             else
             {
@@ -2572,7 +3145,7 @@ namespace GlassDesk
             string borderHex = state.BorderCustomHex ?? "#FFFFFF";
             int featherBlend = Math.Max(0, Math.Min(100, state.FeatherBlend));
             bool isLiquid = IsLiquidMaterial(state);
-            bool smoothMode = RenderPerformance.SmoothMode;
+            bool smoothMode = RenderPerformance.AllowStaticGlassOnly;
 
             string cacheKey = string.Concat(
                 r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
@@ -2595,9 +3168,8 @@ namespace GlassDesk
             bool isLace = IsLaceBorder(borderMode);
             bool isCustomBorder = string.Equals(borderMode, "custom", StringComparison.OrdinalIgnoreCase);
 
-            bool isStarryDay = (festPal != null) && StarryThemeRenderer.IsStarryKey(festPal.Key) && StarryThemeRenderer.IsCurrentDay();
             // Disable hard rectangular DWM backdrop for 0% opacity, feather, sideless open-ribbon,
-            // liquid crystal glass, Smooth Mode, or Starry Day concave astrolabe notched frame so Windows 11 NEVER casts a faint rectangular outer frame!
+            // liquid crystal glass, Low Power static mode, or Starry Day concave astrolabe notched frame so Windows 11 NEVER casts a faint rectangular outer frame!
             bool disableDwmBackdrop = isNone || isFeather || isSideless || isLiquid || smoothMode || isStarryDay;
 
             double luma = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -4329,7 +4901,7 @@ namespace GlassDesk
             double invFeatherPx = 1.0 / featherPx;
             double bx = Math.Max(0.0, halfW - radPx);
             double by = Math.Max(0.0, halfH - radPx);
-            bool addGrain = !fastDraft && !RenderPerformance.SmoothMode;
+            bool addGrain = !fastDraft && RenderPerformance.AllowGrainAndRefraction;
 
             byte[] pixels = new byte[bw * bh * 4];
             int stride = bw * 4;
@@ -4510,7 +5082,7 @@ namespace GlassDesk
             double rimTopPx = Math.Max(2.35, 2.55 * scaleY);
             double rimBotPx = Math.Max(2.15, 2.30 * scaleY);
             double padY = 1.0; // strict 0-alpha top/bottom outermost pixel ring for silky AA
-            bool addGrain = !fastDraft && !RenderPerformance.SmoothMode;
+            bool addGrain = !fastDraft && RenderPerformance.AllowGrainAndRefraction;
 
             // Precompute horizontal smoothstep fade LUT (x=0 and x=bw-1 strictly 0 alpha!)
             double[] xFade = new double[bw];
@@ -4656,7 +5228,11 @@ namespace GlassDesk
             int clampedBlend = Math.Max(0, Math.Min(100, featherBlend));
             string customHex = isCustom ? (borderCustomHex ?? "#FFFFFF") : "";
 
-            double resScale = (fastDraft || RenderPerformance.SmoothMode) ? 0.32 : ((isFeather || isSideless) ? 0.72 : 0.85);
+            double resScale = (fastDraft || RenderPerformance.AllowStaticGlassOnly)
+                ? 0.32
+                : (RenderPerformance.AllowGrainAndRefraction
+                    ? ((isFeather || isSideless) ? 0.72 : 0.85)
+                    : ((isFeather || isSideless) ? 0.56 : 0.66));
             int bw = Math.Max(36, Math.Min(1100, (int)Math.Round(wDip * resScale)));
             int bh = Math.Max(24, Math.Min(680, (int)Math.Round(hDip * resScale)));
             int rKey = isSideless ? 0 : (int)Math.Round(cornerRadiusDip * 2.0);
@@ -5217,6 +5793,237 @@ namespace GlassDesk
 
         [DllImport("user32.dll")]
         public static extern short GetAsyncKeyState(int vKey);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WIN32_RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MONITORINFO
+        {
+            public int cbSize;
+            public WIN32_RECT rcMonitor;
+            public WIN32_RECT rcWork;
+            public uint dwFlags;
+        }
+
+        private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hWnd, out WIN32_RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        private static readonly uint OwnProcessId = (uint)Process.GetCurrentProcess().Id;
+
+        /// <summary>
+        /// Returns true when an external fullscreen application (game, video, presentation) occupies the
+        /// same monitor as <paramref name="widgetHwnd"/>. Widgets on other monitors return false.
+        /// </summary>
+        public static bool IsMonitorOccupiedByFullscreenApp(IntPtr widgetHwnd)
+        {
+            if (widgetHwnd == IntPtr.Zero) return false;
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero || fg == widgetHwnd) return false;
+                if (!IsWindowVisible(fg) || IsIconic(fg)) return false;
+
+                uint fgPid;
+                GetWindowThreadProcessId(fg, out fgPid);
+                if (fgPid == OwnProcessId) return false;
+
+                StringBuilder cls = new StringBuilder(64);
+                GetClassName(fg, cls, cls.Capacity);
+                string c = cls.ToString();
+                if (string.Equals(c, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(c, "XamlExplorerHostIslandWindow", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                int exStyle = GetWindowLong(fg, GWL_EXSTYLE);
+                if ((exStyle & WS_EX_TOOLWINDOW) != 0) return false;
+
+                IntPtr widgetMon = MonitorFromWindow(widgetHwnd, MONITOR_DEFAULTTONEAREST);
+                IntPtr fgMon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+                if (widgetMon == IntPtr.Zero || widgetMon != fgMon) return false;
+
+                MONITORINFO mi = new MONITORINFO();
+                mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                if (!GetMonitorInfo(fgMon, ref mi)) return false;
+
+                WIN32_RECT wr;
+                if (!GetWindowRect(fg, out wr)) return false;
+
+                int monW = mi.rcMonitor.Right - mi.rcMonitor.Left;
+                int monH = mi.rcMonitor.Bottom - mi.rcMonitor.Top;
+                if (monW <= 0 || monH <= 0) return false;
+
+                const int tol = 4;
+                return wr.Left <= mi.rcMonitor.Left + tol
+                    && wr.Top <= mi.rcMonitor.Top + tol
+                    && wr.Right >= mi.rcMonitor.Right - tol
+                    && wr.Bottom >= mi.rcMonitor.Bottom - tol;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static Rect GetPrimaryWorkAreaDip(Visual visual)
+        {
+            try
+            {
+                double sx, sy;
+                GetVisualDpiScale(visual, out sx, out sy);
+                Forms.Screen pri = Forms.Screen.PrimaryScreen;
+                if (pri != null && sx > 0.1 && sy > 0.1)
+                {
+                    System.Drawing.Rectangle wa = pri.WorkingArea;
+                    return new Rect(wa.Left / sx, wa.Top / sy, wa.Width / sx, wa.Height / sy);
+                }
+            }
+            catch
+            {
+            }
+            return SystemParameters.WorkArea;
+        }
+
+        public static void GetVisualDpiScale(Visual visual, out double scaleX, out double scaleY)
+        {
+            scaleX = 1.0;
+            scaleY = 1.0;
+            try
+            {
+                PresentationSource ps = (visual != null) ? PresentationSource.FromVisual(visual) : null;
+                if (ps != null && ps.CompositionTarget != null)
+                {
+                    scaleX = ps.CompositionTarget.TransformToDevice.M11;
+                    scaleY = ps.CompositionTarget.TransformToDevice.M22;
+                    if (scaleX > 0.1 && scaleY > 0.1) return;
+                }
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    scaleX = Math.Max(0.5, g.DpiX / 96.0);
+                    scaleY = Math.Max(0.5, g.DpiY / 96.0);
+                }
+            }
+            catch
+            {
+                scaleX = 1.0;
+                scaleY = 1.0;
+            }
+        }
+
+        public static List<Rect> GetAllScreenWorkAreasDip(Visual visual)
+        {
+            List<Rect> rects = new List<Rect>();
+            try
+            {
+                double sx, sy;
+                GetVisualDpiScale(visual, out sx, out sy);
+                Forms.Screen[] screens = Forms.Screen.AllScreens;
+                if (screens != null && screens.Length > 0)
+                {
+                    for (int i = 0; i < screens.Length; i++)
+                    {
+                        System.Drawing.Rectangle wa = screens[i].WorkingArea;
+                        rects.Add(new Rect(wa.Left / sx, wa.Top / sy, wa.Width / sx, wa.Height / sy));
+                    }
+                }
+            }
+            catch
+            {
+            }
+            if (rects.Count == 0)
+            {
+                rects.Add(SystemParameters.WorkArea);
+            }
+            return rects;
+        }
+
+        /// <summary>
+        /// Clamps a window rectangle into the best connected monitor work area (preserving dual-screen placement
+        /// while rescuing any window stranded off-screen after disconnecting a monitor or switching 125%/150% DPI).
+        /// </summary>
+        public static Rect ClampRectToConnectedWorkArea(double left, double top, double width, double height, Visual visual, double minVisiblePx)
+        {
+            List<Rect> areas = GetAllScreenWorkAreasDip(visual);
+            Rect winRect = new Rect(left, top, Math.Max(40.0, width), Math.Max(24.0, height));
+            Rect bestArea = GetPrimaryWorkAreaDip(visual);
+            double bestOverlap = -1.0;
+
+            for (int i = 0; i < areas.Count; i++)
+            {
+                Rect a = areas[i];
+                double ox = Math.Max(0.0, Math.Min(winRect.Right, a.Right) - Math.Max(winRect.Left, a.Left));
+                double oy = Math.Max(0.0, Math.Min(winRect.Bottom, a.Bottom) - Math.Max(winRect.Top, a.Top));
+                double area = ox * oy;
+                if (area > bestOverlap)
+                {
+                    bestOverlap = area;
+                    bestArea = a;
+                }
+            }
+
+            if (bestOverlap <= 0.0)
+            {
+                // Window completely off-screen -> pull back onto primary monitor neatly
+                bestArea = GetPrimaryWorkAreaDip(visual);
+            }
+
+            double clampedW = Math.Min(winRect.Width, Math.Max(240.0, bestArea.Width - 16.0));
+            double clampedH = Math.Min(winRect.Height, Math.Max(40.0, bestArea.Height - 16.0));
+            double visX = Math.Min(minVisiblePx, clampedW * 0.5);
+            double visY = Math.Min(minVisiblePx, clampedH * 0.5);
+
+            double newLeft = left;
+            double newTop = top;
+            if (bestOverlap <= 0.0)
+            {
+                newLeft = Math.Round(bestArea.Left + Math.Max(0.0, (bestArea.Width - clampedW) * 0.5));
+                newTop = Math.Max(bestArea.Top + 16.0, Math.Min(bestArea.Bottom - clampedH - 16.0, top));
+                if (newTop < bestArea.Top || newTop + clampedH > bestArea.Bottom)
+                {
+                    newTop = bestArea.Top + 28.0;
+                }
+            }
+            else
+            {
+                double minL = bestArea.Left - clampedW + visX;
+                double maxL = bestArea.Right - visX;
+                double minT = bestArea.Top;
+                double maxT = bestArea.Bottom - visY;
+                if (newLeft < minL) newLeft = bestArea.Left + 8.0;
+                if (newLeft > maxL) newLeft = Math.Max(bestArea.Left + 8.0, bestArea.Right - clampedW - 8.0);
+                if (newTop < minT) newTop = minT;
+                if (newTop > maxT) newTop = Math.Max(bestArea.Top, bestArea.Bottom - clampedH - 8.0);
+            }
+            return new Rect(Math.Round(newLeft), Math.Round(newTop), clampedW, clampedH);
+        }
 
         public static bool IsMouseButtonDown(int vk)
         {

@@ -71,13 +71,30 @@ namespace GlassDesk
         {
             try
             {
+                double vol = RenderPerformance.EffectiveAudioVolume;
+                if (vol <= 0.001) return;
                 byte[] wav;
                 if (!_cache.TryGetValue(key, out wav))
                 {
                     wav = builder();
                     _cache[key] = wav;
                 }
-                MemoryStream ms = new MemoryStream(wav, false);
+                byte[] playBuf = wav;
+                if (vol < 0.995 && wav != null && wav.Length > 44)
+                {
+                    playBuf = new byte[wav.Length];
+                    Buffer.BlockCopy(wav, 0, playBuf, 0, 44);
+                    for (int i = 44; i + 1 < wav.Length; i += 2)
+                    {
+                        short s = (short)(wav[i] | (wav[i + 1] << 8));
+                        int scaled = (int)Math.Round(s * vol);
+                        if (scaled > 32767) scaled = 32767;
+                        else if (scaled < -32768) scaled = -32768;
+                        playBuf[i] = (byte)(scaled & 0xFF);
+                        playBuf[i + 1] = (byte)((scaled >> 8) & 0xFF);
+                    }
+                }
+                MemoryStream ms = new MemoryStream(playBuf, false);
                 if (_player != null)
                 {
                     try { _player.Stop(); _player.Dispose(); } catch { }

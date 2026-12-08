@@ -1350,9 +1350,9 @@ namespace GlassDesk
             bool needGlint = IsVisible && _liquidGlintActive &&
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4)));
-            bool needFest = IsVisible && !RenderPerformance.SmoothMode && _festivalLayer != null && _festivalLayer.IsActive;
-            bool needBurst = IsVisible && _burstParticles.Count > 0;
-            bool needLoop = _animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint || needFest || needBurst;
+            bool needFest = IsVisible && !RenderPerformance.IsPausedForLock && RenderPerformance.AllowInteractiveThemeAnim && _festivalLayer != null && _festivalLayer.IsActive;
+            bool needBurst = IsVisible && !RenderPerformance.IsPausedForLock && _burstParticles.Count > 0;
+            bool needLoop = !RenderPerformance.IsPausedForLock && (_animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint || needFest || needBurst);
             if (needLoop && !_renderingHooked)
             {
                 _lastRenderTime = RenderPerformance.NowSeconds;

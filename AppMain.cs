@@ -6,6 +6,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Threading;
 using System.Windows;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace GlassDesk
@@ -56,7 +57,12 @@ namespace GlassDesk
         private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
         private string _pendingTaskbarHex = null;
         private System.Windows.Threading.DispatcherTimer _starryPhaseTimer;
+        private System.Windows.Threading.DispatcherTimer _fullscreenMonitorTimer;
+        private System.Windows.Threading.DispatcherTimer _displayRecoverTimer;
+        private bool _systemEventsHooked = false;
         private bool _lastObservedStarryDay = false;
+        private string _lastObservedAutoFestKey = "";
+        private bool _lastObservedSysDark = false;
         private IntPtr _lastTrayHIcon = IntPtr.Zero;
         private uint _lastTrayRgbKey = 0xFFFFFFFFu;
 
@@ -180,7 +186,9 @@ namespace GlassDesk
 
             Updater = new AutoUpdater(this);
             Updater.StartScheduler();
+            RenderPerformance.RefreshBatteryStatus();
             StartStarryPhaseMonitor();
+            StartSystemRuntimeMonitors();
 
             if (!string.IsNullOrEmpty(updatedFrom))
             {
@@ -217,9 +225,296 @@ namespace GlassDesk
             if (Config.Performance == null) Config.Performance = PerformanceSettings.CreateDefault();
             Config.Performance.TargetFps = RenderPerformance.NormalizeTargetFps(targetFps);
             Config.Performance.SmoothMode = smoothMode;
+            RenderPerformance.ApplyManualFpsToSettings(Config.Performance, Config.Performance.TargetFps);
+            Config.PerformancePreset = Config.Performance.Preset;
+            // Honor explicit manual FPS change during current battery session instead of leaving user stuck in 30 FPS
+            if (RenderPerformance.IsOnBatteryPower && (Config.Performance.TargetFps == 0 || Config.Performance.TargetFps > 30))
+            {
+                RenderPerformance.SetBatteryLowPowerBypassedForSession(true);
+            }
             RenderPerformance.ApplySettings(Config.Performance);
             if (deferredSave) AppDataStore.SaveDeferred(Config, 300);
             else AppDataStore.Save(Config);
+        }
+
+        public void ApplyPerformancePreset(string presetKey)
+        {
+            if (Config.Performance == null) Config.Performance = PerformanceSettings.CreateDefault();
+            RenderPerformance.ApplyPresetToSettings(Config.Performance, presetKey);
+            Config.PerformancePreset = Config.Performance.Preset;
+            // Honor user's explicit tier click immediately on battery; re-arms automatically on next AC plug/unplug
+            bool isLow = string.Equals(Config.Performance.Preset, RenderPerformance.TierLow, StringComparison.OrdinalIgnoreCase);
+            if (RenderPerformance.IsOnBatteryPower)
+            {
+                RenderPerformance.SetBatteryLowPowerBypassedForSession(!isLow);
+            }
+            RenderPerformance.ApplySettings(Config.Performance);
+            AppDataStore.Save(Config);
+        }
+
+        public void UpdatePerformanceFlags(bool pauseOnLock, bool avoidFullscreen, bool batteryAutoLow)
+        {
+            if (Config.Performance == null) Config.Performance = PerformanceSettings.CreateDefault();
+            bool reEnabledBattery = !Config.Performance.BatteryAutoLowPower && batteryAutoLow;
+            Config.Performance.PauseOnLockScreen = pauseOnLock;
+            Config.Performance.AvoidFullscreenFocus = avoidFullscreen;
+            Config.Performance.BatteryAutoLowPower = batteryAutoLow;
+            if (reEnabledBattery || !batteryAutoLow)
+            {
+                RenderPerformance.SetBatteryLowPowerBypassedForSession(false);
+            }
+            RenderPerformance.ApplySettings(Config.Performance);
+            RenderPerformance.RefreshBatteryStatus();
+            if (!avoidFullscreen)
+            {
+                for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].SetFullscreenSuppressed(false);
+                if (_boxWin != null) _boxWin.SetFullscreenSuppressed(false);
+            }
+            AppDataStore.SaveDeferred(Config, 250);
+        }
+
+        public void UpdateAudioSettings(int volumePercent, bool muted, bool deferredSave)
+        {
+            if (Config.Performance == null) Config.Performance = PerformanceSettings.CreateDefault();
+            Config.Performance.AudioVolumePercent = Math.Max(0, Math.Min(100, volumePercent));
+            Config.Performance.SoundMuted = muted;
+            RenderPerformance.ApplySettings(Config.Performance);
+            NaiwaAudioPlayer.ApplyVolumeLive();
+            if (deferredSave) AppDataStore.SaveDeferred(Config, 250);
+            else AppDataStore.Save(Config);
+        }
+
+        private void StartSystemRuntimeMonitors()
+        {
+            _lastObservedSysDark = ThemeEngine.IsSystemDarkMode();
+            if (!_systemEventsHooked)
+            {
+                try
+                {
+                    SystemEvents.SessionSwitch += OnSystemSessionSwitch;
+                    SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
+                    SystemEvents.DisplaySettingsChanged += OnSystemDisplaySettingsChanged;
+                    SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+                    _systemEventsHooked = true;
+                }
+                catch { }
+            }
+
+            if (_fullscreenMonitorTimer == null)
+            {
+                _fullscreenMonitorTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
+                _fullscreenMonitorTimer.Interval = TimeSpan.FromMilliseconds(1200);
+                _fullscreenMonitorTimer.Tick += delegate
+                {
+                    if (!RenderPerformance.AvoidFullscreenFocus || RenderPerformance.IsPausedForLock)
+                    {
+                        for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].SetFullscreenSuppressed(false);
+                        if (_boxWin != null) _boxWin.SetFullscreenSuppressed(false);
+                        return;
+                    }
+                    for (int i = 0; i < _dockWins.Count; i++)
+                    {
+                        ConveyorWindow dw = _dockWins[i];
+                        bool fs = dw.DockCfg.Visible && NativeMethods.IsMonitorOccupiedByFullscreenApp(dw.WindowHandlePublic);
+                        dw.SetFullscreenSuppressed(fs);
+                    }
+                    if (_boxWin != null)
+                    {
+                        bool bfs = Config.FileBox.Visible && NativeMethods.IsMonitorOccupiedByFullscreenApp(_boxWin.WindowHandlePublic);
+                        _boxWin.SetFullscreenSuppressed(bfs);
+                    }
+                };
+                _fullscreenMonitorTimer.Start();
+            }
+        }
+
+        private void StopSystemRuntimeMonitors()
+        {
+            if (_fullscreenMonitorTimer != null)
+            {
+                _fullscreenMonitorTimer.Stop();
+                _fullscreenMonitorTimer = null;
+            }
+            if (_displayRecoverTimer != null)
+            {
+                _displayRecoverTimer.Stop();
+                _displayRecoverTimer = null;
+            }
+            if (_systemEventsHooked)
+            {
+                try
+                {
+                    SystemEvents.SessionSwitch -= OnSystemSessionSwitch;
+                    SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged;
+                    SystemEvents.DisplaySettingsChanged -= OnSystemDisplaySettingsChanged;
+                    SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+                }
+                catch { }
+                _systemEventsHooked = false;
+            }
+        }
+
+        private void OnSystemSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            if (e == null) return;
+            bool lockEvt = (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect);
+            bool unlockEvt = (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect);
+            if (!lockEvt && !unlockEvt) return;
+            BeginInvokeUI(delegate
+            {
+                RenderPerformance.SetSessionLocked(lockEvt);
+                if (unlockEvt)
+                {
+                    ScheduleMonitorRecovery();
+                }
+            });
+        }
+
+        private void OnSystemPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e == null) return;
+            if (e.Mode == PowerModes.StatusChange || e.Mode == PowerModes.Resume)
+            {
+                BeginInvokeUI(delegate
+                {
+                    RenderPerformance.RefreshBatteryStatus();
+                    if (_settingsWin != null && _settingsWin.IsVisible)
+                    {
+                        _settingsWin.RefreshRuntimeStatusOnly();
+                    }
+                });
+            }
+        }
+
+        private void OnSystemDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            BeginInvokeUI(ScheduleMonitorRecovery);
+        }
+
+        private void OnSystemUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (e == null) return;
+            if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.Window || e.Category == UserPreferenceCategory.General)
+            {
+                BeginInvokeUI(delegate
+                {
+                    ScheduleMonitorRecovery();
+                    // System theme follow strictly reads APPLIED Config (never unapplied Settings drafts!)
+                    bool nowDark = ThemeEngine.IsSystemDarkMode();
+                    if (nowDark != _lastObservedSysDark)
+                    {
+                        _lastObservedSysDark = nowDark;
+                        if (HasAnyAppliedFollowSystemTheme())
+                        {
+                            ThemeEngine.ClearStyleCache();
+                            ApplyThemeToAllDocks();
+                            if (_boxWin != null) _boxWin.ApplyTheme();
+                            if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar && Config.GlobalTheme.FollowSystemTheme)
+                            {
+                                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+                            }
+                            UpdateTrayIconColor();
+                        }
+                    }
+                });
+            }
+        }
+
+        private bool HasAnyAppliedFollowSystemTheme()
+        {
+            if (Config == null) return false;
+            if (Config.GlobalTheme != null && Config.GlobalTheme.FollowSystemTheme) return true;
+            if (Config.FileBox != null && Config.FileBox.LocalTheme != null && Config.FileBox.LocalTheme.FollowSystemTheme) return true;
+            if (Config.Docks != null)
+            {
+                for (int i = 0; i < Config.Docks.Count; i++)
+                {
+                    if (Config.Docks[i] != null && Config.Docks[i].LocalTheme != null && Config.Docks[i].LocalTheme.FollowSystemTheme) return true;
+                }
+            }
+            return false;
+        }
+
+        private void ScheduleMonitorRecovery()
+        {
+            if (_displayRecoverTimer == null)
+            {
+                _displayRecoverTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
+                _displayRecoverTimer.Interval = TimeSpan.FromMilliseconds(320);
+                _displayRecoverTimer.Tick += delegate
+                {
+                    _displayRecoverTimer.Stop();
+                    EnsureAllWidgetsVisibleOnMonitors(false);
+                };
+            }
+            _displayRecoverTimer.Stop();
+            _displayRecoverTimer.Start();
+        }
+
+        public void EnsureAllWidgetsVisibleOnMonitors(bool forcePrimary)
+        {
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                try { _dockWins[i].EnsureVisibleOnConnectedMonitors(forcePrimary); } catch { }
+            }
+            if (_boxWin != null)
+            {
+                try { _boxWin.EnsureVisibleOnConnectedMonitors(forcePrimary); } catch { }
+            }
+            if (_settingsWin != null && _settingsWin.IsVisible)
+            {
+                try
+                {
+                    Rect sc = NativeMethods.ClampRectToConnectedWorkArea(
+                        _settingsWin.Left, _settingsWin.Top, _settingsWin.Width, _settingsWin.Height, _settingsWin, 120.0);
+                    _settingsWin.Left = sc.Left;
+                    _settingsWin.Top = sc.Top;
+                }
+                catch { }
+            }
+        }
+
+        public void MoveAllWidgetsToPrimaryScreen()
+        {
+            Rect pri = NativeMethods.GetPrimaryWorkAreaDip(DockWin);
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                ConveyorWindow dw = _dockWins[i];
+                if (dw.DockCfg.DrawerMode)
+                {
+                    dw.EnsureVisibleOnConnectedMonitors(true);
+                }
+                else
+                {
+                    double maxW = Math.Max(300.0, pri.Width - 24.0);
+                    if (dw.Width > maxW)
+                    {
+                        dw.SetDockWidth(Math.Round(maxW));
+                    }
+                    dw.Left = Math.Round(pri.Left + Math.Max(0.0, (pri.Width - dw.Width) * 0.5));
+                    dw.Top = Math.Round(Math.Min(pri.Bottom - dw.Height - 16.0, pri.Top + 22.0 + i * 108.0));
+                    dw.DockCfg.Left = dw.Left;
+                    dw.DockCfg.Top = dw.Top;
+                    dw.SyncFrameDecor();
+                }
+            }
+            if (_boxWin != null)
+            {
+                _boxWin.EnsureVisibleOnConnectedMonitors(true);
+            }
+            AppDataStore.Save(Config);
+        }
+
+        private void BeginInvokeUI(Action action)
+        {
+            try
+            {
+                if (Application.Current != null && Application.Current.Dispatcher != null)
+                {
+                    Application.Current.Dispatcher.BeginInvoke(action);
+                }
+            }
+            catch { }
         }
 
         public void UpdateAutoUpdateSettings(bool enabled, int intervalHours, bool useMirror)
@@ -979,15 +1274,32 @@ namespace GlassDesk
         private void StartStarryPhaseMonitor()
         {
             _lastObservedStarryDay = StarryThemeRenderer.IsCurrentDay();
+            _lastObservedAutoFestKey = FestivalEngine.ResolveActiveFestivalKey(Config != null ? Config.Festival : null) ?? "none";
             if (_starryPhaseTimer != null) return;
             _starryPhaseTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
             _starryPhaseTimer.Interval = TimeSpan.FromSeconds(60);
             _starryPhaseTimer.Tick += delegate
             {
-                if (!StarryThemeRenderer.IsStarryActive()) return;
-                bool nowDay = StarryThemeRenderer.IsCurrentDay();
-                if (nowDay == _lastObservedStarryDay) return;
-                _lastObservedStarryDay = nowDay;
+                // Strictly read APPLIED Config.Festival; avoid overwriting active SettingsWindow desktop preview
+                if (FestivalEngine.PreviewSettings != null) return;
+                FestivalEngine.ActiveSettings = Config.Festival;
+                bool changed = false;
+                if (StarryThemeRenderer.IsStarryActive())
+                {
+                    bool nowDay = StarryThemeRenderer.IsCurrentDay();
+                    if (nowDay != _lastObservedStarryDay)
+                    {
+                        _lastObservedStarryDay = nowDay;
+                        changed = true;
+                    }
+                }
+                string curAutoKey = FestivalEngine.ResolveActiveFestivalKey(Config.Festival) ?? "none";
+                if (!string.Equals(curAutoKey, _lastObservedAutoFestKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    _lastObservedAutoFestKey = curAutoKey;
+                    changed = true;
+                }
+                if (!changed) return;
                 ThemeEngine.ClearStyleCache();
                 ApplyThemeToAllDocks();
                 if (_boxWin != null) _boxWin.ApplyTheme();
@@ -996,7 +1308,7 @@ namespace GlassDesk
                     ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
                 }
                 UpdateTrayIconColor();
-                NotifySettingsChanged();
+                if (_settingsWin != null && _settingsWin.IsVisible) _settingsWin.RefreshRuntimeStatusOnly();
             };
             _starryPhaseTimer.Start();
         }
@@ -1008,9 +1320,15 @@ namespace GlassDesk
 
         public void OpenSettingsWindow(int initialTab, string dockId)
         {
+            OpenSettingsWindowForTarget(initialTab, null, dockId);
+        }
+
+        public void OpenSettingsWindowForTarget(int initialTab, string targetKey, string dockId)
+        {
             if (_settingsWin != null && _settingsWin.IsLoaded)
             {
                 if (!string.IsNullOrEmpty(dockId)) _settingsWin.SelectDockById(dockId);
+                if (!string.IsNullOrEmpty(targetKey)) _settingsWin.SelectEditingTarget(targetKey);
                 _settingsWin.SelectTab(initialTab);
                 if (!_settingsWin.IsVisible) _settingsWin.Show();
                 try { _settingsWin.Activate(); } catch { }
@@ -1021,6 +1339,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.SetExternalDialogGuard(true);
 
             _settingsWin = new SettingsWindow(this, initialTab, dockId);
+            if (!string.IsNullOrEmpty(targetKey)) _settingsWin.SelectEditingTarget(targetKey);
             _settingsWin.Closed += delegate
             {
                 _settingsWin = null;
@@ -1029,6 +1348,37 @@ namespace GlassDesk
             };
             _settingsWin.Show();
             try { _settingsWin.Activate(); } catch { }
+        }
+
+        public void OpenSettingsWithThemePreview(string targetKey, ThemeSettings previewTheme, bool syncAll, bool syncTaskbar)
+        {
+            string tk = string.IsNullOrEmpty(targetKey) ? "global" : targetKey;
+            string dockId = tk.StartsWith("dock:", StringComparison.OrdinalIgnoreCase) ? tk.Substring(5) : null;
+            OpenSettingsWindowForTarget(1, tk, dockId);
+            if (_settingsWin != null)
+            {
+                _settingsWin.StageThemePreview(tk, previewTheme, syncAll, syncTaskbar);
+            }
+        }
+
+        public void OpenSettingsWithFestivalPreview(bool enabled, string mode)
+        {
+            OpenSettingsWindowForTarget(2, "global", null);
+            if (_settingsWin != null)
+            {
+                _settingsWin.StageFestivalPreview(enabled, mode);
+            }
+        }
+
+        public void OpenSettingsWithDockVisualPreview(string dockId, double? cornerRadius, bool? waterReflection, string reflectionQuality)
+        {
+            ConveyorWindow dw = FindDockById(dockId) ?? DockWin;
+            string tk = (dw != null && dw.DockCfg.UseCustomStyle) ? ("dock:" + dw.DockCfg.Id) : "global";
+            OpenSettingsWindowForTarget(1, tk, dw != null ? dw.DockCfg.Id : dockId);
+            if (_settingsWin != null)
+            {
+                _settingsWin.StageDockVisualPreview(dw != null ? dw.DockCfg.Id : dockId, cornerRadius, waterReflection, reflectionQuality);
+            }
         }
 
         public void ApplyRecommendedMinimalStyle()
@@ -1102,6 +1452,7 @@ namespace GlassDesk
             Config.FileBox.PinToDesktop = true;
             Config.FileBox.SortMode = "folders_recent";
             Config.Performance = PerformanceSettings.CreateDefault();
+            Config.PerformancePreset = Config.Performance.Preset;
             RenderPerformance.ApplySettings(Config.Performance);
 
             AppDataStore.Save(Config);
@@ -1928,13 +2279,14 @@ namespace GlassDesk
                 _starryPhaseTimer.Stop();
                 _starryPhaseTimer = null;
             }
+            StopSystemRuntimeMonitors();
             if (forUpdateRestart)
             {
                 _suppressRestoreOnExit = true;
             }
             if (_settingsWin != null)
             {
-                try { _settingsWin.Close(); } catch { }
+                try { _settingsWin.ForceCloseWithoutPrompt(); } catch { }
                 _settingsWin = null;
             }
             for (int i = 0; i < _dockWins.Count; i++)
@@ -2110,7 +2462,7 @@ namespace GlassDesk
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 
-            // Color submenu
+            // Color submenu (direct immediate switch from tray menu)
             Forms.ToolStripMenuItem colorSub = new Forms.ToolStripMenuItem(L.T("menu_color"));
             for (int i = 0; i < ThemeEngine.Presets.Length; i++)
             {
@@ -2123,8 +2475,10 @@ namespace GlassDesk
                     InvokeUI(delegate
                     {
                         ThemeSettings next = Config.GlobalTheme.Clone();
+                        next.FollowSystemTheme = false;
                         next.ColorPreset = preset.Key;
-                        UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                        UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
+                        NotifySettingsChanged();
                     });
                 };
                 colorSub.DropDownItems.Add(ci);
@@ -2151,7 +2505,7 @@ namespace GlassDesk
             colorSub.DropDownItems.Add(syncTbTray);
             _trayMenu.Items.Add(colorSub);
 
-            // Frost submenu
+            // Frost submenu (direct immediate switch)
             Forms.ToolStripMenuItem frostSub = new Forms.ToolStripMenuItem(L.T("menu_frost"));
             AddTrayFrostItem(frostSub, L.T("frost_ice"), "ice");
             AddTrayFrostItem(frostSub, L.T("frost_clear"), "clear");
@@ -2166,7 +2520,7 @@ namespace GlassDesk
             frostSub.DropDownItems.Add(customOpMi);
             _trayMenu.Items.Add(frostSub);
 
-            // Border style submenu
+            // Border style submenu (direct immediate switch)
             Forms.ToolStripMenuItem borderSub = new Forms.ToolStripMenuItem(L.T("menu_border"));
             string curBMode = Config.GlobalTheme.BorderMode ?? "normal";
 
@@ -2178,7 +2532,8 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.BorderMode = "normal";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
                 });
             };
             borderSub.DropDownItems.Add(bNormal);
@@ -2196,7 +2551,7 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.BorderMode = "feather";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };
@@ -2210,7 +2565,7 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.BorderMode = "sideless";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };
@@ -2231,7 +2586,7 @@ namespace GlassDesk
                         ThemeSettings next = Config.GlobalTheme.Clone();
                         next.BorderMode = "lace";
                         next.BorderLaceStyle = lk;
-                        UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                        UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                         NotifySettingsChanged();
                     });
                 };
@@ -2247,7 +2602,7 @@ namespace GlassDesk
                     {
                         ThemeSettings next = Config.GlobalTheme.Clone();
                         next.BorderMode = "lace";
-                        UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                        UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     }
                     OpenLiveCustomBorderPicker(true);
                 });
@@ -2261,7 +2616,7 @@ namespace GlassDesk
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.BorderMode = "lace";
                     next.BorderCustomHex = "#FFFFFF";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };
@@ -2282,7 +2637,7 @@ namespace GlassDesk
             borderSub.DropDownItems.Add(customBlendMi);
             _trayMenu.Items.Add(borderSub);
 
-            // Glass Material submenu (Frosted vs Liquid Glass)
+            // Glass Material submenu (direct immediate switch)
             Forms.ToolStripMenuItem matSub = new Forms.ToolStripMenuItem(L.T("menu_material"));
             bool isLiq = ThemeEngine.IsLiquidMaterial(Config.GlobalTheme);
             Forms.ToolStripMenuItem mFrosted = new Forms.ToolStripMenuItem(L.T("mat_frosted"));
@@ -2293,7 +2648,7 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.GlassMaterial = "frosted";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };
@@ -2305,7 +2660,7 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.GlassMaterial = "liquid";
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };
@@ -2313,7 +2668,7 @@ namespace GlassDesk
             matSub.DropDownItems.Add(mLiquid);
             _trayMenu.Items.Add(matSub);
 
-            // Festival atmosphere theme submenu
+            // Festival atmosphere theme submenu (direct immediate switch)
             Forms.ToolStripMenuItem festSub = new Forms.ToolStripMenuItem(L.T("menu_festival"));
             bool festEn = (Config.Festival != null && Config.Festival.Enabled);
             string festMode = (Config.Festival != null && !string.IsNullOrEmpty(Config.Festival.Mode)) ? Config.Festival.Mode : "auto";
@@ -2368,7 +2723,7 @@ namespace GlassDesk
             festSub.DropDownItems.Add(fNote);
             _trayMenu.Items.Add(festSub);
 
-            // Water reflection submenu
+            // Water reflection submenu (direct immediate switch)
             Forms.ToolStripMenuItem reflSub = new Forms.ToolStripMenuItem(L.T("menu_tray_refl"));
             Forms.ToolStripMenuItem reflOn = new Forms.ToolStripMenuItem(L.T("refl_enable"));
             reflOn.Checked = Config.Dock.WaterReflection;
@@ -2380,7 +2735,7 @@ namespace GlassDesk
             AddTrayReflItem(reflSub, L.T("refl_high"), "high");
             _trayMenu.Items.Add(reflSub);
 
-            // Conveyor corner radius submenu
+            // Conveyor corner radius submenu (direct immediate switch)
             Forms.ToolStripMenuItem cornerSub = new Forms.ToolStripMenuItem(L.T("menu_tray_corner"));
             double pillR = (DockWin != null)
                 ? Math.Floor(DockWin.CurrentDockHeightPublic * 0.5)
@@ -2420,6 +2775,10 @@ namespace GlassDesk
             pinTop.Checked = !Config.Dock.PinToDesktop && !Config.FileBox.PinToDesktop;
             pinTop.Click += delegate { InvokeUI(delegate { SetAllPinMode(false); }); };
             _trayMenu.Items.Add(pinTop);
+
+            Forms.ToolStripMenuItem movePrimary = new Forms.ToolStripMenuItem(L.T("tray_move_to_primary"));
+            movePrimary.Click += delegate { InvokeUI(MoveAllWidgetsToPrimaryScreen); };
+            _trayMenu.Items.Add(movePrimary);
 
             Forms.ToolStripMenuItem resetPos = new Forms.ToolStripMenuItem(L.T("tray_reset_all"));
             resetPos.Click += delegate { InvokeUI(ResetAllPositions); };
@@ -2506,7 +2865,8 @@ namespace GlassDesk
                 {
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     next.FrostLevel = key;
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
+                    NotifySettingsChanged();
                 });
             };
             parent.DropDownItems.Add(mi);
@@ -2540,7 +2900,7 @@ namespace GlassDesk
                     ThemeSettings next = Config.GlobalTheme.Clone();
                     if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
                     next.FeatherBlend = blend;
-                    UpdateTheme(true, next, true, Config.GlobalTheme.SyncTaskbar);
+                    UpdateTheme(true, next, Config.GlobalTheme.SyncAll, Config.GlobalTheme.SyncTaskbar);
                     NotifySettingsChanged();
                 });
             };

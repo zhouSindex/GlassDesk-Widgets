@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,40 +7,705 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Forms = System.Windows.Forms;
 using MediaBrush = System.Windows.Media.Brush;
 using MediaBrushes = System.Windows.Media.Brushes;
 using MediaColor = System.Windows.Media.Color;
 
 namespace GlassDesk
 {
+    public sealed class DockVisualDraft
+    {
+        public string DockId;
+        public bool UseCustomStyle;
+        public ThemeSettings LocalTheme;
+        public double CornerRadius;
+        public double Width;
+        public bool WaterReflection;
+        public string ReflectionQuality;
+
+        public static DockVisualDraft FromDock(DockSettings d, ThemeSettings fallbackGlobal)
+        {
+            DockVisualDraft dv = new DockVisualDraft();
+            dv.DockId = d.Id;
+            dv.UseCustomStyle = d.UseCustomStyle;
+            dv.LocalTheme = (d.LocalTheme != null ? d.LocalTheme : fallbackGlobal).Clone();
+            dv.CornerRadius = d.CornerRadius;
+            dv.Width = d.Width;
+            dv.WaterReflection = d.WaterReflection;
+            dv.ReflectionQuality = string.IsNullOrEmpty(d.ReflectionQuality) ? "medium" : d.ReflectionQuality;
+            return dv;
+        }
+    }
+
+    /// <summary>
+    /// Isolated appearance and theme draft basket implementing strict "preview before apply".
+    /// Modifying properties on this basket NEVER alters live windows, system taskbar, FestivalEngine.ActiveSettings,
+    /// or config.json on disk until ApplyToLive is explicitly called.
+    /// </summary>
+    public sealed class AppearanceDraftBasket
+    {
+        public ThemeSettings GlobalTheme { get; set; }
+        public ThemeSettings FileBoxTheme { get; set; }
+        public FestivalSettings Festival { get; set; }
+        public Dictionary<string, DockVisualDraft> Docks { get; private set; }
+        public bool OverwriteIndependentOnGlobalApply { get; set; }
+
+        public AppearanceDraftBasket()
+        {
+            Docks = new Dictionary<string, DockVisualDraft>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        public void ResetFromConfig(GlassDeskConfig liveCfg)
+        {
+            Docks.Clear();
+            OverwriteIndependentOnGlobalApply = false;
+            if (liveCfg == null)
+            {
+                GlobalTheme = ThemeSettings.CreateDefault();
+                FileBoxTheme = ThemeSettings.CreateDefault();
+                Festival = FestivalSettings.CreateDefault();
+                return;
+            }
+            GlobalTheme = (liveCfg.GlobalTheme != null ? liveCfg.GlobalTheme : ThemeSettings.CreateDefault()).Clone();
+            FileBoxTheme = (liveCfg.FileBox != null && liveCfg.FileBox.LocalTheme != null
+                ? liveCfg.FileBox.LocalTheme : GlobalTheme).Clone();
+            Festival = (liveCfg.Festival != null ? liveCfg.Festival : FestivalSettings.CreateDefault()).Clone();
+
+            if (liveCfg.Docks != null)
+            {
+                for (int i = 0; i < liveCfg.Docks.Count; i++)
+                {
+                    DockSettings d = liveCfg.Docks[i];
+                    if (d != null && !string.IsNullOrEmpty(d.Id))
+                    {
+                        Docks[d.Id] = DockVisualDraft.FromDock(d, GlobalTheme);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Syncs newly added or deleted docks from live config without discarding pending drafts on existing widgets.
+        /// </summary>
+        public void SyncDockTopology(GlassDeskConfig liveCfg)
+        {
+            if (liveCfg == null || liveCfg.Docks == null) return;
+            HashSet<string> alive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < liveCfg.Docks.Count; i++)
+            {
+                DockSettings d = liveCfg.Docks[i];
+                if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                alive.Add(d.Id);
+                if (!Docks.ContainsKey(d.Id))
+                {
+                    Docks[d.Id] = DockVisualDraft.FromDock(d, GlobalTheme);
+                }
+            }
+            List<string> stale = new List<string>();
+            foreach (KeyValuePair<string, DockVisualDraft> kv in Docks)
+            {
+                if (!alive.Contains(kv.Key)) stale.Add(kv.Key);
+            }
+            for (int i = 0; i < stale.Count; i++) Docks.Remove(stale[i]);
+        }
+
+        public DockVisualDraft GetOrCreateDockDraft(DockSettings d)
+        {
+            if (d == null || string.IsNullOrEmpty(d.Id)) return null;
+            DockVisualDraft dv;
+            if (!Docks.TryGetValue(d.Id, out dv))
+            {
+                dv = DockVisualDraft.FromDock(d, GlobalTheme);
+                Docks[d.Id] = dv;
+            }
+            return dv;
+        }
+
+        public bool IsGlobalDirty(GlassDeskConfig liveCfg)
+        {
+            if (liveCfg == null || liveCfg.GlobalTheme == null) return false;
+            return !GlobalTheme.VisualEquals(liveCfg.GlobalTheme)
+                || GlobalTheme.SyncAll != liveCfg.GlobalTheme.SyncAll
+                || GlobalTheme.SyncTaskbar != liveCfg.GlobalTheme.SyncTaskbar;
+        }
+
+        public bool IsFileBoxDirty(GlassDeskConfig liveCfg)
+        {
+            if (liveCfg == null || liveCfg.FileBox == null || liveCfg.FileBox.LocalTheme == null) return false;
+            return !FileBoxTheme.VisualEquals(liveCfg.FileBox.LocalTheme);
+        }
+
+        public bool IsDockDirty(DockSettings liveDock)
+        {
+            if (liveDock == null || string.IsNullOrEmpty(liveDock.Id)) return false;
+            DockVisualDraft dv;
+            if (!Docks.TryGetValue(liveDock.Id, out dv)) return false;
+            if (dv.UseCustomStyle != liveDock.UseCustomStyle) return true;
+            if (dv.UseCustomStyle && !dv.LocalTheme.VisualEquals(liveDock.LocalTheme)) return true;
+            if (Math.Abs(dv.CornerRadius - liveDock.CornerRadius) > 0.25) return true;
+            if (Math.Abs(dv.Width - liveDock.Width) > 0.5) return true;
+            if (dv.WaterReflection != liveDock.WaterReflection) return true;
+            if (!string.Equals(dv.ReflectionQuality ?? "medium", liveDock.ReflectionQuality ?? "medium", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public bool IsFestivalDirty(GlassDeskConfig liveCfg)
+        {
+            if (liveCfg == null) return false;
+            FestivalSettings liveFest = liveCfg.Festival ?? FestivalSettings.CreateDefault();
+            return !Festival.ContentEquals(liveFest);
+        }
+
+        public int CountDirtyItems(GlassDeskConfig liveCfg)
+        {
+            if (liveCfg == null) return 0;
+            int n = 0;
+            if (liveCfg.GlobalTheme != null)
+            {
+                if (!GlobalTheme.VisualEquals(liveCfg.GlobalTheme)) n++;
+                if (GlobalTheme.SyncAll != liveCfg.GlobalTheme.SyncAll) n++;
+                if (GlobalTheme.SyncTaskbar != liveCfg.GlobalTheme.SyncTaskbar) n++;
+            }
+            if (IsFileBoxDirty(liveCfg) && !GlobalTheme.SyncAll) n++;
+            if (liveCfg.Docks != null)
+            {
+                for (int i = 0; i < liveCfg.Docks.Count; i++)
+                {
+                    if (IsDockDirty(liveCfg.Docks[i])) n++;
+                }
+            }
+            if (IsFestivalDirty(liveCfg)) n++;
+            if (OverwriteIndependentOnGlobalApply && GetIndependentWidgetNames(liveCfg).Count > 0) n++;
+            return n;
+        }
+
+        public bool HasDirtyChanges(GlassDeskConfig liveCfg)
+        {
+            return CountDirtyItems(liveCfg) > 0;
+        }
+
+        public List<string> GetIndependentWidgetNames(GlassDeskConfig liveCfg)
+        {
+            List<string> names = new List<string>();
+            if (liveCfg == null) return names;
+            if (liveCfg.Docks != null)
+            {
+                for (int i = 0; i < liveCfg.Docks.Count; i++)
+                {
+                    DockSettings d = liveCfg.Docks[i];
+                    if (d == null) continue;
+                    DockVisualDraft dv;
+                    bool isCustom = Docks.TryGetValue(d.Id, out dv) ? dv.UseCustomStyle : d.UseCustomStyle;
+                    if (isCustom)
+                    {
+                        names.Add(string.IsNullOrEmpty(d.Name) ? L.F("set_dock_fallback_name", i + 1) : d.Name);
+                    }
+                }
+            }
+            if (!GlobalTheme.SyncAll)
+            {
+                names.Add(L.T("set_grp_box_title"));
+            }
+            return names;
+        }
+
+        /// <summary>
+        /// Commits pending draft changes strictly to liveCfg (pure data step, usable by both UI host and tests).
+        /// Returns whether taskbar sync should run or restore.
+        /// </summary>
+        public void ApplyToConfigData(GlassDeskConfig liveCfg, out bool shouldSyncTaskbar, out bool shouldRestoreTaskbar)
+        {
+            shouldSyncTaskbar = false;
+            shouldRestoreTaskbar = false;
+            if (liveCfg == null) return;
+
+            bool prevSyncTb = (liveCfg.GlobalTheme != null && liveCfg.GlobalTheme.SyncTaskbar);
+            bool globalVisualChanged = (liveCfg.GlobalTheme == null) || !GlobalTheme.VisualEquals(liveCfg.GlobalTheme);
+            bool festChanged = IsFestivalDirty(liveCfg);
+            bool overwriteAll = OverwriteIndependentOnGlobalApply;
+
+            if (overwriteAll)
+            {
+                GlobalTheme.SyncAll = true;
+            }
+
+            liveCfg.GlobalTheme = GlobalTheme.Clone();
+
+            if (liveCfg.Docks != null)
+            {
+                for (int i = 0; i < liveCfg.Docks.Count; i++)
+                {
+                    DockSettings d = liveCfg.Docks[i];
+                    if (d == null) continue;
+                    DockVisualDraft dv;
+                    bool hasDv = Docks.TryGetValue(d.Id, out dv);
+
+                    if (overwriteAll)
+                    {
+                        d.UseCustomStyle = false;
+                        d.LocalTheme = GlobalTheme.Clone();
+                        if (hasDv)
+                        {
+                            d.CornerRadius = dv.CornerRadius;
+                            d.Width = dv.Width;
+                            d.WaterReflection = dv.WaterReflection;
+                            d.ReflectionQuality = dv.ReflectionQuality;
+                        }
+                    }
+                    else if (hasDv)
+                    {
+                        d.UseCustomStyle = dv.UseCustomStyle;
+                        d.LocalTheme = dv.UseCustomStyle ? dv.LocalTheme.Clone() : GlobalTheme.Clone();
+                        d.CornerRadius = dv.CornerRadius;
+                        d.Width = dv.Width;
+                        d.WaterReflection = dv.WaterReflection;
+                        d.ReflectionQuality = dv.ReflectionQuality;
+                    }
+                    else if (!d.UseCustomStyle)
+                    {
+                        d.LocalTheme = GlobalTheme.Clone();
+                    }
+                }
+            }
+
+            if (liveCfg.FileBox != null)
+            {
+                if (overwriteAll || GlobalTheme.SyncAll)
+                {
+                    liveCfg.FileBox.LocalTheme = GlobalTheme.Clone();
+                }
+                else
+                {
+                    liveCfg.FileBox.LocalTheme = FileBoxTheme.Clone();
+                }
+            }
+
+            liveCfg.Festival = Festival.Clone();
+
+            if (liveCfg.GlobalTheme.SyncTaskbar)
+            {
+                if (!prevSyncTb || globalVisualChanged || festChanged || overwriteAll)
+                {
+                    shouldSyncTaskbar = true;
+                }
+            }
+            else if (prevSyncTb)
+            {
+                shouldRestoreTaskbar = true;
+            }
+        }
+
+        public void ApplyToLive(GlassDeskHost host)
+        {
+            if (host == null || host.Config == null) return;
+            GlassDeskConfig cfg = host.Config;
+            bool syncTb, restoreTb;
+            ApplyToConfigData(cfg, out syncTb, out restoreTb);
+
+            FestivalEngine.ActiveSettings = cfg.Festival;
+            ThemeEngine.ClearStyleCache();
+            AppDataStore.Save(cfg);
+
+            for (int i = 0; i < host.DockWins.Count; i++)
+            {
+                ConveyorWindow dw = host.DockWins[i];
+                DockSettings dc = dw.DockCfg;
+                if (Math.Abs(dw.Width - dc.Width) > 0.5)
+                {
+                    dw.SetDockWidth(dc.Width);
+                }
+                dw.ApplyReflectionSettings(dc.WaterReflection, dc.ReflectionQuality);
+                dw.SetCornerRadius(dc.CornerRadius, false, false);
+                dw.ApplyTheme(false);
+            }
+            if (host.BoxWin != null)
+            {
+                host.BoxWin.ApplyTheme(false);
+            }
+            host.RefreshTrayIconPublic();
+
+            if (syncTb)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(cfg.GlobalTheme.Clone(), false);
+            }
+            else if (restoreTb)
+            {
+                ThemeEngine.RestoreTaskbarAsync(true);
+            }
+
+            ResetFromConfig(cfg);
+        }
+    }
+
+    public sealed class DockBehaviorSnapshot
+    {
+        public string DockId;
+        public bool Visible;
+        public bool DrawerMode;
+        public bool PinToDesktop;
+        public bool Locked;
+        public bool HideAppNames;
+        public bool ShowNameBadge;
+        public bool LoopScrolling;
+        public bool StaticPagedMode;
+        public bool Paused;
+        public double Speed;
+        public int Direction;
+        public bool AutoCollectAndRestoreDesktop;
+        public bool WatchdogRestoreOnKill;
+
+        public static DockBehaviorSnapshot FromDock(DockSettings d)
+        {
+            return new DockBehaviorSnapshot
+            {
+                DockId = d.Id,
+                Visible = d.Visible,
+                DrawerMode = d.DrawerMode,
+                PinToDesktop = d.PinToDesktop,
+                Locked = d.Locked,
+                HideAppNames = d.HideAppNames,
+                ShowNameBadge = d.ShowNameBadge,
+                LoopScrolling = d.LoopScrolling,
+                StaticPagedMode = d.StaticPagedMode,
+                Paused = d.Paused,
+                Speed = d.Speed,
+                Direction = d.Direction,
+                AutoCollectAndRestoreDesktop = d.AutoCollectAndRestoreDesktop,
+                WatchdogRestoreOnKill = d.WatchdogRestoreOnKill
+            };
+        }
+    }
+
+    /// <summary>
+    /// Captures all non-appearance settings so Tab 0 changes can preview live on desktop immediately
+    /// without writing config.json, and cleanly roll back on Revert or Discard (leaving shortcut Items untouched).
+    /// </summary>
+    public sealed class SystemSettingsSnapshot
+    {
+        public string Language;
+        public bool StartupEnabled;
+        public string PerfPreset;
+        public string PerfCustomBase;
+        public int PerfTargetFps;
+        public bool PerfSmoothMode;
+        public bool PerfPauseOnLock;
+        public bool PerfAvoidFs;
+        public bool PerfBattLow;
+        public int PerfAudioVol;
+        public bool PerfSoundMuted;
+        public bool UpdAuto;
+        public int UpdIntervalHours;
+        public bool UpdUseMirror;
+        public bool BoxVisible;
+        public bool BoxSidebarMode;
+        public string BoxSidebarSide;
+        public bool BoxPinToDesktop;
+        public bool BoxLocked;
+        public string BoxSortMode;
+        public string BoxDropActionDefault;
+        public Dictionary<string, DockBehaviorSnapshot> Docks = new Dictionary<string, DockBehaviorSnapshot>(StringComparer.OrdinalIgnoreCase);
+
+        public void CaptureFrom(GlassDeskConfig cfg, bool startupEnabled)
+        {
+            Docks.Clear();
+            StartupEnabled = startupEnabled;
+            if (cfg == null) return;
+            Language = cfg.Language ?? "zh-CN";
+            PerformanceSettings p = cfg.Performance ?? PerformanceSettings.CreateDefault();
+            PerfPreset = p.Preset ?? RenderPerformance.TierBalanced;
+            PerfCustomBase = p.CustomBasePreset ?? RenderPerformance.TierBalanced;
+            PerfTargetFps = p.TargetFps;
+            PerfSmoothMode = p.SmoothMode;
+            PerfPauseOnLock = p.PauseOnLockScreen;
+            PerfAvoidFs = p.AvoidFullscreenFocus;
+            PerfBattLow = p.BatteryAutoLowPower;
+            PerfAudioVol = p.AudioVolumePercent;
+            PerfSoundMuted = p.SoundMuted;
+
+            UpdateSettings u = cfg.Update ?? UpdateSettings.CreateDefault();
+            UpdAuto = u.AutoUpdateEnabled;
+            UpdIntervalHours = u.CheckIntervalHours;
+            UpdUseMirror = u.UseMirrorFallback;
+
+            FileBoxSettings f = cfg.FileBox ?? FileBoxSettings.CreateDefault();
+            BoxVisible = f.Visible;
+            BoxSidebarMode = f.SidebarMode;
+            BoxSidebarSide = f.SidebarSide ?? "right";
+            BoxPinToDesktop = f.PinToDesktop;
+            BoxLocked = f.Locked;
+            BoxSortMode = f.SortMode ?? "folders_recent";
+            BoxDropActionDefault = f.DropActionDefault ?? "ask";
+
+            if (cfg.Docks != null)
+            {
+                for (int i = 0; i < cfg.Docks.Count; i++)
+                {
+                    DockSettings d = cfg.Docks[i];
+                    if (d != null && !string.IsNullOrEmpty(d.Id))
+                    {
+                        Docks[d.Id] = DockBehaviorSnapshot.FromDock(d);
+                    }
+                }
+            }
+        }
+
+        public void SyncDockTopology(GlassDeskConfig cfg)
+        {
+            if (cfg == null || cfg.Docks == null) return;
+            HashSet<string> alive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < cfg.Docks.Count; i++)
+            {
+                DockSettings d = cfg.Docks[i];
+                if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                alive.Add(d.Id);
+                if (!Docks.ContainsKey(d.Id)) Docks[d.Id] = DockBehaviorSnapshot.FromDock(d);
+            }
+            List<string> stale = new List<string>();
+            foreach (KeyValuePair<string, DockBehaviorSnapshot> kv in Docks)
+                if (!alive.Contains(kv.Key)) stale.Add(kv.Key);
+            for (int i = 0; i < stale.Count; i++) Docks.Remove(stale[i]);
+        }
+
+        public int CountDirtyItems(GlassDeskConfig cfg, bool draftStartupEnabled)
+        {
+            if (cfg == null) return 0;
+            int n = 0;
+            if (draftStartupEnabled != StartupEnabled) n++;
+            if (!string.Equals(cfg.Language ?? "zh-CN", Language ?? "zh-CN", StringComparison.OrdinalIgnoreCase)) n++;
+            PerformanceSettings p = cfg.Performance;
+            if (p != null)
+            {
+                if (!string.Equals(p.Preset ?? "", PerfPreset ?? "", StringComparison.OrdinalIgnoreCase)
+                    || p.TargetFps != PerfTargetFps
+                    || p.SmoothMode != PerfSmoothMode) n++;
+                if (p.PauseOnLockScreen != PerfPauseOnLock) n++;
+                if (p.AvoidFullscreenFocus != PerfAvoidFs) n++;
+                if (p.BatteryAutoLowPower != PerfBattLow) n++;
+                if (p.AudioVolumePercent != PerfAudioVol || p.SoundMuted != PerfSoundMuted) n++;
+            }
+            UpdateSettings u = cfg.Update;
+            if (u != null)
+            {
+                if (u.AutoUpdateEnabled != UpdAuto || u.CheckIntervalHours != UpdIntervalHours || u.UseMirrorFallback != UpdUseMirror) n++;
+            }
+            FileBoxSettings f = cfg.FileBox;
+            if (f != null)
+            {
+                if (f.Visible != BoxVisible) n++;
+                if (f.SidebarMode != BoxSidebarMode || !string.Equals(f.SidebarSide ?? "right", BoxSidebarSide ?? "right", StringComparison.OrdinalIgnoreCase)) n++;
+                if (f.PinToDesktop != BoxPinToDesktop) n++;
+                if (f.Locked != BoxLocked) n++;
+                if (!string.Equals(f.SortMode ?? "folders_recent", BoxSortMode ?? "folders_recent", StringComparison.OrdinalIgnoreCase)) n++;
+                if (!string.Equals(f.DropActionDefault ?? "ask", BoxDropActionDefault ?? "ask", StringComparison.OrdinalIgnoreCase)) n++;
+            }
+            if (cfg.Docks != null)
+            {
+                for (int i = 0; i < cfg.Docks.Count; i++)
+                {
+                    DockSettings d = cfg.Docks[i];
+                    if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                    DockBehaviorSnapshot s;
+                    if (!Docks.TryGetValue(d.Id, out s)) continue;
+                    if (d.Visible != s.Visible) n++;
+                    if (d.DrawerMode != s.DrawerMode) n++;
+                    if (d.PinToDesktop != s.PinToDesktop) n++;
+                    if (d.Locked != s.Locked) n++;
+                    if (d.HideAppNames != s.HideAppNames) n++;
+                    if (d.ShowNameBadge != s.ShowNameBadge) n++;
+                    if (d.LoopScrolling != s.LoopScrolling || d.StaticPagedMode != s.StaticPagedMode) n++;
+                    if (d.Paused != s.Paused) n++;
+                    if (Math.Abs(d.Speed - s.Speed) > 0.5) n++;
+                    if (d.Direction != s.Direction) n++;
+                    if (d.AutoCollectAndRestoreDesktop != s.AutoCollectAndRestoreDesktop) n++;
+                    if (d.WatchdogRestoreOnKill != s.WatchdogRestoreOnKill) n++;
+                }
+            }
+            return n;
+        }
+
+        public void RestoreToLive(GlassDeskHost host)
+        {
+            if (host == null || host.Config == null) return;
+            GlassDeskConfig cfg = host.Config;
+            AppDataStore.RunWithoutSaving(delegate
+            {
+                if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
+                cfg.Performance.Preset = PerfPreset;
+                cfg.Performance.CustomBasePreset = PerfCustomBase;
+                cfg.Performance.TargetFps = PerfTargetFps;
+                cfg.Performance.SmoothMode = PerfSmoothMode;
+                cfg.Performance.PauseOnLockScreen = PerfPauseOnLock;
+                cfg.Performance.AvoidFullscreenFocus = PerfAvoidFs;
+                cfg.Performance.BatteryAutoLowPower = PerfBattLow;
+                cfg.Performance.AudioVolumePercent = PerfAudioVol;
+                cfg.Performance.SoundMuted = PerfSoundMuted;
+                cfg.PerformancePreset = PerfPreset;
+                RenderPerformance.ApplySettings(cfg.Performance);
+                NaiwaAudioPlayer.ApplyVolumeLive();
+
+                if (cfg.Update == null) cfg.Update = UpdateSettings.CreateDefault();
+                cfg.Update.AutoUpdateEnabled = UpdAuto;
+                cfg.Update.CheckIntervalHours = UpdIntervalHours;
+                cfg.Update.UseMirrorFallback = UpdUseMirror;
+
+                if (cfg.FileBox != null)
+                {
+                    bool visChanged = cfg.FileBox.Visible != BoxVisible;
+                    bool modeChanged = cfg.FileBox.SidebarMode != BoxSidebarMode ||
+                        !string.Equals(cfg.FileBox.SidebarSide ?? "right", BoxSidebarSide ?? "right", StringComparison.OrdinalIgnoreCase);
+                    bool pinChanged = cfg.FileBox.PinToDesktop != BoxPinToDesktop;
+                    bool lockChanged = cfg.FileBox.Locked != BoxLocked;
+                    bool sortChanged = !string.Equals(cfg.FileBox.SortMode ?? "folders_recent", BoxSortMode ?? "folders_recent", StringComparison.OrdinalIgnoreCase);
+
+                    cfg.FileBox.DropActionDefault = BoxDropActionDefault;
+                    cfg.FileBox.PinToDesktop = BoxPinToDesktop;
+                    if (host.BoxWin != null)
+                    {
+                        if (modeChanged) host.BoxWin.SetSidebarMode(BoxSidebarMode, BoxSidebarSide, false);
+                        if (visChanged) host.SetFileBoxVisible(BoxVisible);
+                        if (pinChanged) host.BoxWin.ApplyPinMode();
+                        if (lockChanged) host.BoxWin.SetLocked(BoxLocked);
+                        if (sortChanged) host.BoxWin.SetSortMode(BoxSortMode);
+                    }
+                    else
+                    {
+                        cfg.FileBox.Visible = BoxVisible;
+                        cfg.FileBox.SidebarMode = BoxSidebarMode;
+                        cfg.FileBox.SidebarSide = BoxSidebarSide;
+                        cfg.FileBox.Locked = BoxLocked;
+                        cfg.FileBox.SortMode = BoxSortMode;
+                    }
+                }
+
+                if (cfg.Docks != null)
+                {
+                    for (int i = 0; i < cfg.Docks.Count; i++)
+                    {
+                        DockSettings d = cfg.Docks[i];
+                        if (d == null || string.IsNullOrEmpty(d.Id)) continue;
+                        DockBehaviorSnapshot s;
+                        if (!Docks.TryGetValue(d.Id, out s)) continue;
+                        ConveyorWindow dw = host.FindDockById(d.Id);
+
+                        bool visChanged = d.Visible != s.Visible;
+                        bool drawerChanged = d.DrawerMode != s.DrawerMode;
+                        bool pinChanged = d.PinToDesktop != s.PinToDesktop;
+                        bool lockChanged = d.Locked != s.Locked;
+                        bool hideChanged = d.HideAppNames != s.HideAppNames;
+                        bool badgeChanged = d.ShowNameBadge != s.ShowNameBadge;
+                        bool scrollChanged = d.LoopScrolling != s.LoopScrolling || d.StaticPagedMode != s.StaticPagedMode;
+
+                        d.Paused = s.Paused;
+                        d.Speed = s.Speed;
+                        d.Direction = s.Direction;
+                        d.PinToDesktop = s.PinToDesktop;
+                        d.AutoCollectAndRestoreDesktop = s.AutoCollectAndRestoreDesktop;
+                        d.WatchdogRestoreOnKill = s.WatchdogRestoreOnKill;
+
+                        if (dw != null)
+                        {
+                            if (drawerChanged) dw.SetDrawerMode(s.DrawerMode, false);
+                            if (visChanged) host.SetDockVisible(dw, s.Visible);
+                            if (hideChanged) dw.SetHideAppNames(s.HideAppNames);
+                            if (badgeChanged) dw.SetShowNameBadge(s.ShowNameBadge);
+                            if (scrollChanged) dw.SetScrollMode(s.LoopScrolling, s.StaticPagedMode);
+                            if (pinChanged) dw.ApplyPinMode();
+                            if (lockChanged) dw.SetLocked(s.Locked);
+                            dw.UpdateRenderingLoopState();
+                        }
+                        else
+                        {
+                            d.Visible = s.Visible;
+                            d.DrawerMode = s.DrawerMode;
+                            d.Locked = s.Locked;
+                            d.HideAppNames = s.HideAppNames;
+                            d.ShowNameBadge = s.ShowNameBadge;
+                            d.LoopScrolling = s.LoopScrolling;
+                            d.StaticPagedMode = s.StaticPagedMode;
+                        }
+                    }
+                }
+
+                if (!string.Equals(cfg.Language ?? "zh-CN", Language ?? "zh-CN", StringComparison.OrdinalIgnoreCase))
+                {
+                    host.ChangeLanguage(Language);
+                }
+                if (host.DockWin != null) host.SyncWatchdogState();
+            });
+        }
+    }
+
+    /// <summary>
+    /// 3-tab unified Settings Center:
+    /// Tab 0 = System & Settings (instant-apply for non-visual system/behavior controls)
+    /// Tab 1 = Appearance & Style (strict preview-before-apply draft basket)
+    /// Tab 2 = Themes & Store (strict preview-before-apply draft basket + offline built-in themes + Phase 3 store slot)
+    /// </summary>
     public class SettingsWindow : Window
     {
+        public const int TabSystem = 0;
+        public const int TabAppearance = 1;
+        public const int TabThemes = 2;
+
         private GlassDeskHost _host;
         private int _activeTab = 0;
         private string _selectedDockId = null;
         private string _themeTargetKey = "global"; // "global", "filebox", or "dock:<id>"
+        private string _previewWallpaperMode = "twilight"; // "twilight" | "light" | "dark"
+        private bool _previewUseMyLayout = true;
+        private bool _forceCloseWithoutPrompt = false;
+        private bool _inInternalLivePreview = false;
+        private bool _draftStartupEnabled = false;
+        private readonly AppearanceDraftBasket _draft = new AppearanceDraftBasket();
+        private readonly SystemSettingsSnapshot _sysSnap = new SystemSettingsSnapshot();
 
         private Border[] _navButtons;
         private TextBlock[] _navLabels;
         private System.Windows.Shapes.Path[] _navIcons;
+        private Border[] _navDirtyDots;
         private TextBlock _brandTitleText;
         private StackPanel _contentHost;
         private ScrollViewer _contentScroll;
         private TextBlock _headerTitle;
-        private TextBlock _liveBadgeText;
+        private TextBlock _headerSubTitle;
+        private TextBlock _sideStatusText;
 
-        // Pinned live mini-conveyor preview strip
+        // Pinned Top Bar: Target selector + Live Draft Preview
         private Border _previewStripBorder;
+        private WrapPanel _targetPillsWrap;
+        private Border _previewStage;
         private TextBlock _previewCaptionText;
         private TextBlock _previewMetaText;
+        private TextBlock _previewDraftPillText;
+        private Border _previewDraftPill;
         private Border _previewDockBorder;
         private System.Windows.Controls.Image _previewLaceImg;
         private StackPanel _previewIconsRow;
+        private Border _previewBoxCard;
         private System.Windows.Controls.Image _previewFestL;
         private System.Windows.Controls.Image _previewFestR;
+        private Border[] _wallChips;
+        private TextBlock[] _wallChipTexts;
+
+        // Pinned Bottom Bar: Dirty Status + Revert / Apply
+        private Border _footerStatusPill;
+        private TextBlock _footerStatusText;
+        private Button _revertBtn;
+        private Button _applyBtn;
+
+        private DispatcherTimer _sliderFrameTimer;
+        private DispatcherTimer _sliderSettleTimer;
+        private Action _pendingSliderDraft;
+        private Action _pendingSliderCommit;
+        private TextBlock _updMetaText;
+        private TextBlock _updStatusText;
+        private Button _updCheckBtn;
+        private Border _perfRuntimeBanner;
+        private TextBlock _perfRuntimeText;
+        private Button _perfRuntimeActionBtn;
 
         private const string IconPalette  = "M 12,2 A 10,10 0 1 0 12,22 A 2.2,2.2 0 0 0 14.2,19.8 C 14.2,19.2 14,18.7 13.7,18.3 A 2.1,2.1 0 0 1 15.3,14.8 L 17.6,14.8 A 4.4,4.4 0 0 0 22,10.4 C 22,5.6 17.5,2 12,2 Z";
-        private const string IconDock     = "M 3,6 L 21,6 A 2,2 0 0 1 23,8 L 23,16 A 2,2 0 0 1 21,18 L 3,18 A 2,2 0 0 1 1,16 L 1,8 A 2,2 0 0 1 3,6 Z M 7,12 L 7.01,12 M 12,12 L 12.01,12 M 17,12 L 17.01,12";
         private const string IconFolder   = "M 3,6 A 2,2 0 0 1 5,4 L 9.5,4 L 11.5,6.5 L 19,6.5 A 2,2 0 0 1 21,8.5 L 21,18 A 2,2 0 0 1 19,20 L 5,20 A 2,2 0 0 1 3,18 Z";
         private const string IconSparkle  = "M 12,2 L 14.4,9.6 L 22,12 L 14.4,14.4 L 12,22 L 9.6,14.4 L 2,12 L 9.6,9.6 Z";
         private const string IconGear     = "M 12,15 A 3,3 0 1 0 12,9 A 3,3 0 1 0 12,15 Z M 19.4,15 A 1.65,1.65 0 0 0 19.73,16.82 L 19.79,16.88 A 2,2 0 1 1 16.96,19.71 L 16.9,19.65 A 1.65,1.65 0 0 0 15.08,19.32 A 1.65,1.65 0 0 0 14,20.85 L 14,21 A 2,2 0 1 1 10,21 L 10,20.91 A 1.65,1.65 0 0 0 8.92,19.38 A 1.65,1.65 0 0 0 7.1,19.71 L 7.04,19.77 A 2,2 0 1 1 4.21,16.94 L 4.27,16.88 A 1.65,1.65 0 0 0 4.6,15.06 A 1.65,1.65 0 0 0 3.07,14 L 3,14 A 2,2 0 1 1 3,10 L 3.09,10 A 1.65,1.65 0 0 0 4.62,8.92 A 1.65,1.65 0 0 0 4.29,7.1 L 4.23,7.04 A 2,2 0 1 1 7.06,4.21 L 7.12,4.27 A 1.65,1.65 0 0 0 8.94,4.6 L 9,4.6 A 1.65,1.65 0 0 0 10,3.09 L 10,3 A 2,2 0 1 1 14,3 L 14,3.09 A 1.65,1.65 0 0 0 15,4.6 A 1.65,1.65 0 0 0 16.82,4.27 L 16.88,4.21 A 2,2 0 1 1 19.71,7.04 L 19.65,7.1 A 1.65,1.65 0 0 0 19.32,8.92 L 19.32,9 A 1.65,1.65 0 0 0 20.85,10 L 21,10 A 2,2 0 1 1 21,14 L 20.91,14 A 1.65,1.65 0 0 0 19.4,15 Z";
@@ -54,33 +720,32 @@ namespace GlassDesk
         private const string IconTarget   = "M 12,21 A 9,9 0 1 0 12,3 A 9,9 0 1 0 12,21 Z M 12,15 A 3,3 0 1 0 12,9 A 3,3 0 1 0 12,15 Z";
         private const string IconPlay     = "M 7,5 L 19,12 L 7,19 Z";
         private const string IconDrop     = "M 12,2.5 C 12,2.5 5.5,10 5.5,14.5 A 6.5,6.5 0 0 0 18.5,14.5 C 18.5,10 12,2.5 12,2.5 Z";
-
-        private static readonly SolidColorBrush AccentHoverBrush = CreateFrozenBrush(255, 110, 72, 196);
-        private static readonly SolidColorBrush SecondaryHoverBrush = CreateFrozenBrush(255, 236, 231, 247);
-
-        private DispatcherTimer _tbDebounceTimer;
-        private ThemeSettings _pendingTbTheme;
-        private DispatcherTimer _sliderFrameTimer;
-        private DispatcherTimer _sliderSettleTimer;
-        private Action _pendingSliderDraft;
-        private Action _pendingSliderCommit;
-        private TextBlock _updMetaText;
-        private TextBlock _updStatusText;
-        private Button _updCheckBtn;
+        private const string IconCheck    = "M 4,12.5 L 9.5,18 L 20,6";
+        private const string IconShield   = "M 12,2.5 L 19.5,5.5 L 19.5,11.5 C 19.5,16.2 16.3,19.8 12,21.5 C 7.7,19.8 4.5,16.2 4.5,11.5 L 4.5,5.5 Z";
 
         private static readonly SolidColorBrush BgWindow = CreateFrozenBrush(255, 246, 244, 251);
         private static readonly SolidColorBrush BgSidebar = CreateFrozenBrush(255, 239, 235, 248);
         private static readonly SolidColorBrush BgCard = CreateFrozenBrush(255, 255, 255, 255);
-        private static readonly SolidColorBrush BorderSubtle = CreateFrozenBrush(255, 228, 222, 240);
-        private static readonly SolidColorBrush AccentBrush = CreateFrozenBrush(255, 126, 86, 212);
+        private static readonly SolidColorBrush BgFooter = CreateFrozenBrush(255, 252, 251, 255);
+        private static readonly SolidColorBrush BorderSubtle = CreateFrozenBrush(255, 226, 220, 238);
+        private static readonly SolidColorBrush AccentBrush = CreateFrozenBrush(255, 122, 82, 210);
+        private static readonly SolidColorBrush AccentHoverBrush = CreateFrozenBrush(255, 106, 68, 192);
         private static readonly SolidColorBrush AccentSoftBg = CreateFrozenBrush(255, 237, 230, 255);
+        private static readonly SolidColorBrush SecondaryHoverBrush = CreateFrozenBrush(255, 236, 231, 247);
         private static readonly SolidColorBrush TextPrimary = CreateFrozenBrush(255, 36, 26, 60);
-        private static readonly SolidColorBrush TextSecondary = CreateFrozenBrush(255, 112, 102, 136);
+        private static readonly SolidColorBrush TextSecondary = CreateFrozenBrush(255, 110, 100, 134);
         private static readonly SolidColorBrush ToggleOffBg = CreateFrozenBrush(255, 204, 198, 218);
-        private static readonly SolidColorBrush NavHoverBg = CreateFrozenBrush(115, 255, 255, 255);
-        private static readonly SolidColorBrush LiveChipBg = CreateFrozenBrush(255, 231, 245, 236);
-        private static readonly SolidColorBrush LiveChipBorder = CreateFrozenBrush(255, 186, 228, 202);
-        private static readonly SolidColorBrush LiveChipText = CreateFrozenBrush(255, 32, 114, 68);
+        private static readonly SolidColorBrush NavHoverBg = CreateFrozenBrush(120, 255, 255, 255);
+        private static readonly SolidColorBrush LiveChipBg = CreateFrozenBrush(255, 232, 246, 237);
+        private static readonly SolidColorBrush LiveChipBorder = CreateFrozenBrush(255, 184, 226, 199);
+        private static readonly SolidColorBrush LiveChipText = CreateFrozenBrush(255, 29, 112, 66);
+        private static readonly SolidColorBrush DraftChipBg = CreateFrozenBrush(255, 255, 246, 226);
+        private static readonly SolidColorBrush DraftChipBorder = CreateFrozenBrush(255, 238, 199, 118);
+        private static readonly SolidColorBrush DraftChipText = CreateFrozenBrush(255, 146, 92, 16);
+        private static readonly SolidColorBrush WarnBannerBg = CreateFrozenBrush(255, 255, 248, 230);
+        private static readonly SolidColorBrush WarnBannerBorder = CreateFrozenBrush(255, 238, 201, 122);
+        private static readonly SolidColorBrush WarnBannerText = CreateFrozenBrush(255, 138, 86, 14);
+        private static readonly SolidColorBrush DangerBrush = CreateFrozenBrush(255, 196, 56, 68);
         private static readonly SolidColorBrush SwatchBorder = CreateFrozenBrush(120, 0, 0, 0);
         private static readonly System.Windows.Media.FontFamily UiFont = new System.Windows.Media.FontFamily("Microsoft YaHei UI");
         private static readonly System.Windows.Media.FontFamily MonoFont = new System.Windows.Media.FontFamily("Consolas");
@@ -92,37 +757,36 @@ namespace GlassDesk
             return br;
         }
 
+        public AppearanceDraftBasket DraftBasket
+        {
+            get { return _draft; }
+        }
+
+        public SystemSettingsSnapshot SystemSnapshot
+        {
+            get { return _sysSnap; }
+        }
+
         public SettingsWindow(GlassDeskHost host, int initialTab, string initialDockId)
         {
             _host = host;
-            _activeTab = Math.Max(0, Math.Min(4, initialTab));
+            _activeTab = Math.Max(0, Math.Min(2, initialTab));
             _selectedDockId = initialDockId;
             EnsureValidSelectedDock();
+            _draft.ResetFromConfig(_host != null ? _host.Config : null);
+            try { _draftStartupEnabled = StartupHelper.IsEnabled(); } catch { _draftStartupEnabled = false; }
+            _sysSnap.CaptureFrom(_host != null ? _host.Config : null, _draftStartupEnabled);
 
             Title = L.T("settings_title");
-            Width = 800;
-            Height = 650;
-            MinWidth = 730;
-            MinHeight = 560;
+            Width = 880;
+            Height = 720;
+            MinWidth = 760;
+            MinHeight = 590;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = BgWindow;
             Topmost = true;
             ShowInTaskbar = true;
 
-            _tbDebounceTimer = new DispatcherTimer(DispatcherPriority.Background);
-            _tbDebounceTimer.Interval = TimeSpan.FromMilliseconds(320);
-            _tbDebounceTimer.Tick += delegate
-            {
-                _tbDebounceTimer.Stop();
-                ThemeSettings pending = _pendingTbTheme;
-                _pendingTbTheme = null;
-                if (pending != null)
-                {
-                    ThemeEngine.SyncTaskbarThemeAsync(pending, false);
-                }
-            };
-
-            // Coalesce high-frequency 125-1000Hz mouse slider events into smooth frame-paced draft updates
             _sliderFrameTimer = new DispatcherTimer(DispatcherPriority.Render);
             _sliderFrameTimer.Interval = TimeSpan.FromMilliseconds(16);
             _sliderFrameTimer.Tick += delegate
@@ -133,33 +797,285 @@ namespace GlassDesk
                 if (draft != null) draft();
             };
 
-            // Run final full-resolution crisp pass once the user pauses dragging a slider
             _sliderSettleTimer = new DispatcherTimer(DispatcherPriority.Background);
-            _sliderSettleTimer.Interval = TimeSpan.FromMilliseconds(170);
+            _sliderSettleTimer.Interval = TimeSpan.FromMilliseconds(150);
             _sliderSettleTimer.Tick += delegate
             {
                 _sliderSettleTimer.Stop();
                 FlushPendingSliderCommit();
             };
 
-            if (_host.Updater != null)
+            if (_host != null && _host.Updater != null)
             {
                 _host.Updater.StatusChanged += OnUpdaterStatusChanged;
             }
-            Closing += delegate
+
+            Closing += OnSettingsClosing;
+            Closed += delegate
             {
                 if (_sliderFrameTimer != null) _sliderFrameTimer.Stop();
                 if (_sliderSettleTimer != null) _sliderSettleTimer.Stop();
-                FlushPendingSliderCommit();
-                if (_host.Updater != null)
+                if (_host != null && _host.Updater != null)
                 {
                     _host.Updater.StatusChanged -= OnUpdaterStatusChanged;
                 }
-                AppDataStore.FlushSave();
             };
 
             BuildShellUI();
             SelectTab(_activeTab);
+        }
+
+        public void ForceCloseWithoutPrompt()
+        {
+            _forceCloseWithoutPrompt = true;
+            // Revert any unapplied live desktop previews before app shutdown saves Config
+            if (HasAnyDirtyChanges())
+            {
+                try { RevertAllChanges(); } catch { }
+            }
+            else
+            {
+                ClearDesktopVisualPreviewOnly();
+            }
+            try { Close(); } catch { }
+        }
+
+        private bool HasAnyDirtyChanges()
+        {
+            if (_host == null || _host.Config == null) return false;
+            return _draft.HasDirtyChanges(_host.Config) || _sysSnap.CountDirtyItems(_host.Config, _draftStartupEnabled) > 0;
+        }
+
+        private int CountTotalDirtyItems()
+        {
+            if (_host == null || _host.Config == null) return 0;
+            return _draft.CountDirtyItems(_host.Config) + _sysSnap.CountDirtyItems(_host.Config, _draftStartupEnabled);
+        }
+
+        private void RunSystemLivePreview(Action action)
+        {
+            if (action == null) return;
+            _inInternalLivePreview = true;
+            try
+            {
+                AppDataStore.RunWithoutSaving(action);
+            }
+            finally
+            {
+                _inInternalLivePreview = false;
+            }
+            RefreshDraftIndicators();
+        }
+
+        /// <summary>
+        /// Pushes current appearance and theme draft live onto desktop widgets WITHOUT mutating committed Config or saving disk!
+        /// </summary>
+        private void PushLiveDesktopPreview(bool fastDraft)
+        {
+            if (_host == null || _host.Config == null) return;
+            GlassDeskConfig cfg = _host.Config;
+            try
+            {
+                bool festDirty = _draft.IsFestivalDirty(cfg);
+                FestivalEngine.PreviewSettings = festDirty ? _draft.Festival.Clone() : null;
+                if (!fastDraft) ThemeEngine.ClearStyleCache();
+
+                bool hasAppOrFest = _draft.HasDirtyChanges(cfg);
+                for (int i = 0; i < _host.DockWins.Count; i++)
+                {
+                    ConveyorWindow dw = _host.DockWins[i];
+                    if (dw == null || dw.DockCfg == null) continue;
+                    if (hasAppOrFest)
+                    {
+                        DockVisualDraft dv = _draft.GetOrCreateDockDraft(dw.DockCfg);
+                        dw.SetLivePreviewDraft(dv, _draft.GlobalTheme, _draft.OverwriteIndependentOnGlobalApply, fastDraft);
+                    }
+                    else
+                    {
+                        dw.ClearLivePreviewDraft();
+                    }
+                }
+                if (_host.BoxWin != null)
+                {
+                    if (hasAppOrFest)
+                    {
+                        ThemeSettings boxTheme = (_draft.OverwriteIndependentOnGlobalApply || _draft.GlobalTheme.SyncAll)
+                            ? _draft.GlobalTheme
+                            : _draft.FileBoxTheme;
+                        _host.BoxWin.SetLivePreviewDraft(boxTheme, fastDraft);
+                    }
+                    else
+                    {
+                        _host.BoxWin.ClearLivePreviewDraft();
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void ClearDesktopVisualPreviewOnly()
+        {
+            FestivalEngine.PreviewSettings = null;
+            ThemeEngine.ClearStyleCache();
+            if (_host == null) return;
+            for (int i = 0; i < _host.DockWins.Count; i++)
+            {
+                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch { }
+            }
+            if (_host.BoxWin != null)
+            {
+                try { _host.BoxWin.ClearLivePreviewDraft(); } catch { }
+            }
+        }
+
+        public void ApplyAllChanges()
+        {
+            if (_host == null || _host.Config == null) return;
+            if (_draftStartupEnabled != _sysSnap.StartupEnabled)
+            {
+                try { StartupHelper.SetEnabled(_draftStartupEnabled); } catch { }
+            }
+            FestivalEngine.PreviewSettings = null;
+            for (int i = 0; i < _host.DockWins.Count; i++)
+            {
+                try { _host.DockWins[i].ClearLivePreviewDraft(); } catch { }
+            }
+            if (_host.BoxWin != null)
+            {
+                try { _host.BoxWin.ClearLivePreviewDraft(); } catch { }
+            }
+            _draft.ApplyToLive(_host);
+            _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
+        }
+
+        public void RevertAllChanges()
+        {
+            if (_host == null || _host.Config == null) return;
+            _inInternalLivePreview = true;
+            try
+            {
+                FestivalEngine.PreviewSettings = null;
+                _draftStartupEnabled = _sysSnap.StartupEnabled;
+                _sysSnap.RestoreToLive(_host);
+                _draft.ResetFromConfig(_host.Config);
+                ClearDesktopVisualPreviewOnly();
+                _host.RefreshTrayIconPublic();
+            }
+            finally
+            {
+                _inInternalLivePreview = false;
+            }
+        }
+
+        private void OnSettingsClosing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (_sliderFrameTimer != null) _sliderFrameTimer.Stop();
+            if (_sliderSettleTimer != null) _sliderSettleTimer.Stop();
+            FlushPendingSliderCommit();
+
+            if (!_forceCloseWithoutPrompt && HasAnyDirtyChanges())
+            {
+                int dirtyCount = CountTotalDirtyItems();
+                int choice = ShowDraftCloseConfirmDialog(dirtyCount);
+                if (choice == 1)
+                {
+                    ApplyAllChanges();
+                }
+                else if (choice == 2)
+                {
+                    RevertAllChanges();
+                }
+                else
+                {
+                    e.Cancel = true;
+                    return;
+                }
+            }
+            else if (HasAnyDirtyChanges())
+            {
+                RevertAllChanges();
+            }
+            else
+            {
+                ClearDesktopVisualPreviewOnly();
+            }
+        }
+
+        /// <summary>
+        /// Returns 1 = Apply, 2 = Discard, 0 = Continue editing.
+        /// </summary>
+        private int ShowDraftCloseConfirmDialog(int dirtyCount)
+        {
+            int result = 0;
+            Window dlg = new Window
+            {
+                Title = L.T("set_close_draft_title"),
+                Width = 430,
+                SizeToContent = SizeToContent.Height,
+                ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = BgWindow,
+                Topmost = true,
+                ShowInTaskbar = false
+            };
+            try { if (IsLoaded && IsVisible) dlg.Owner = this; } catch { }
+
+            StackPanel root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
+            root.Children.Add(new TextBlock
+            {
+                Text = L.T("set_close_draft_title"),
+                FontSize = 15.5,
+                FontWeight = FontWeights.Bold,
+                FontFamily = UiFont,
+                Foreground = TextPrimary
+            });
+            root.Children.Add(new TextBlock
+            {
+                Text = L.F("set_close_draft_msg", dirtyCount),
+                FontSize = 12.2,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 18)
+            });
+
+            StackPanel btnRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            Button contBtn = CreateActionButton(L.T("set_close_draft_continue"), false, null);
+            contBtn.Margin = new Thickness(0, 0, 8, 0);
+            contBtn.Click += delegate { result = 0; dlg.Close(); };
+
+            Button discBtn = CreateActionButton(L.T("set_close_draft_discard"), false, null);
+            discBtn.Foreground = DangerBrush;
+            discBtn.BorderBrush = CreateFrozenBrush(255, 232, 188, 192);
+            discBtn.Margin = new Thickness(0, 0, 8, 0);
+            discBtn.Click += delegate { result = 2; dlg.Close(); };
+
+            Button applyBtn = CreateActionButton(L.T("set_btn_apply"), true, IconCheck);
+            applyBtn.Click += delegate { result = 1; dlg.Close(); };
+
+            btnRow.Children.Add(contBtn);
+            btnRow.Children.Add(discBtn);
+            btnRow.Children.Add(applyBtn);
+            root.Children.Add(btnRow);
+
+            dlg.PreviewKeyDown += delegate(object s, KeyEventArgs ev)
+            {
+                if (ev.Key == Key.Escape)
+                {
+                    result = 0;
+                    dlg.Close();
+                    ev.Handled = true;
+                }
+            };
+            dlg.Content = root;
+            dlg.ShowDialog();
+            return result;
         }
 
         private void ScheduleSliderUpdate(Action draftAction, Action commitAction)
@@ -197,16 +1113,16 @@ namespace GlassDesk
         private void RefreshUpdaterControls()
         {
             if (_updMetaText == null && _updStatusText == null && _updCheckBtn == null) return;
-            UpdateSettings u = (_host.Config != null) ? _host.Config.Update : null;
+            UpdateSettings u = (_host != null && _host.Config != null) ? _host.Config.Update : null;
             string lastStr = AutoUpdater.FormatLastCheckLocal(u != null ? u.LastCheckUtc : "");
             if (_updMetaText != null)
             {
                 _updMetaText.Text = L.F("upd_meta_line", AppInfo.Version, lastStr);
             }
-            bool busy = (_host.Updater != null && _host.Updater.IsChecking);
+            bool busy = (_host != null && _host.Updater != null && _host.Updater.IsChecking);
             if (_updStatusText != null)
             {
-                string st = (_host.Updater != null) ? _host.Updater.StatusText : "";
+                string st = (_host != null && _host.Updater != null) ? _host.Updater.StatusText : "";
                 _updStatusText.Text = st;
                 _updStatusText.Visibility = string.IsNullOrEmpty(st) ? Visibility.Collapsed : Visibility.Visible;
             }
@@ -224,56 +1140,215 @@ namespace GlassDesk
             EnsureValidSelectedDock();
         }
 
+        public void SelectEditingTarget(string targetKey)
+        {
+            if (string.IsNullOrEmpty(targetKey)) return;
+            _themeTargetKey = targetKey;
+            if (targetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            {
+                _selectedDockId = targetKey.Substring(5);
+                EnsureValidSelectedDock();
+            }
+            RebuildTargetPills();
+            UpdateLivePreviewStrip(false);
+            if (_activeTab == TabAppearance || _activeTab == TabThemes)
+            {
+                RebuildActivePage();
+            }
+        }
+
+        /// <summary>
+        /// Stages a theme pick coming from tray / right-click menu into the preview draft (never commits immediately!).
+        /// </summary>
+        public void StageThemePreview(string targetKey, ThemeSettings previewTheme, bool syncAll, bool syncTaskbar)
+        {
+            if (previewTheme == null || _host == null || _host.Config == null) return;
+            _draft.SyncDockTopology(_host.Config);
+            string tk = string.IsNullOrEmpty(targetKey) ? "global" : targetKey;
+            _themeTargetKey = tk;
+
+            if (tk.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            {
+                string id = tk.Substring(5);
+                _selectedDockId = id;
+                DockSettings dc = FindLiveDockConfig(id);
+                if (dc != null)
+                {
+                    DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                    dv.UseCustomStyle = true;
+                    dv.LocalTheme = previewTheme.Clone();
+                }
+            }
+            else if (string.Equals(tk, "filebox", StringComparison.OrdinalIgnoreCase))
+            {
+                _draft.GlobalTheme.SyncAll = false;
+                _draft.FileBoxTheme = previewTheme.Clone();
+            }
+            else
+            {
+                ThemeSettings g = previewTheme.Clone();
+                g.SyncAll = syncAll;
+                g.SyncTaskbar = syncTaskbar;
+                _draft.GlobalTheme = g;
+                if (syncAll)
+                {
+                    _draft.FileBoxTheme = g.Clone();
+                }
+            }
+            SelectTab(TabAppearance);
+            PushLiveDesktopPreview(false);
+            RefreshDraftIndicators();
+        }
+
+        public void StageFestivalPreview(bool enabled, string mode)
+        {
+            if (_host == null || _host.Config == null) return;
+            _draft.Festival.Enabled = enabled;
+            if (!string.IsNullOrEmpty(mode)) _draft.Festival.Mode = mode;
+            SelectTab(TabThemes);
+            PushLiveDesktopPreview(false);
+            RefreshDraftIndicators();
+        }
+
+        public void StageDockVisualPreview(string dockId, double? cornerRadius, bool? waterReflection, string reflectionQuality)
+        {
+            if (_host == null || _host.Config == null) return;
+            _draft.SyncDockTopology(_host.Config);
+            DockSettings dc = FindLiveDockConfig(dockId) ?? _host.Config.Dock;
+            if (dc != null)
+            {
+                _selectedDockId = dc.Id;
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                if (cornerRadius.HasValue) dv.CornerRadius = Math.Max(0.0, Math.Min(60.0, cornerRadius.Value));
+                if (waterReflection.HasValue) dv.WaterReflection = waterReflection.Value;
+                if (!string.IsNullOrEmpty(reflectionQuality)) dv.ReflectionQuality = reflectionQuality;
+            }
+            SelectTab(TabAppearance);
+            PushLiveDesktopPreview(false);
+            RefreshDraftIndicators();
+        }
+
+        public void RefreshRuntimeStatusOnly()
+        {
+            UpdatePerfRuntimeBanner();
+            UpdateLivePreviewStrip(false);
+        }
+
+        private DockSettings FindLiveDockConfig(string dockId)
+        {
+            if (_host == null || _host.Config == null || _host.Config.Docks == null) return null;
+            if (!string.IsNullOrEmpty(dockId))
+            {
+                for (int i = 0; i < _host.Config.Docks.Count; i++)
+                {
+                    if (string.Equals(_host.Config.Docks[i].Id, dockId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return _host.Config.Docks[i];
+                    }
+                }
+            }
+            return _host.Config.Docks.Count > 0 ? _host.Config.Docks[0] : _host.Config.Dock;
+        }
+
         private void EnsureValidSelectedDock()
         {
+            if (_host == null) return;
             ConveyorWindow found = _host.FindDockById(_selectedDockId);
-            if (found != null) _selectedDockId = found.DockCfg.Id;
+            if (found != null)
+            {
+                _selectedDockId = found.DockCfg.Id;
+                return;
+            }
+            DockSettings dc = FindLiveDockConfig(_selectedDockId);
+            if (dc != null) _selectedDockId = dc.Id;
         }
 
         private ConveyorWindow GetSelectedDockWin()
         {
+            if (_host == null) return null;
             EnsureValidSelectedDock();
             return _host.FindDockById(_selectedDockId);
         }
 
+        private DockSettings GetSelectedDockCfg()
+        {
+            ConveyorWindow w = GetSelectedDockWin();
+            if (w != null) return w.DockCfg;
+            return FindLiveDockConfig(_selectedDockId);
+        }
+
         public void SelectTab(int idx)
         {
-            _activeTab = Math.Max(0, Math.Min(4, idx));
+            FlushPendingSliderCommit();
+            _activeTab = Math.Max(0, Math.Min(2, idx));
             UpdateNavVisuals();
+            RebuildTargetPills();
             RebuildActivePage();
+            RefreshDraftIndicators();
             if (_contentScroll != null) _contentScroll.ScrollToTop();
         }
 
         public void RefreshFromExternalChange()
         {
+            if (_host != null && _host.Config != null)
+            {
+                if (_inInternalLivePreview)
+                {
+                    _draft.SyncDockTopology(_host.Config);
+                    _sysSnap.SyncDockTopology(_host.Config);
+                }
+                else
+                {
+                    // Direct switch from tray / right-click menu commits immediately -> sync clean baseline
+                    FestivalEngine.PreviewSettings = null;
+                    _draft.ResetFromConfig(_host.Config);
+                    try { _draftStartupEnabled = StartupHelper.IsEnabled(); } catch { }
+                    _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
+                }
+            }
             Title = L.T("settings_title");
             if (_brandTitleText != null) _brandTitleText.Text = L.T("set_brand_title");
-            if (_liveBadgeText != null) _liveBadgeText.Text = L.T("settings_live_badge");
+            if (_sideStatusText != null) _sideStatusText.Text = L.T("set_side_rule_hint");
             if (_previewCaptionText != null) _previewCaptionText.Text = L.T("set_preview_label");
+            if (_revertBtn != null) SetActionButtonLabel(_revertBtn, L.T("set_btn_revert"));
+            if (_applyBtn != null) SetActionButtonLabel(_applyBtn, L.T("set_btn_apply"));
             string[] navTitles = GetNavTitles();
-            for (int i = 0; i < _navLabels.Length && i < navTitles.Length; i++)
+            if (_navLabels != null)
             {
-                _navLabels[i].Text = navTitles[i];
+                for (int i = 0; i < _navLabels.Length && i < navTitles.Length; i++)
+                {
+                    _navLabels[i].Text = navTitles[i];
+                }
             }
             UpdateNavVisuals();
+            RebuildTargetPills();
             RebuildActivePage();
+            RefreshDraftIndicators();
         }
 
         private string[] GetNavTitles()
         {
             return new string[]
             {
-                L.T("settings_nav_appearance"),
-                L.T("settings_nav_dock"),
-                L.T("settings_nav_box"),
-                L.T("settings_nav_festival"),
-                L.T("settings_nav_general")
+                L.T("set_nav3_system"),
+                L.T("set_nav3_appearance"),
+                L.T("set_nav3_themes")
+            };
+        }
+
+        private string[] GetNavSubtitles()
+        {
+            return new string[]
+            {
+                L.T("set_nav3_system_sub"),
+                L.T("set_nav3_appearance_sub"),
+                L.T("set_nav3_themes_sub")
             };
         }
 
         private static string[] GetNavIconPaths()
         {
-            return new string[] { IconPalette, IconDock, IconFolder, IconSparkle, IconGear };
+            return new string[] { IconGear, IconPalette, IconSparkle };
         }
 
         private static System.Windows.Shapes.Path CreateLinearIcon(string pathData, MediaBrush stroke, double size)
@@ -298,10 +1373,10 @@ namespace GlassDesk
         private void BuildShellUI()
         {
             Grid root = new Grid();
-            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(184) });
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(192) });
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // Left sidebar
+            // Left sidebar (strictly 3 top-level entries)
             Border sideBorder = new Border
             {
                 Background = BgSidebar,
@@ -311,8 +1386,7 @@ namespace GlassDesk
             };
             DockPanel sideDock = new DockPanel { LastChildFill = true };
 
-            // Top brand header
-            StackPanel brandPanel = new StackPanel { Margin = new Thickness(6, 0, 6, 18) };
+            StackPanel brandPanel = new StackPanel { Margin = new Thickness(6, 0, 6, 20) };
             StackPanel brandRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             _brandTitleText = new TextBlock
             {
@@ -351,72 +1425,88 @@ namespace GlassDesk
             DockPanel.SetDock(brandPanel, Dock.Top);
             sideDock.Children.Add(brandPanel);
 
-            // Bottom live-save status chip
-            Border liveChip = new Border
+            Border ruleChip = new Border
             {
-                Background = LiveChipBg,
-                BorderBrush = LiveChipBorder,
+                Background = CreateFrozenBrush(255, 248, 245, 255),
+                BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(9, 7, 9, 7),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(10, 8, 10, 8),
                 Margin = new Thickness(2, 10, 2, 0)
             };
-            _liveBadgeText = new TextBlock
+            _sideStatusText = new TextBlock
             {
-                Text = L.T("settings_live_badge"),
-                FontSize = 11,
+                Text = L.T("set_side_rule_hint"),
+                FontSize = 10.6,
                 FontFamily = UiFont,
-                Foreground = LiveChipText,
-                TextWrapping = TextWrapping.Wrap
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 15.5
             };
-            liveChip.Child = _liveBadgeText;
-            DockPanel.SetDock(liveChip, Dock.Bottom);
-            sideDock.Children.Add(liveChip);
+            ruleChip.Child = _sideStatusText;
+            DockPanel.SetDock(ruleChip, Dock.Bottom);
+            sideDock.Children.Add(ruleChip);
 
-            // Nav list with unified linear vector icons
             StackPanel navStack = new StackPanel();
             string[] titles = GetNavTitles();
             string[] iconPaths = GetNavIconPaths();
             _navButtons = new Border[titles.Length];
             _navLabels = new TextBlock[titles.Length];
             _navIcons = new System.Windows.Shapes.Path[titles.Length];
+            _navDirtyDots = new Border[titles.Length];
+
             for (int i = 0; i < titles.Length; i++)
             {
                 int idx = i;
                 Border nb = new Border
                 {
-                    CornerRadius = new CornerRadius(9),
-                    Padding = new Thickness(12, 10, 12, 10),
-                    Margin = new Thickness(0, 0, 0, 5),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(12, 11, 12, 11),
+                    Margin = new Thickness(0, 0, 0, 6),
                     Cursor = Cursors.Hand,
                     Background = MediaBrushes.Transparent
                 };
-                StackPanel nRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                System.Windows.Shapes.Path nIcon = CreateLinearIcon(iconPaths[i], TextSecondary, 15.0);
+                Grid nGrid = new Grid();
+                nGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                nGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                nGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                System.Windows.Shapes.Path nIcon = CreateLinearIcon(iconPaths[i], TextSecondary, 15.5);
                 nIcon.Margin = new Thickness(0, 0, 10, 0);
+                Grid.SetColumn(nIcon, 0);
+                nGrid.Children.Add(nIcon);
+
                 TextBlock nl = new TextBlock
                 {
                     Text = titles[i],
-                    FontSize = 13,
+                    FontSize = 13.2,
                     FontFamily = UiFont,
                     Foreground = TextPrimary,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                nRow.Children.Add(nIcon);
-                nRow.Children.Add(nl);
-                nb.Child = nRow;
-                nb.MouseEnter += delegate
+                Grid.SetColumn(nl, 1);
+                nGrid.Children.Add(nl);
+
+                Border dirtyDot = new Border
                 {
-                    if (_activeTab != idx) nb.Background = NavHoverBg;
+                    Width = 7,
+                    Height = 7,
+                    CornerRadius = new CornerRadius(3.5),
+                    Background = CreateFrozenBrush(255, 240, 158, 36),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed
                 };
-                nb.MouseLeave += delegate
-                {
-                    if (_activeTab != idx) nb.Background = MediaBrushes.Transparent;
-                };
+                Grid.SetColumn(dirtyDot, 2);
+                nGrid.Children.Add(dirtyDot);
+
+                nb.Child = nGrid;
+                nb.MouseEnter += delegate { if (_activeTab != idx) nb.Background = NavHoverBg; };
+                nb.MouseLeave += delegate { if (_activeTab != idx) nb.Background = MediaBrushes.Transparent; };
                 nb.MouseLeftButtonUp += delegate { SelectTab(idx); };
                 _navButtons[i] = nb;
                 _navLabels[i] = nl;
                 _navIcons[i] = nIcon;
+                _navDirtyDots[i] = dirtyDot;
                 navStack.Children.Add(nb);
             }
             sideDock.Children.Add(navStack);
@@ -424,7 +1514,7 @@ namespace GlassDesk
             Grid.SetColumn(sideBorder, 0);
             root.Children.Add(sideBorder);
 
-            // Right content area
+            // Right area: fixed Header + fixed Target/Preview + fixed Bottom Bar + scrollable Middle!
             DockPanel rightDock = new DockPanel { LastChildFill = true };
 
             Border topBar = new Border
@@ -432,8 +1522,9 @@ namespace GlassDesk
                 Background = BgWindow,
                 BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(24, 13, 24, 11)
+                Padding = new Thickness(22, 11, 22, 9)
             };
+            StackPanel headSp = new StackPanel();
             _headerTitle = new TextBlock
             {
                 Text = "",
@@ -442,16 +1533,32 @@ namespace GlassDesk
                 FontFamily = UiFont,
                 Foreground = TextPrimary
             };
-            topBar.Child = _headerTitle;
+            _headerSubTitle = new TextBlock
+            {
+                Text = "",
+                FontSize = 11.2,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+            headSp.Children.Add(_headerTitle);
+            headSp.Children.Add(_headerSubTitle);
+            topBar.Child = headSp;
             DockPanel.SetDock(topBar, Dock.Top);
             rightDock.Children.Add(topBar);
 
-            // Pinned Live Mini-Conveyor Preview Strip (stays visible at top while adjusting colors, opacity, radius, border, etc.)
-            _previewStripBorder = BuildLivePreviewStrip();
+            // Fixed top: Editing target selector + Live Draft Preview strip
+            _previewStripBorder = BuildPinnedTargetAndPreviewStrip();
             DockPanel.SetDock(_previewStripBorder, Dock.Top);
             rightDock.Children.Add(_previewStripBorder);
 
-            _contentHost = new StackPanel { Margin = new Thickness(22, 14, 22, 24) };
+            // Fixed bottom: Status pill + Revert / Apply bar
+            Border bottomBar = BuildPinnedFooterBar();
+            DockPanel.SetDock(bottomBar, Dock.Bottom);
+            rightDock.Children.Add(bottomBar);
+
+            // Scrollable middle settings area ONLY
+            _contentHost = new StackPanel { Margin = new Thickness(22, 14, 22, 22) };
             _contentScroll = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -462,92 +1569,167 @@ namespace GlassDesk
 
             Grid.SetColumn(rightDock, 1);
             root.Children.Add(rightDock);
-
             Content = root;
         }
 
-        private Border BuildLivePreviewStrip()
+        private Border BuildPinnedTargetAndPreviewStrip()
         {
-            LinearGradientBrush wall = new LinearGradientBrush
-            {
-                StartPoint = new System.Windows.Point(0, 0),
-                EndPoint = new System.Windows.Point(1, 1)
-            };
-            wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(42, 46, 86), 0.0));
-            wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(96, 76, 148), 0.36));
-            wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(178, 124, 168), 0.68));
-            wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(78, 136, 178), 1.0));
-            wall.Freeze();
-
             Border outerWrap = new Border
             {
                 Background = BgWindow,
                 BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(22, 10, 22, 10)
+                Padding = new Thickness(22, 8, 22, 9)
             };
+            StackPanel wrapSp = new StackPanel();
 
-            Border stage = new Border
+            // Row 1: Editing Target pills (left) + Wallpaper switcher (right)
+            Grid ctrlRow = new Grid { Margin = new Thickness(0, 0, 0, 7) };
+            ctrlRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            ctrlRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            ctrlRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            TextBlock targetLbl = new TextBlock
             {
-                Height = 94,
-                CornerRadius = new CornerRadius(12),
-                Background = wall,
+                Text = L.T("set_pinned_target_lbl"),
+                FontSize = 11.2,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            Grid.SetColumn(targetLbl, 0);
+            ctrlRow.Children.Add(targetLbl);
+
+            _targetPillsWrap = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(_targetPillsWrap, 1);
+            ctrlRow.Children.Add(_targetPillsWrap);
+
+            StackPanel wallBar = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            string[] wallModes = new string[] { "twilight", "light", "dark" };
+            string[] wallLabels = new string[] { L.T("set_wall_twilight"), L.T("set_wall_light"), L.T("set_wall_dark") };
+            _wallChips = new Border[wallModes.Length];
+            _wallChipTexts = new TextBlock[wallModes.Length];
+            for (int i = 0; i < wallModes.Length; i++)
+            {
+                string wm = wallModes[i];
+                Border wb = new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(7, 2.5, 7, 2.5),
+                    Margin = new Thickness(i == 0 ? 0 : 4, 0, 0, 0),
+                    Cursor = Cursors.Hand,
+                    BorderThickness = new Thickness(1)
+                };
+                TextBlock wt = new TextBlock
+                {
+                    Text = wallLabels[i],
+                    FontSize = 10.2,
+                    FontFamily = UiFont
+                };
+                wb.Child = wt;
+                wb.MouseLeftButtonUp += delegate
+                {
+                    _previewWallpaperMode = wm;
+                    ApplyPreviewWallpaperBrush();
+                    UpdateLivePreviewStrip(false);
+                };
+                _wallChips[i] = wb;
+                _wallChipTexts[i] = wt;
+                wallBar.Children.Add(wb);
+            }
+            Grid.SetColumn(wallBar, 2);
+            ctrlRow.Children.Add(wallBar);
+            wrapSp.Children.Add(ctrlRow);
+
+            // Row 2: Live preview stage
+            _previewStage = new Border
+            {
+                Height = 86,
+                CornerRadius = new CornerRadius(11),
                 BorderBrush = CreateFrozenBrush(65, 255, 255, 255),
                 BorderThickness = new Thickness(1),
                 ClipToBounds = true
             };
             Grid stageGrid = new Grid();
 
-            // Soft luminous bokeh orbs behind the mini conveyor so liquid/frosted translucency reads clearly
-            System.Windows.Shapes.Ellipse orb1 = new System.Windows.Shapes.Ellipse
+            stageGrid.Children.Add(new System.Windows.Shapes.Ellipse
             {
-                Width = 170, Height = 120,
+                Width = 170, Height = 112,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(60, -28, 0, 0),
+                Margin = new Thickness(56, -30, 0, 0),
                 IsHitTestVisible = false,
-                Fill = new RadialGradientBrush(MediaColor.FromArgb(115, 255, 214, 165), MediaColor.FromArgb(0, 255, 214, 165))
-            };
-            System.Windows.Shapes.Ellipse orb2 = new System.Windows.Shapes.Ellipse
+                Fill = new RadialGradientBrush(MediaColor.FromArgb(105, 255, 214, 165), MediaColor.FromArgb(0, 255, 214, 165))
+            });
+            stageGrid.Children.Add(new System.Windows.Shapes.Ellipse
             {
-                Width = 190, Height = 120,
+                Width = 190, Height = 112,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, 44, -34),
                 IsHitTestVisible = false,
-                Fill = new RadialGradientBrush(MediaColor.FromArgb(105, 126, 228, 255), MediaColor.FromArgb(0, 126, 228, 255))
-            };
-            stageGrid.Children.Add(orb1);
-            stageGrid.Children.Add(orb2);
+                Fill = new RadialGradientBrush(MediaColor.FromArgb(95, 126, 228, 255), MediaColor.FromArgb(0, 126, 228, 255))
+            });
 
+            StackPanel capRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(10, 5, 0, 0),
+                IsHitTestVisible = false
+            };
             _previewCaptionText = new TextBlock
             {
                 Text = L.T("set_preview_label"),
                 FontSize = 9.5,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = UiFont,
-                Foreground = CreateFrozenBrush(215, 255, 255, 255),
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(10, 6, 0, 0),
-                IsHitTestVisible = false
+                Foreground = CreateFrozenBrush(225, 255, 255, 255),
+                VerticalAlignment = VerticalAlignment.Center
             };
-            stageGrid.Children.Add(_previewCaptionText);
+            capRow.Children.Add(_previewCaptionText);
+
+            _previewDraftPillText = new TextBlock
+            {
+                Text = L.T("set_preview_draft_tag"),
+                FontSize = 8.8,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = UiFont,
+                Foreground = CreateFrozenBrush(255, 92, 54, 4)
+            };
+            _previewDraftPill = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5, 0.5, 5, 1),
+                Margin = new Thickness(6, 0, 0, 0),
+                Background = CreateFrozenBrush(235, 255, 224, 146),
+                Visibility = Visibility.Collapsed,
+                Child = _previewDraftPillText
+            };
+            capRow.Children.Add(_previewDraftPill);
+            stageGrid.Children.Add(capRow);
 
             _previewMetaText = new TextBlock
             {
-                FontSize = 9.5,
+                FontSize = 9.4,
                 FontFamily = MonoFont,
                 Foreground = CreateFrozenBrush(235, 255, 255, 255),
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 6, 10, 0),
+                Margin = new Thickness(0, 5, 10, 0),
                 IsHitTestVisible = false
             };
             stageGrid.Children.Add(_previewMetaText);
 
-            // Mini conveyor + optional peeking behind-glass festival emblems
-            Grid dockCenter = new Grid
+            Grid centerHost = new Grid
             {
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -555,36 +1737,23 @@ namespace GlassDesk
             };
             _previewFestL = new System.Windows.Controls.Image
             {
-                Width = 24, Height = 24,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(-14, 0, 0, 0),
-                Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false
+                Width = 22, Height = 22, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(-14, 0, 0, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false
             };
             _previewFestR = new System.Windows.Controls.Image
             {
-                Width = 24, Height = 24,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, -14, 0),
-                Visibility = Visibility.Collapsed,
-                IsHitTestVisible = false
+                Width = 22, Height = 22, Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, -14, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false
             };
             RenderOptions.SetBitmapScalingMode(_previewFestL, BitmapScalingMode.HighQuality);
             RenderOptions.SetBitmapScalingMode(_previewFestR, BitmapScalingMode.HighQuality);
-            dockCenter.Children.Add(_previewFestL);
-            dockCenter.Children.Add(_previewFestR);
+            centerHost.Children.Add(_previewFestL);
+            centerHost.Children.Add(_previewFestR);
 
-            _previewDockBorder = new Border
-            {
-                Width = 372,
-                Height = 52,
-                CornerRadius = new CornerRadius(14),
-                ClipToBounds = true
-            };
+            // Mini conveyor preview
+            _previewDockBorder = new Border { Width = 368, Height = 48, CornerRadius = new CornerRadius(14), ClipToBounds = true };
             Grid dockLayers = new Grid();
             _previewLaceImg = new System.Windows.Controls.Image
             {
@@ -595,7 +1764,6 @@ namespace GlassDesk
                 Visibility = Visibility.Collapsed
             };
             dockLayers.Children.Add(_previewLaceImg);
-
             _previewIconsRow = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -605,12 +1773,375 @@ namespace GlassDesk
             };
             dockLayers.Children.Add(_previewIconsRow);
             _previewDockBorder.Child = dockLayers;
-            dockCenter.Children.Add(_previewDockBorder);
-            stageGrid.Children.Add(dockCenter);
+            centerHost.Children.Add(_previewDockBorder);
 
-            stage.Child = stageGrid;
-            outerWrap.Child = stage;
+            // Mini FileBox card preview (shown when editing target is "filebox")
+            _previewBoxCard = new Border
+            {
+                Width = 216,
+                Height = 58,
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10, 5, 10, 5),
+                Visibility = Visibility.Collapsed,
+                IsHitTestVisible = false
+            };
+            centerHost.Children.Add(_previewBoxCard);
+
+            stageGrid.Children.Add(centerHost);
+            _previewStage.Child = stageGrid;
+            wrapSp.Children.Add(_previewStage);
+
+            ApplyPreviewWallpaperBrush();
+            outerWrap.Child = wrapSp;
             return outerWrap;
+        }
+
+        private void ApplyPreviewWallpaperBrush()
+        {
+            if (_previewStage == null) return;
+            LinearGradientBrush wall = new LinearGradientBrush
+            {
+                StartPoint = new System.Windows.Point(0, 0),
+                EndPoint = new System.Windows.Point(1, 1)
+            };
+            bool isLightWall = string.Equals(_previewWallpaperMode, "light", StringComparison.OrdinalIgnoreCase);
+            bool isDarkWall = string.Equals(_previewWallpaperMode, "dark", StringComparison.OrdinalIgnoreCase);
+            if (isLightWall)
+            {
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(220, 232, 248), 0.0));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(242, 232, 248), 0.48));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(214, 240, 238), 1.0));
+            }
+            else if (isDarkWall)
+            {
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(16, 18, 28), 0.0));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(28, 24, 44), 0.52));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(18, 30, 46), 1.0));
+            }
+            else
+            {
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(42, 46, 86), 0.0));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(96, 76, 148), 0.36));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(178, 124, 168), 0.68));
+                wall.GradientStops.Add(new GradientStop(MediaColor.FromRgb(78, 136, 178), 1.0));
+            }
+            wall.Freeze();
+            _previewStage.Background = wall;
+
+            MediaBrush metaFg = isLightWall
+                ? CreateFrozenBrush(215, 36, 30, 58)
+                : CreateFrozenBrush(230, 255, 255, 255);
+            if (_previewCaptionText != null) _previewCaptionText.Foreground = metaFg;
+            if (_previewMetaText != null) _previewMetaText.Foreground = metaFg;
+
+            string[] wallModes = new string[] { "twilight", "light", "dark" };
+            if (_wallChips != null)
+            {
+                for (int i = 0; i < _wallChips.Length && i < wallModes.Length; i++)
+                {
+                    bool sel = string.Equals(_previewWallpaperMode, wallModes[i], StringComparison.OrdinalIgnoreCase);
+                    _wallChips[i].Background = sel ? AccentSoftBg : BgCard;
+                    _wallChips[i].BorderBrush = sel ? AccentBrush : BorderSubtle;
+                    _wallChipTexts[i].Foreground = sel ? AccentBrush : TextSecondary;
+                    _wallChipTexts[i].FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal;
+                }
+            }
+        }
+
+        private Border BuildPinnedFooterBar()
+        {
+            Border bar = new Border
+            {
+                Background = BgFooter,
+                BorderBrush = BorderSubtle,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(22, 10, 22, 10)
+            };
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            _footerStatusPill = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 5, 10, 5),
+                BorderThickness = new Thickness(1),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = LiveChipBg,
+                BorderBrush = LiveChipBorder
+            };
+            _footerStatusText = new TextBlock
+            {
+                FontSize = 11.4,
+                FontFamily = UiFont,
+                Foreground = LiveChipText,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            _footerStatusPill.Child = _footerStatusText;
+            Grid.SetColumn(_footerStatusPill, 0);
+            g.Children.Add(_footerStatusPill);
+
+            StackPanel btnRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 0, 0, 0)
+            };
+            _revertBtn = CreateActionButton(L.T("set_btn_revert"), false, IconReset);
+            _revertBtn.Margin = new Thickness(0, 0, 8, 0);
+            _revertBtn.Click += delegate
+            {
+                FlushPendingSliderCommit();
+                RevertAllChanges();
+                Title = L.T("settings_title");
+                if (_brandTitleText != null) _brandTitleText.Text = L.T("set_brand_title");
+                if (_sideStatusText != null) _sideStatusText.Text = L.T("set_side_rule_hint");
+                if (_previewCaptionText != null) _previewCaptionText.Text = L.T("set_preview_label");
+                SetActionButtonLabel(_revertBtn, L.T("set_btn_revert"));
+                SetActionButtonLabel(_applyBtn, L.T("set_btn_apply"));
+                string[] navTitles = GetNavTitles();
+                if (_navLabels != null)
+                    for (int i = 0; i < _navLabels.Length && i < navTitles.Length; i++) _navLabels[i].Text = navTitles[i];
+                UpdateNavVisuals();
+                RebuildTargetPills();
+                RebuildActivePage();
+                RefreshDraftIndicators();
+            };
+
+            _applyBtn = CreateActionButton(L.T("set_btn_apply"), true, IconCheck);
+            _applyBtn.Click += delegate
+            {
+                FlushPendingSliderCommit();
+                ApplyAllChanges();
+                RebuildTargetPills();
+                RebuildActivePage();
+                RefreshDraftIndicators();
+            };
+
+            btnRow.Children.Add(_revertBtn);
+            btnRow.Children.Add(_applyBtn);
+            Grid.SetColumn(btnRow, 1);
+            g.Children.Add(btnRow);
+
+            bar.Child = g;
+            return bar;
+        }
+
+        private void RebuildTargetPills()
+        {
+            if (_targetPillsWrap == null || _host == null || _host.Config == null) return;
+            _draft.SyncDockTopology(_host.Config);
+            _targetPillsWrap.Children.Clear();
+
+            List<string> labels = new List<string>();
+            List<string> keys = new List<string>();
+            List<bool> dirtyFlags = new List<bool>();
+
+            labels.Add(L.T("set_app_target_global"));
+            keys.Add("global");
+            dirtyFlags.Add(_draft.IsGlobalDirty(_host.Config));
+
+            List<DockSettings> docks = _host.Config.Docks ?? new List<DockSettings>();
+            for (int i = 0; i < docks.Count; i++)
+            {
+                DockSettings dc = docks[i];
+                if (dc == null) continue;
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                string baseName = string.IsNullOrEmpty(dc.Name) ? L.F("set_dock_fallback_name", i + 1) : dc.Name;
+                labels.Add(dv.UseCustomStyle ? (baseName + " · " + L.T("set_tag_custom")) : baseName);
+                keys.Add("dock:" + dc.Id);
+                dirtyFlags.Add(_draft.IsDockDirty(dc));
+            }
+
+            labels.Add(!_draft.GlobalTheme.SyncAll
+                ? (L.T("set_grp_box_title") + " · " + L.T("set_tag_custom"))
+                : L.T("set_grp_box_title"));
+            keys.Add("filebox");
+            dirtyFlags.Add(!_draft.GlobalTheme.SyncAll && _draft.IsFileBoxDirty(_host.Config));
+
+            bool keyExists = false;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (string.Equals(keys[i], _themeTargetKey, StringComparison.OrdinalIgnoreCase)) { keyExists = true; break; }
+            }
+            if (!keyExists) _themeTargetKey = "global";
+
+            for (int i = 0; i < keys.Count; i++)
+            {
+                string tk = keys[i];
+                bool sel = string.Equals(tk, _themeTargetKey, StringComparison.OrdinalIgnoreCase);
+                bool isDirty = dirtyFlags[i];
+                Border pill = new Border
+                {
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(9, 3, 9, 3),
+                    Margin = new Thickness(0, 0, 5, 2),
+                    Cursor = Cursors.Hand,
+                    Background = sel ? AccentBrush : BgCard,
+                    BorderBrush = sel ? AccentBrush : (isDirty ? DraftChipBorder : BorderSubtle),
+                    BorderThickness = new Thickness(1)
+                };
+                StackPanel pr = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                if (isDirty)
+                {
+                    pr.Children.Add(new Border
+                    {
+                        Width = 5.5, Height = 5.5, CornerRadius = new CornerRadius(3),
+                        Background = sel ? MediaBrushes.White : CreateFrozenBrush(255, 236, 150, 28),
+                        Margin = new Thickness(0, 0, 5, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    });
+                }
+                pr.Children.Add(new TextBlock
+                {
+                    Text = labels[i],
+                    FontSize = 11.0,
+                    FontFamily = UiFont,
+                    Foreground = sel ? MediaBrushes.White : TextPrimary,
+                    FontWeight = sel ? FontWeights.SemiBold : FontWeights.Normal
+                });
+                pill.Child = pr;
+                pill.MouseLeftButtonUp += delegate
+                {
+                    // Switching editing target NEVER silently applies draft OR forces UseCustomStyle until user edits!
+                    FlushPendingSliderCommit();
+                    _themeTargetKey = tk;
+                    if (tk.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _selectedDockId = tk.Substring(5);
+                    }
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                };
+                _targetPillsWrap.Children.Add(pill);
+            }
+        }
+
+        private void RefreshDraftIndicators()
+        {
+            if (_host == null || _host.Config == null) return;
+            int sysDirtyCount = _sysSnap.CountDirtyItems(_host.Config, _draftStartupEnabled);
+            int dirty = _draft.CountDirtyItems(_host.Config) + sysDirtyCount;
+            bool hasDirty = dirty > 0;
+            bool appDirty = _draft.IsGlobalDirty(_host.Config)
+                || (!_draft.GlobalTheme.SyncAll && _draft.IsFileBoxDirty(_host.Config))
+                || _draft.OverwriteIndependentOnGlobalApply;
+            if (!appDirty && _host.Config.Docks != null)
+            {
+                for (int i = 0; i < _host.Config.Docks.Count; i++)
+                {
+                    if (_draft.IsDockDirty(_host.Config.Docks[i])) { appDirty = true; break; }
+                }
+            }
+            bool festDirty = _draft.IsFestivalDirty(_host.Config);
+
+            if (_navDirtyDots != null && _navDirtyDots.Length >= 3)
+            {
+                _navDirtyDots[0].Visibility = (sysDirtyCount > 0) ? Visibility.Visible : Visibility.Collapsed;
+                _navDirtyDots[1].Visibility = appDirty ? Visibility.Visible : Visibility.Collapsed;
+                _navDirtyDots[2].Visibility = festDirty ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (_previewDraftPill != null)
+            {
+                _previewDraftPill.Visibility = hasDirty ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (_footerStatusPill != null && _footerStatusText != null)
+            {
+                if (hasDirty)
+                {
+                    _footerStatusPill.Background = DraftChipBg;
+                    _footerStatusPill.BorderBrush = DraftChipBorder;
+                    _footerStatusText.Foreground = DraftChipText;
+                    _footerStatusText.Text = L.F("set_footer_dirty", dirty);
+                }
+                else
+                {
+                    _footerStatusPill.Background = LiveChipBg;
+                    _footerStatusPill.BorderBrush = LiveChipBorder;
+                    _footerStatusText.Foreground = LiveChipText;
+                    _footerStatusText.Text = L.T("set_footer_clean");
+                }
+            }
+            if (_revertBtn != null)
+            {
+                _revertBtn.IsEnabled = hasDirty;
+                _revertBtn.Opacity = hasDirty ? 1.0 : 0.45;
+            }
+            if (_applyBtn != null)
+            {
+                _applyBtn.IsEnabled = hasDirty;
+                _applyBtn.Opacity = hasDirty ? 1.0 : 0.48;
+            }
+        }
+
+        private DockSettings GetEditingDockConfig()
+        {
+            if (!string.IsNullOrEmpty(_themeTargetKey) && _themeTargetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            {
+                return FindLiveDockConfig(_themeTargetKey.Substring(5));
+            }
+            return null;
+        }
+
+        private ThemeSettings GetEditingThemeDraft()
+        {
+            if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
+            {
+                return _draft.GlobalTheme.SyncAll ? _draft.GlobalTheme : _draft.FileBoxTheme;
+            }
+            DockSettings dc = GetEditingDockConfig();
+            if (dc != null)
+            {
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                return dv.UseCustomStyle ? dv.LocalTheme : _draft.GlobalTheme;
+            }
+            return _draft.GlobalTheme;
+        }
+
+        private void MutateEditingThemeDraft(Action<ThemeSettings> mutator, bool fastDraft, bool rebuildPage)
+        {
+            if (mutator == null) return;
+            DockSettings dc = GetEditingDockConfig();
+            if (dc != null)
+            {
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                if (!dv.UseCustomStyle)
+                {
+                    dv.UseCustomStyle = true;
+                    dv.LocalTheme = _draft.GlobalTheme.Clone();
+                }
+                mutator(dv.LocalTheme);
+            }
+            else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
+            {
+                if (_draft.GlobalTheme.SyncAll)
+                {
+                    _draft.GlobalTheme.SyncAll = false;
+                    _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                }
+                mutator(_draft.FileBoxTheme);
+            }
+            else
+            {
+                mutator(_draft.GlobalTheme);
+                if (_draft.GlobalTheme.SyncAll)
+                {
+                    _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                }
+            }
+            UpdateLivePreviewStrip(fastDraft);
+            PushLiveDesktopPreview(fastDraft);
+            if (!fastDraft)
+            {
+                RebuildTargetPills();
+            }
+            RefreshDraftIndicators();
+            if (rebuildPage)
+            {
+                RebuildActivePage();
+            }
         }
 
         private void UpdateLivePreviewStrip(bool fastDraft)
@@ -618,178 +2149,259 @@ namespace GlassDesk
             if (_previewDockBorder == null || _previewIconsRow == null || _host == null || _host.Config == null) return;
             try
             {
-                ConveyorWindow dockWin = GetEditingCustomDock() ?? GetSelectedDockWin() ?? _host.DockWin;
-                DockSettings d = (dockWin != null) ? dockWin.DockCfg : _host.Config.Dock;
-                ThemeSettings active = GetEditingTheme();
-                bool followsFest = (d == null || !d.UseCustomStyle);
-                ResolvedGlassStyle style = ThemeEngine.Resolve(active, followsFest);
+                bool isFileBoxTarget = string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase);
+                DockSettings dc = GetEditingDockConfig() ?? GetSelectedDockCfg() ?? _host.Config.Dock;
+                DockVisualDraft dv = (dc != null) ? _draft.GetOrCreateDockDraft(dc) : null;
+                ThemeSettings active = GetEditingThemeDraft();
+                bool followsFest = isFileBoxTarget ? _draft.GlobalTheme.SyncAll : (dv == null || !dv.UseCustomStyle);
 
+                // Resolve strictly against DRAFT FestivalSettings (never mutates global FestivalEngine.ActiveSettings!)
+                ResolvedGlassStyle style = ThemeEngine.Resolve(active, followsFest, _draft.Festival);
                 int opPct = ThemeEngine.GetEffectiveOpacityPercent(active);
                 bool isLiquid = ThemeEngine.IsLiquidMaterial(active);
                 bool isFeather = string.Equals(active.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
                 bool isSideless = ThemeEngine.IsSidelessBorder(active);
                 bool isLace = ThemeEngine.IsLaceBorder(active);
-                bool hideNames = (d != null && d.HideAppNames);
-                bool showRefl = (d != null && d.WaterReflection);
 
-                double realH = (dockWin != null) ? dockWin.CurrentDockHeightPublic : (hideNames ? (showRefl ? 94.0 : 74.0) : (showRefl ? 110.0 : 92.0));
-                double pw = hideNames ? 336.0 : 382.0;
-                double ph = hideNames ? (showRefl ? 54.0 : 46.0) : (showRefl ? 62.0 : 54.0);
-                double realR = (d != null) ? Math.Max(0.0, Math.Min(realH * 0.5, d.CornerRadius)) : 23.0;
-                double pr = isSideless ? 0.0 : Math.Min(ph * 0.5, realR * (ph / Math.Max(1.0, realH)));
-
-                _previewDockBorder.Width = pw;
-                _previewDockBorder.Height = ph;
-                _previewDockBorder.CornerRadius = new CornerRadius(pr);
-
-                if (!isSideless && pr > 0.5)
-                {
-                    RectangleGeometry clip = new RectangleGeometry(new Rect(0, 0, pw, ph), pr, pr);
-                    clip.Freeze();
-                    _previewDockBorder.Clip = clip;
-                }
-                else
-                {
-                    _previewDockBorder.Clip = null;
-                }
-
-                if (isLiquid)
-                {
-                    _previewDockBorder.BorderThickness = new Thickness(0);
-                    _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
-                    _previewDockBorder.Background = ThemeEngine.BuildLiquidGlassBrush(
-                        pw, ph, pr, style.R, style.G, style.B, opPct,
-                        active.BorderMode, active.FeatherBlend, active.BorderCustomHex, fastDraft);
-                }
-                else if (isSideless)
-                {
-                    _previewDockBorder.BorderThickness = new Thickness(0);
-                    _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
-                    _previewDockBorder.Background = ThemeEngine.BuildSidelessFrostedBrush(
-                        pw, ph, style.R, style.G, style.B, opPct, active.FeatherBlend, style.IsDarkBackground, fastDraft);
-                }
-                else if (isFeather)
-                {
-                    _previewDockBorder.BorderThickness = new Thickness(0);
-                    _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
-                    _previewDockBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
-                        pw, ph, pr, style.R, style.G, style.B, opPct, active.FeatherBlend, fastDraft);
-                }
-                else
-                {
-                    _previewDockBorder.BorderThickness = style.OuterBorderThickness;
-                    _previewDockBorder.BorderBrush = style.OuterBorderBrush;
-                    _previewDockBorder.Background = style.OuterBackground;
-                }
-
-                string fKeyPreview = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
+                string fKeyPreview = followsFest ? (FestivalEngine.ResolveActiveFestivalKey(_draft.Festival) ?? "none") : "none";
                 bool isStarryPrev = StarryThemeRenderer.IsStarryKey(fKeyPreview);
-                bool starryDayPrev = isStarryPrev && StarryThemeRenderer.IsCurrentDay();
-                if (starryDayPrev)
-                {
-                    _previewDockBorder.CornerRadius = new CornerRadius(0);
-                    _previewDockBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, pw, ph, 9.5);
-                }
-                else
-                {
-                    _previewDockBorder.Clip = null;
-                }
+                bool starryDayPrev = isStarryPrev && StarryThemeRenderer.ResolveIsDay(_draft.Festival, DateTime.Now);
 
-                if (_previewLaceImg != null)
+                if (isFileBoxTarget && _previewBoxCard != null)
                 {
-                    if (isStarryPrev)
+                    _previewDockBorder.Visibility = Visibility.Collapsed;
+                    _previewBoxCard.Visibility = Visibility.Visible;
+                    _previewBoxCard.Width = 228;
+                    _previewBoxCard.Height = 58;
+                    _previewBoxCard.CornerRadius = new CornerRadius(starryDayPrev ? 0 : 10);
+                    _previewBoxCard.Clip = starryDayPrev ? StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, 228, 58, 7.0) : null;
+
+                    if (isLiquid)
                     {
-                        _previewLaceImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(pw, ph, pr, starryDayPrev, false);
-                        _previewLaceImg.Visibility = Visibility.Visible;
-                    }
-                    else if (isLace)
-                    {
-                        MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, followsFest);
-                        _previewLaceImg.Source = ThemeEngine.BuildLaceBorderDrawing(
-                            pw, ph, pr, active.BorderLaceStyle, lc, style.IsDarkBackground, opPct);
-                        _previewLaceImg.Visibility = Visibility.Visible;
+                        _previewBoxCard.BorderThickness = new Thickness(0);
+                        _previewBoxCard.Background = ThemeEngine.BuildLiquidGlassBrush(
+                            228, 58, 10, style.R, style.G, style.B, opPct,
+                            active.BorderMode, active.FeatherBlend, active.BorderCustomHex, fastDraft);
                     }
                     else
                     {
-                        _previewLaceImg.Visibility = Visibility.Collapsed;
-                        _previewLaceImg.Source = null;
+                        _previewBoxCard.BorderThickness = style.OuterBorderThickness;
+                        _previewBoxCard.BorderBrush = style.OuterBorderBrush;
+                        _previewBoxCard.Background = style.OuterBackground;
                     }
-                }
 
-                // Populate mini 9-dot Launchpad tile + 6 colorful mini app tiles
-                _previewIconsRow.Children.Clear();
-                double iconSz = hideNames ? 26.0 : 22.0;
-                double gapX = hideNames ? 11.0 : 16.0;
-
-                // Mini 9-dot tile
-                Border miniNine = new Border
-                {
-                    Width = iconSz, Height = iconSz,
-                    CornerRadius = new CornerRadius(iconSz * 0.28),
-                    Background = style.ButtonRestBgBrush,
-                    BorderBrush = style.ButtonRestBorderBrush,
-                    BorderThickness = new Thickness(0.8)
-                };
-                Grid ng = new Grid { Width = 11, Height = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                for (int r = 0; r < 3; r++)
-                    for (int c = 0; c < 3; c++)
-                        ng.Children.Add(new Border
+                    StackPanel bsp = new StackPanel();
+                    TextBlock bh = new TextBlock
+                    {
+                        Text = L.T("set_grp_box_title"),
+                        FontSize = 9.2,
+                        FontWeight = FontWeights.SemiBold,
+                        FontFamily = UiFont,
+                        Foreground = style.PrimaryTextBrush,
+                        Margin = new Thickness(0, 0, 0, 4)
+                    };
+                    bsp.Children.Add(bh);
+                    StackPanel tilesRow = new StackPanel { Orientation = Orientation.Horizontal };
+                    MediaColor[] bCols = new MediaColor[]
+                    {
+                        MediaColor.FromRgb(242, 186, 84),
+                        MediaColor.FromRgb(94, 166, 255),
+                        MediaColor.FromRgb(236, 114, 134),
+                        MediaColor.FromRgb(86, 206, 152),
+                        MediaColor.FromRgb(176, 136, 252)
+                    };
+                    for (int i = 0; i < bCols.Length; i++)
+                    {
+                        tilesRow.Children.Add(new Border
                         {
-                            Width = 2.4, Height = 2.4, CornerRadius = new CornerRadius(0.9),
-                            Background = style.PrimaryTextBrush,
-                            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                            Margin = new Thickness(c * 4.2, r * 4.2, 0, 0)
+                            Width = 28,
+                            Height = 24,
+                            CornerRadius = new CornerRadius(5),
+                            Margin = new Thickness(0, 0, 7, 0),
+                            Background = CreateFrozenBrush(215, bCols[i].R, bCols[i].G, bCols[i].B),
+                            BorderBrush = CreateFrozenBrush(110, 255, 255, 255),
+                            BorderThickness = new Thickness(0.6)
                         });
-                miniNine.Child = ng;
-                _previewIconsRow.Children.Add(WrapMiniSlot(miniNine, iconSz, 0, hideNames, showRefl, style.PrimaryTextBrush, MediaColor.FromArgb(145, 255, 255, 255)));
+                    }
+                    bsp.Children.Add(tilesRow);
+                    _previewBoxCard.Child = bsp;
+                }
+                else
+                {
+                    if (_previewBoxCard != null) _previewBoxCard.Visibility = Visibility.Collapsed;
+                    _previewDockBorder.Visibility = Visibility.Visible;
 
-                // Subtle divider
-                _previewIconsRow.Children.Add(new Border
-                {
-                    Width = 0.9, Height = ph - 18,
-                    Margin = new Thickness(9, 0, 9, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Background = CreateFrozenBrush(95, 255, 255, 255)
-                });
+                    bool hideNames = (dc != null && dc.HideAppNames);
+                    bool showRefl = (dv != null && dv.WaterReflection);
+                    double realH = hideNames ? (showRefl ? 94.0 : 74.0) : (showRefl ? 110.0 : 92.0);
+                    double pw = hideNames ? 344.0 : 386.0;
+                    double ph = hideNames ? (showRefl ? 50.0 : 42.0) : (showRefl ? 56.0 : 49.0);
+                    double realR = (dv != null) ? Math.Max(0.0, Math.Min(realH * 0.5, dv.CornerRadius)) : 23.0;
+                    double pr = isSideless ? 0.0 : Math.Min(ph * 0.5, realR * (ph / Math.Max(1.0, realH)));
 
-                MediaColor[] cols = new MediaColor[]
-                {
-                    MediaColor.FromRgb(78, 158, 255),
-                    MediaColor.FromRgb(255, 118, 146),
-                    MediaColor.FromRgb(82, 212, 154),
-                    MediaColor.FromRgb(255, 190, 76),
-                    MediaColor.FromRgb(166, 124, 255),
-                    MediaColor.FromRgb(72, 212, 226)
-                };
-                for (int i = 0; i < cols.Length; i++)
-                {
-                    MediaColor c = cols[i];
-                    Border tile = new Border
+                    _previewDockBorder.Width = pw;
+                    _previewDockBorder.Height = ph;
+                    _previewDockBorder.CornerRadius = new CornerRadius(starryDayPrev ? 0 : pr);
+
+                    if (starryDayPrev)
+                    {
+                        _previewDockBorder.Clip = StarryThemeRenderer.CreateAstrolabeFrameGeometry(0, 0, pw, ph, 8.5);
+                    }
+                    else if (!isSideless && pr > 0.5)
+                    {
+                        RectangleGeometry clip = new RectangleGeometry(new Rect(0, 0, pw, ph), pr, pr);
+                        clip.Freeze();
+                        _previewDockBorder.Clip = clip;
+                    }
+                    else
+                    {
+                        _previewDockBorder.Clip = null;
+                    }
+
+                    if (isLiquid)
+                    {
+                        _previewDockBorder.BorderThickness = new Thickness(0);
+                        _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
+                        _previewDockBorder.Background = ThemeEngine.BuildLiquidGlassBrush(
+                            pw, ph, pr, style.R, style.G, style.B, opPct,
+                            active.BorderMode, active.FeatherBlend, active.BorderCustomHex, fastDraft);
+                    }
+                    else if (isSideless)
+                    {
+                        _previewDockBorder.BorderThickness = new Thickness(0);
+                        _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
+                        _previewDockBorder.Background = ThemeEngine.BuildSidelessFrostedBrush(
+                            pw, ph, style.R, style.G, style.B, opPct, active.FeatherBlend, style.IsDarkBackground, fastDraft);
+                    }
+                    else if (isFeather)
+                    {
+                        _previewDockBorder.BorderThickness = new Thickness(0);
+                        _previewDockBorder.BorderBrush = MediaBrushes.Transparent;
+                        _previewDockBorder.Background = ThemeEngine.BuildFeatheredGlassBrush(
+                            pw, ph, pr, style.R, style.G, style.B, opPct, active.FeatherBlend, fastDraft);
+                    }
+                    else
+                    {
+                        _previewDockBorder.BorderThickness = style.OuterBorderThickness;
+                        _previewDockBorder.BorderBrush = style.OuterBorderBrush;
+                        _previewDockBorder.Background = style.OuterBackground;
+                    }
+
+                    if (_previewLaceImg != null)
+                    {
+                        if (isStarryPrev)
+                        {
+                            _previewLaceImg.Source = StarryThemeRenderer.BuildInnerStarryBorderDrawing(pw, ph, pr, starryDayPrev, false);
+                            _previewLaceImg.Visibility = Visibility.Visible;
+                        }
+                        else if (isLace)
+                        {
+                            MediaColor lc = ThemeEngine.ResolveLaceColor(active, style, followsFest, _draft.Festival);
+                            _previewLaceImg.Source = ThemeEngine.BuildLaceBorderDrawing(
+                                pw, ph, pr, active.BorderLaceStyle, lc, style.IsDarkBackground, opPct);
+                            _previewLaceImg.Visibility = Visibility.Visible;
+                        }
+                        else
+                        {
+                            _previewLaceImg.Visibility = Visibility.Collapsed;
+                            _previewLaceImg.Source = null;
+                        }
+                    }
+
+                    _previewIconsRow.Children.Clear();
+                    double iconSz = hideNames ? 24.0 : 20.0;
+                    double gapX = hideNames ? 11.0 : 15.0;
+
+                    Border miniNine = new Border
                     {
                         Width = iconSz, Height = iconSz,
                         CornerRadius = new CornerRadius(iconSz * 0.28),
-                        Background = CreateFrozenBrush(245, c.R, c.G, c.B),
-                        BorderBrush = CreateFrozenBrush(95, 255, 255, 255),
-                        BorderThickness = new Thickness(0.7)
+                        Background = style.ButtonRestBgBrush,
+                        BorderBrush = style.ButtonRestBorderBrush,
+                        BorderThickness = new Thickness(0.8)
                     };
-                    _previewIconsRow.Children.Add(WrapMiniSlot(tile, iconSz, (i == cols.Length - 1) ? 0 : gapX, hideNames, showRefl, style.PrimaryTextBrush, c));
+                    Grid ng = new Grid { Width = 10, Height = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    for (int r = 0; r < 3; r++)
+                        for (int c = 0; c < 3; c++)
+                            ng.Children.Add(new Border
+                            {
+                                Width = 2.2, Height = 2.2, CornerRadius = new CornerRadius(0.8),
+                                Background = style.PrimaryTextBrush,
+                                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                                Margin = new Thickness(c * 3.8, r * 3.8, 0, 0)
+                            });
+                    miniNine.Child = ng;
+                    _previewIconsRow.Children.Add(WrapMiniSlot(miniNine, iconSz, 0, hideNames, showRefl, style.PrimaryTextBrush, MediaColor.FromArgb(145, 255, 255, 255)));
+
+                    _previewIconsRow.Children.Add(new Border
+                    {
+                        Width = 0.9, Height = Math.Max(14, ph - 16),
+                        Margin = new Thickness(8, 0, 8, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Background = CreateFrozenBrush(95, 255, 255, 255)
+                    });
+
+                    ConveyorWindow srcWin = (dc != null) ? _host.FindDockById(dc.Id) : null;
+                    bool usedRealIcons = false;
+                    if (_previewUseMyLayout && srcWin != null && dc != null && dc.Items != null && dc.Items.Count > 0)
+                    {
+                        int count = Math.Min(6, dc.Items.Count);
+                        for (int i = 0; i < count; i++)
+                        {
+                            DockItemConfig it = dc.Items[i];
+                            BitmapSource bmp = srcWin.GetCachedIconPublic(it.Path);
+                            if (bmp == null) continue;
+                            usedRealIcons = true;
+                            System.Windows.Controls.Image im = new System.Windows.Controls.Image
+                            {
+                                Width = iconSz, Height = iconSz, Source = bmp, Stretch = Stretch.Uniform
+                            };
+                            RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
+                            Border wrap = new Border { Width = iconSz, Height = iconSz, Child = im };
+                            _previewIconsRow.Children.Add(WrapMiniSlot(wrap, iconSz, (i == count - 1) ? 0 : gapX, hideNames, showRefl, style.PrimaryTextBrush, MediaColor.FromRgb(180, 196, 255)));
+                        }
+                    }
+
+                    if (!usedRealIcons)
+                    {
+                        MediaColor[] cols = new MediaColor[]
+                        {
+                            MediaColor.FromRgb(78, 158, 255),
+                            MediaColor.FromRgb(255, 118, 146),
+                            MediaColor.FromRgb(82, 212, 154),
+                            MediaColor.FromRgb(255, 190, 76),
+                            MediaColor.FromRgb(166, 124, 255),
+                            MediaColor.FromRgb(72, 212, 226)
+                        };
+                        for (int i = 0; i < cols.Length; i++)
+                        {
+                            MediaColor c = cols[i];
+                            Border tile = new Border
+                            {
+                                Width = iconSz, Height = iconSz,
+                                CornerRadius = new CornerRadius(iconSz * 0.28),
+                                Background = CreateFrozenBrush(245, c.R, c.G, c.B),
+                                BorderBrush = CreateFrozenBrush(95, 255, 255, 255),
+                                BorderThickness = new Thickness(0.7)
+                            };
+                            _previewIconsRow.Children.Add(WrapMiniSlot(tile, iconSz, (i == cols.Length - 1) ? 0 : gapX, hideNames, showRefl, style.PrimaryTextBrush, c));
+                        }
+                    }
                 }
 
-                // Festival side emblems in preview when Festival mode is enabled
-                string fKey = followsFest ? (FestivalEngine.GetCurrentActiveKey() ?? "none") : "none";
-                bool hasFest = !string.Equals(fKey, "none", StringComparison.OrdinalIgnoreCase);
+                // Side festival emblems strictly from draft FestivalSettings
+                bool hasFest = !string.Equals(fKeyPreview, "none", StringComparison.OrdinalIgnoreCase);
                 if (hasFest)
                 {
-                    if (StarryThemeRenderer.IsStarryKey(fKey))
+                    if (isStarryPrev)
                     {
-                        bool sd = StarryThemeRenderer.IsCurrentDay();
-                        _previewFestL.Source = StarryThemeRenderer.GetMiniEmblem(sd, false);
-                        _previewFestR.Source = StarryThemeRenderer.GetMiniEmblem(sd, true);
+                        _previewFestL.Source = StarryThemeRenderer.GetMiniEmblem(starryDayPrev, false);
+                        _previewFestR.Source = StarryThemeRenderer.GetMiniEmblem(starryDayPrev, true);
                     }
                     else
                     {
-                        string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
-                        string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, true);
+                        string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKeyPreview, false);
+                        string r2 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKeyPreview, true);
                         _previewFestL.Source = string.IsNullOrEmpty(r1) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r1);
                         _previewFestR.Source = string.IsNullOrEmpty(r2) ? null : NaiwaAudioPlayer.LoadEmbeddedSprite(r2);
                     }
@@ -806,10 +2418,18 @@ namespace GlassDesk
                 int parenIdx = matTxt.IndexOf('（');
                 if (parenIdx < 0) parenIdx = matTxt.IndexOf('(');
                 if (parenIdx > 0) matTxt = matTxt.Substring(0, parenIdx).Trim();
-                string modeTxt = hideNames ? L.T("set_preview_icons_only") : L.T("set_preview_with_names");
-                string reflTxt = showRefl ? (" · " + L.T("set_preview_refl_on")) : "";
-                _previewMetaText.Text = string.Format("{0} · {1}% · {2} · {3}{4}",
-                    matTxt, opPct, L.F("set_preview_radius", (int)Math.Round(realR)), modeTxt, reflTxt);
+                string sysTag = active.FollowSystemTheme ? (" · " + L.T("set_tag_follow_sys")) : "";
+                if (isFileBoxTarget)
+                {
+                    _previewMetaText.Text = string.Format("{0} · {1}%{2}", matTxt, opPct, sysTag);
+                }
+                else
+                {
+                    double showR = (dv != null) ? dv.CornerRadius : 23.0;
+                    string reflTxt = (dv != null && dv.WaterReflection) ? (" · " + L.T("set_preview_refl_on")) : "";
+                    _previewMetaText.Text = string.Format("{0} · {1}% · {2}{3}{4}",
+                        matTxt, opPct, L.F("set_preview_radius", (int)Math.Round(showR)), reflTxt, sysTag);
+                }
             }
             catch
             {
@@ -829,14 +2449,14 @@ namespace GlassDesk
             if (showRefl)
             {
                 LinearGradientBrush rf = new LinearGradientBrush(
-                    MediaColor.FromArgb(140, reflCol.R, reflCol.G, reflCol.B),
+                    MediaColor.FromArgb(135, reflCol.R, reflCol.G, reflCol.B),
                     MediaColor.FromArgb(0, reflCol.R, reflCol.G, reflCol.B),
                     90);
                 rf.Freeze();
                 sp.Children.Add(new Border
                 {
-                    Width = iconSz, Height = 8,
-                    CornerRadius = new CornerRadius(3),
+                    Width = iconSz, Height = 6.5,
+                    CornerRadius = new CornerRadius(2.5),
                     Margin = new Thickness(0, 0.5, 0, 0),
                     Background = rf
                 });
@@ -845,9 +2465,9 @@ namespace GlassDesk
             {
                 sp.Children.Add(new Border
                 {
-                    Width = iconSz * 0.85, Height = 3.2,
-                    CornerRadius = new CornerRadius(1.6),
-                    Margin = new Thickness(0, 3.2, 0, 0),
+                    Width = iconSz * 0.85, Height = 2.8,
+                    CornerRadius = new CornerRadius(1.4),
+                    Margin = new Thickness(0, 2.8, 0, 0),
                     Opacity = 0.78,
                     Background = textBrush
                 });
@@ -858,6 +2478,7 @@ namespace GlassDesk
         private void UpdateNavVisuals()
         {
             string[] titles = GetNavTitles();
+            string[] subs = GetNavSubtitles();
             for (int i = 0; i < _navButtons.Length; i++)
             {
                 bool active = (i == _activeTab);
@@ -873,6 +2494,10 @@ namespace GlassDesk
             {
                 _headerTitle.Text = titles[_activeTab];
             }
+            if (_headerSubTitle != null && _activeTab >= 0 && _activeTab < subs.Length)
+            {
+                _headerSubTitle.Text = subs[_activeTab];
+            }
         }
 
         private void RebuildActivePage()
@@ -882,266 +2507,909 @@ namespace GlassDesk
             _updMetaText = null;
             _updStatusText = null;
             _updCheckBtn = null;
+            _perfRuntimeBanner = null;
+            _perfRuntimeText = null;
+            _perfRuntimeActionBtn = null;
             _contentHost.Children.Clear();
-            if (_activeTab == 0) BuildAppearancePage();
-            else if (_activeTab == 1) BuildDockPage();
-            else if (_activeTab == 2) BuildFileBoxPage();
-            else if (_activeTab == 3) BuildFestivalPage();
-            else BuildGeneralPage();
+
+            if (_activeTab == TabSystem) BuildSystemAndSettingsPage();
+            else if (_activeTab == TabAppearance) BuildAppearancePage();
+            else BuildThemesAndStorePage();
+
             UpdateLivePreviewStrip(false);
         }
 
-        private ThemeSettings GetEditingTheme()
+        // ==================== TAB 0: SYSTEM & SETTINGS (INSTANT-APPLY) ====================
+        private void BuildSystemAndSettingsPage()
         {
             GlassDeskConfig cfg = _host.Config;
-            if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
-            {
-                return cfg.FileBox.LocalTheme;
-            }
-            if (!string.IsNullOrEmpty(_themeTargetKey) && _themeTargetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
-            {
-                ConveyorWindow dw = _host.FindDockById(_themeTargetKey.Substring(5));
-                if (dw != null) return dw.DockCfg.LocalTheme;
-            }
-            return cfg.GlobalTheme;
-        }
+            if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
+            if (cfg.Update == null) cfg.Update = UpdateSettings.CreateDefault();
 
-        private ConveyorWindow GetEditingCustomDock()
-        {
-            if (!string.IsNullOrEmpty(_themeTargetKey) && _themeTargetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase))
+            ConveyorWindow dockWin = GetSelectedDockWin();
+            DockSettings d = (dockWin != null) ? dockWin.DockCfg : GetSelectedDockCfg();
+
+            // Group 1: Conveyor Management
+            StackPanel dockCard = AddCard(L.F("set_grp_dock_title", cfg.Docks != null ? cfg.Docks.Count : 1));
+            if (d != null && cfg.Docks != null)
             {
-                return _host.FindDockById(_themeTargetKey.Substring(5));
-            }
-            return null;
-        }
-
-        private void ApplyThemeChange(ThemeSettings next, bool syncAll, bool syncTb, bool debounceTaskbar)
-        {
-            ApplyThemeChange(next, syncAll, syncTb, debounceTaskbar, false);
-        }
-
-        private void ApplyThemeChange(ThemeSettings next, bool syncAll, bool syncTb, bool debounceTaskbar, bool fastDraft)
-        {
-            GlassDeskConfig cfg = _host.Config;
-            ConveyorWindow customDock = GetEditingCustomDock();
-            if (customDock != null)
-            {
-                customDock.DockCfg.UseCustomStyle = true;
-                customDock.DockCfg.LocalTheme = next.Clone();
-                AppDataStore.SaveDeferred(cfg, 300);
-                customDock.ApplyTheme(fastDraft);
-                UpdateLivePreviewStrip(fastDraft);
-                return;
-            }
-
-            if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
-            {
-                cfg.GlobalTheme.SyncAll = false;
-                cfg.FileBox.LocalTheme = next.Clone();
-                AppDataStore.SaveDeferred(cfg, 300);
-                if (_host.BoxWin != null) _host.BoxWin.ApplyTheme(fastDraft);
-                UpdateLivePreviewStrip(fastDraft);
-                return;
-            }
-
-            bool wasSyncTb = cfg.GlobalTheme.SyncTaskbar;
-            cfg.GlobalTheme.SyncAll = syncAll;
-            cfg.GlobalTheme.SyncTaskbar = syncTb;
-            cfg.GlobalTheme.ColorPreset = next.ColorPreset;
-            cfg.GlobalTheme.CustomHex = next.CustomHex;
-            cfg.GlobalTheme.FrostLevel = next.FrostLevel;
-            cfg.GlobalTheme.CustomOpacity = next.CustomOpacity;
-            cfg.GlobalTheme.BorderMode = next.BorderMode;
-            cfg.GlobalTheme.BorderCustomHex = next.BorderCustomHex;
-            cfg.GlobalTheme.BorderLaceStyle = ThemeEngine.NormalizeLaceStyle(next.BorderLaceStyle);
-            cfg.GlobalTheme.FeatherBlend = next.FeatherBlend;
-            cfg.GlobalTheme.GlassMaterial = string.IsNullOrEmpty(next.GlassMaterial) ? "frosted" : next.GlassMaterial;
-
-            for (int i = 0; i < cfg.Docks.Count; i++)
-            {
-                if (!cfg.Docks[i].UseCustomStyle)
+                string[] dockNames = new string[cfg.Docks.Count];
+                int selIdx = 0;
+                for (int i = 0; i < cfg.Docks.Count; i++)
                 {
-                    cfg.Docks[i].LocalTheme = next.Clone();
+                    DockSettings dc = cfg.Docks[i];
+                    dockNames[i] = (dc.UseCustomStyle ? "• " : "") + (dc.Name ?? L.F("set_dock_fallback_name", i + 1));
+                    if (string.Equals(dc.Id, d.Id, StringComparison.OrdinalIgnoreCase)) selIdx = i;
                 }
-            }
-            if (syncAll)
-            {
-                cfg.FileBox.LocalTheme = next.Clone();
-            }
-
-            AppDataStore.SaveDeferred(cfg, fastDraft ? 350 : 200);
-            for (int i = 0; i < _host.DockWins.Count; i++) _host.DockWins[i].ApplyTheme(fastDraft);
-            if (_host.BoxWin != null) _host.BoxWin.ApplyTheme(fastDraft);
-            if (!fastDraft) _host.RefreshTrayIconPublic();
-            UpdateLivePreviewStrip(fastDraft);
-
-            if (syncTb)
-            {
-                ThemeSettings tbSnap = cfg.GlobalTheme.Clone();
-                if (debounceTaskbar || fastDraft)
+                AddPillGroupRow(dockCard, L.T("set_dock_select_label"), dockNames, selIdx, delegate(int idx)
                 {
-                    // Win10/Win11-21H2 SWCA is pure in-memory P/Invoke (update live); TTB & Win11 registry commit after debounce
-                    if (!ThemeEngine.IsTranslucentTBRunning() && ThemeEngine.GetWindowsBuildNumber() < 22621)
+                    if (idx >= 0 && idx < cfg.Docks.Count)
                     {
-                        ThemeEngine.SyncTaskbarThemeAsync(tbSnap, true);
+                        _selectedDockId = cfg.Docks[idx].Id;
+                        RebuildActivePage();
                     }
-                    _pendingTbTheme = tbSnap;
-                    _tbDebounceTimer.Stop();
-                    _tbDebounceTimer.Start();
+                });
+
+                WrapPanel crudRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+                Button newBtn = CreateActionButton(L.T("set_dock_new_btn"), true, IconPlus);
+                newBtn.Margin = new Thickness(0, 0, 8, 6);
+                newBtn.Click += delegate
+                {
+                    ConveyorWindow created = _host.PromptCreateNewConveyor();
+                    if (created != null)
+                    {
+                        _selectedDockId = created.DockCfg.Id;
+                        _draft.SyncDockTopology(cfg);
+                        _sysSnap.SyncDockTopology(cfg);
+                        RebuildTargetPills();
+                        RebuildActivePage();
+                    }
+                };
+                crudRow.Children.Add(newBtn);
+
+                Button renBtn = CreateActionButton(L.F("set_dock_rename_btn", d.Name), false, IconEdit);
+                renBtn.Margin = new Thickness(0, 0, 8, 6);
+                renBtn.Click += delegate
+                {
+                    if (dockWin != null) _host.PromptRenameConveyor(dockWin);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                };
+                crudRow.Children.Add(renBtn);
+
+                Button delBtn = CreateActionButton(L.T("set_dock_delete_btn"), false, IconTrash);
+                delBtn.Margin = new Thickness(0, 0, 8, 6);
+                delBtn.IsEnabled = (_host.DockWins.Count > 1);
+                delBtn.Opacity = delBtn.IsEnabled ? 1.0 : 0.45;
+                delBtn.Click += delegate
+                {
+                    if (dockWin != null && _host.DeleteConveyor(dockWin, true))
+                    {
+                        EnsureValidSelectedDock();
+                        _draft.SyncDockTopology(cfg);
+                        _sysSnap.SyncDockTopology(cfg);
+                        RebuildTargetPills();
+                        RebuildActivePage();
+                    }
+                };
+                crudRow.Children.Add(delBtn);
+
+                Button orderBtn = CreateActionButton(L.T("set_dock_order_btn"), false, IconList);
+                orderBtn.Margin = new Thickness(0, 0, 8, 6);
+                orderBtn.Click += delegate { if (dockWin != null) dockWin.OpenOrderManager(); };
+                crudRow.Children.Add(orderBtn);
+
+                if (dockWin != null && dockWin.CanUndoReorder)
+                {
+                    Button undoBtn = CreateActionButton(L.T("menu_undo_reorder"), false, IconReset);
+                    undoBtn.Margin = new Thickness(0, 0, 8, 6);
+                    undoBtn.Click += delegate { dockWin.UndoLastReorder(); RebuildActivePage(); };
+                    crudRow.Children.Add(undoBtn);
+                }
+                dockCard.Children.Add(crudRow);
+
+                AddToggleRow(dockCard, L.T("set_dock_vis_title"), L.T("set_dock_vis_desc"), d.Visible, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) _host.SetDockVisible(dockWin, v);
+                        else d.Visible = v;
+                    });
+                });
+                AddToggleRow(dockCard, L.T("dock_hide_names_title"), L.T("set_hide_names_focus_desc"), d.HideAppNames, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) dockWin.SetHideAppNames(v);
+                        else d.HideAppNames = v;
+                        UpdateLivePreviewStrip(false);
+                    });
+                });
+                AddToggleRow(dockCard, L.T("set_dock_badge_title"), L.T("set_dock_badge_desc"), d.ShowNameBadge, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) dockWin.SetShowNameBadge(v);
+                        else d.ShowNameBadge = v;
+                    });
+                });
+
+                int sMode = d.LoopScrolling ? 0 : (d.StaticPagedMode ? 2 : 1);
+                AddPillGroupRow(dockCard, L.T("set_dock_run_mode"),
+                    new string[] { L.T("set_dock_run_loop"), L.T("set_dock_run_static"), L.T("set_dock_run_paged") },
+                    sMode, delegate(int idx)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) dockWin.SetScrollMode(idx == 0, idx == 2);
+                        else { d.LoopScrolling = (idx == 0); d.StaticPagedMode = (idx == 2); }
+                    });
+                    RebuildActivePage();
+                });
+
+                if (d.LoopScrolling)
+                {
+                    AddToggleRow(dockCard, L.T("set_dock_pause_title"), L.T("set_dock_pause_desc"), d.Paused, delegate(bool v)
+                    {
+                        RunSystemLivePreview(delegate
+                        {
+                            d.Paused = v;
+                            if (dockWin != null) dockWin.UpdateRenderingLoopState();
+                        });
+                    });
+                    AddLiveSliderWithPills(
+                        dockCard, L.T("set_dock_speed_label"),
+                        10, 180, (int)Math.Round(d.Speed), " px/s",
+                        new int[] { 22, 48, 85, 140 },
+                        delegate(int v) { RunSystemLivePreview(delegate { d.Speed = v; }); },
+                        delegate(int v) { RunSystemLivePreview(delegate { d.Speed = v; }); });
+                    AddPillGroupRow(dockCard, L.T("set_dock_dir_label"),
+                        new string[] { L.T("set_dock_dir_left"), L.T("set_dock_dir_right") },
+                        d.Direction >= 0 ? 0 : 1, delegate(int idx)
+                    {
+                        RunSystemLivePreview(delegate { d.Direction = (idx == 0) ? 1 : -1; });
+                    });
+                }
+
+                AddPillGroupRow(dockCard, L.T("set_display_mode"),
+                    new string[] { L.T("set_dock_mode_float"), L.T("set_dock_mode_drawer") },
+                    d.DrawerMode ? 1 : 0, delegate(int idx)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) dockWin.SetDrawerMode(idx == 1, idx == 1);
+                        else d.DrawerMode = (idx == 1);
+                    });
+                    RebuildActivePage();
+                });
+                AddPillGroupRow(dockCard, L.T("set_zorder_label"),
+                    new string[] { L.T("set_zorder_desk"), L.T("set_zorder_top") },
+                    d.PinToDesktop ? 0 : 1, delegate(int idx)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        d.PinToDesktop = (idx == 0);
+                        if (dockWin != null) dockWin.ApplyPinMode();
+                    });
+                });
+                AddToggleRow(dockCard, L.T("set_dock_lock_title"), L.T("set_dock_lock_desc"), d.Locked, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        if (dockWin != null) dockWin.SetLocked(v);
+                        else d.Locked = v;
+                    });
+                });
+
+                dockCard.Children.Add(new TextBlock
+                {
+                    Text = L.T("set_dock_pin_tip"),
+                    FontSize = 11.0,
+                    FontFamily = UiFont,
+                    Foreground = TextSecondary,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+            }
+
+            // Group 2: FileBox
+            FileBoxSettings f = cfg.FileBox;
+            StackPanel boxCard = AddCard(L.T("set_grp_box_title"));
+            AddToggleRow(boxCard, L.T("set_box_vis_title"), L.T("set_box_vis_desc"), f.Visible, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.SetFileBoxVisible(v); });
+            });
+            bool isRight = !string.Equals(f.SidebarSide, "left", StringComparison.OrdinalIgnoreCase);
+            int modeIdx = !f.SidebarMode ? 0 : (isRight ? 1 : 2);
+            AddPillGroupRow(boxCard, L.T("set_display_mode"),
+                new string[] { L.T("set_box_mode_card"), L.T("set_box_mode_right"), L.T("set_box_mode_left") },
+                modeIdx, delegate(int idx)
+            {
+                RunSystemLivePreview(delegate
+                {
+                    if (_host.BoxWin != null)
+                    {
+                        if (idx == 0) _host.BoxWin.SetSidebarMode(false, f.SidebarSide, false);
+                        else if (idx == 1) _host.BoxWin.SetSidebarMode(true, "right", true);
+                        else _host.BoxWin.SetSidebarMode(true, "left", true);
+                    }
+                    else
+                    {
+                        f.SidebarMode = (idx != 0);
+                        if (idx == 1) f.SidebarSide = "right";
+                        else if (idx == 2) f.SidebarSide = "left";
+                    }
+                });
+                RebuildActivePage();
+            });
+            AddPillGroupRow(boxCard, L.T("set_zorder_label"),
+                new string[] { L.T("set_zorder_desk"), L.T("set_zorder_top") },
+                f.PinToDesktop ? 0 : 1, delegate(int idx)
+            {
+                RunSystemLivePreview(delegate
+                {
+                    f.PinToDesktop = (idx == 0);
+                    if (_host.BoxWin != null) _host.BoxWin.ApplyPinMode();
+                });
+            });
+            AddToggleRow(boxCard, L.T("set_box_lock_title"), L.T("set_box_lock_desc"), f.Locked, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate
+                {
+                    if (_host.BoxWin != null) _host.BoxWin.SetLocked(v);
+                    else f.Locked = v;
+                });
+            });
+
+            string[] sortKeys = new string[] { "folders_recent", "name_asc", "size_desc", "type" };
+            int sIdx = 0;
+            for (int i = 0; i < sortKeys.Length; i++)
+                if (string.Equals(f.SortMode, sortKeys[i], StringComparison.OrdinalIgnoreCase)) { sIdx = i; break; }
+            AddPillGroupRow(boxCard, L.T("set_box_sort_label"),
+                new string[] { L.T("set_box_sort_fr"), L.T("set_box_sort_name"), L.T("set_box_sort_size"), L.T("set_box_sort_type") },
+                sIdx, delegate(int idx)
+            {
+                RunSystemLivePreview(delegate
+                {
+                    if (_host.BoxWin != null) _host.BoxWin.SetSortMode(sortKeys[idx]);
+                    else f.SortMode = sortKeys[idx];
+                });
+            });
+
+            string[] dropKeys = new string[] { "ask", "copy", "move", "shortcut" };
+            int dropIdx = 0;
+            for (int i = 0; i < dropKeys.Length; i++)
+                if (string.Equals(f.DropActionDefault, dropKeys[i], StringComparison.OrdinalIgnoreCase)) { dropIdx = i; break; }
+            AddPillGroupRow(boxCard, L.T("set_box_drop_default_label"),
+                new string[] { L.T("set_box_drop_ask"), L.T("drop_mode_copy"), L.T("drop_mode_move"), L.T("drop_mode_shortcut") },
+                dropIdx, delegate(int idx)
+            {
+                RunSystemLivePreview(delegate { f.DropActionDefault = dropKeys[idx]; });
+            });
+
+            boxCard.Children.Add(new TextBlock
+            {
+                Text = L.F("set_box_path_prefix", f.StoragePath ?? ""),
+                FontSize = 11.3,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 2, 0, 8)
+            });
+            Button openDirBtn = CreateActionButton(L.T("set_box_open_dir_btn"), false, IconFolder);
+            openDirBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            openDirBtn.Click += delegate
+            {
+                try
+                {
+                    AppDataStore.EnsureDirectory(f.StoragePath);
+                    Process.Start("explorer.exe", f.StoragePath);
+                }
+                catch { }
+            };
+            boxCard.Children.Add(openDirBtn);
+
+            // Group 3: 4-Tier Performance Presets (non-destructive runtime cap layer!)
+            PerformanceSettings perf = cfg.Performance;
+            StackPanel perfCard = AddCard(L.T("set_grp_perf_title"));
+
+            _perfRuntimeBanner = new Border
+            {
+                Background = WarnBannerBg,
+                BorderBrush = WarnBannerBorder,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(0, 0, 0, 10),
+                Visibility = Visibility.Collapsed
+            };
+            Grid bannerGrid = new Grid();
+            bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bannerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _perfRuntimeText = new TextBlock
+            {
+                FontSize = 11.1,
+                FontFamily = UiFont,
+                Foreground = WarnBannerText,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            Grid.SetColumn(_perfRuntimeText, 0);
+            bannerGrid.Children.Add(_perfRuntimeText);
+            _perfRuntimeActionBtn = CreateActionButton("", false, null);
+            _perfRuntimeActionBtn.Padding = new Thickness(9, 4, 9, 4);
+            _perfRuntimeActionBtn.VerticalAlignment = VerticalAlignment.Center;
+            _perfRuntimeActionBtn.Click += delegate
+            {
+                if (RenderPerformance.IsTemporaryBatteryLowPowerActive)
+                {
+                    RenderPerformance.SetBatteryLowPowerBypassedForSession(true);
                 }
                 else
                 {
-                    _tbDebounceTimer.Stop();
-                    _pendingTbTheme = null;
-                    ThemeEngine.SyncTaskbarThemeAsync(tbSnap, false);
+                    RenderPerformance.SetBatteryLowPowerBypassedForSession(false);
                 }
-            }
-            else if (wasSyncTb)
+                UpdatePerfRuntimeBanner();
+            };
+            Grid.SetColumn(_perfRuntimeActionBtn, 1);
+            bannerGrid.Children.Add(_perfRuntimeActionBtn);
+            _perfRuntimeBanner.Child = bannerGrid;
+            perfCard.Children.Add(_perfRuntimeBanner);
+            UpdatePerfRuntimeBanner();
+
+            string curPreset = RenderPerformance.NormalizePreset(perf.Preset);
+            if (string.IsNullOrEmpty(curPreset))
             {
-                _tbDebounceTimer.Stop();
-                _pendingTbTheme = null;
-                ThemeEngine.RestoreTaskbarAsync(true);
+                curPreset = RenderPerformance.InferPresetFromLegacy(perf.TargetFps, perf.SmoothMode);
+            }
+            bool isCustomPreset = string.Equals(curPreset, RenderPerformance.TierCustom, StringComparison.OrdinalIgnoreCase);
+
+            Grid tierGrid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            for (int c = 0; c < 4; c++)
+            {
+                tierGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+            string[] tierKeys = new string[] { RenderPerformance.TierLow, RenderPerformance.TierBalanced, RenderPerformance.TierHigh, RenderPerformance.TierUltra };
+            string[] tierTitles = new string[] { L.T("perf_tier_low"), L.T("perf_tier_balanced"), L.T("perf_tier_high"), L.T("perf_tier_ultra") };
+            string[] tierFpsTags = new string[] { "30 FPS", "60 FPS", "≤120 FPS", L.T("perf_tier_ultra_fps") };
+            string[] tierShort = new string[] { L.T("perf_tier_low_short"), L.T("perf_tier_balanced_short"), L.T("perf_tier_high_short"), L.T("perf_tier_ultra_short") };
+
+            for (int i = 0; i < tierKeys.Length; i++)
+            {
+                string tk = tierKeys[i];
+                bool selected = string.Equals(curPreset, tk, StringComparison.OrdinalIgnoreCase);
+                bool isBase = isCustomPreset && string.Equals(perf.CustomBasePreset, tk, StringComparison.OrdinalIgnoreCase);
+                Border tc = new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10, 9, 10, 9),
+                    Margin = new Thickness(i == 0 ? 0 : 4, 0, i == 3 ? 0 : 4, 0),
+                    Cursor = Cursors.Hand,
+                    Background = selected ? AccentSoftBg : BgWindow,
+                    BorderBrush = selected ? AccentBrush : (isBase ? DraftChipBorder : BorderSubtle),
+                    BorderThickness = new Thickness(selected ? 1.8 : 1.0)
+                };
+                StackPanel tsp = new StackPanel();
+                StackPanel head = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                head.Children.Add(new TextBlock
+                {
+                    Text = tierTitles[i],
+                    FontSize = 12.2,
+                    FontWeight = FontWeights.SemiBold,
+                    FontFamily = UiFont,
+                    Foreground = selected ? AccentBrush : TextPrimary
+                });
+                if (tk == RenderPerformance.TierBalanced)
+                {
+                    Border recTag = new Border
+                    {
+                        CornerRadius = new CornerRadius(4),
+                        Padding = new Thickness(4, 0.5, 4, 0.5),
+                        Margin = new Thickness(4, 0, 0, 0),
+                        Background = AccentBrush,
+                        Child = new TextBlock { Text = L.T("perf_rec_badge"), FontSize = 8.6, Foreground = MediaBrushes.White, FontWeight = FontWeights.SemiBold }
+                    };
+                    head.Children.Add(recTag);
+                }
+                tsp.Children.Add(head);
+                tsp.Children.Add(new TextBlock
+                {
+                    Text = tierFpsTags[i],
+                    FontSize = 11.0,
+                    FontWeight = FontWeights.SemiBold,
+                    FontFamily = MonoFont,
+                    Foreground = selected ? AccentBrush : TextSecondary,
+                    Margin = new Thickness(0, 3, 0, 2)
+                });
+                tsp.Children.Add(new TextBlock
+                {
+                    Text = tierShort[i],
+                    FontSize = 10.2,
+                    FontFamily = UiFont,
+                    Foreground = TextSecondary,
+                    TextWrapping = TextWrapping.Wrap
+                });
+                tc.Child = tsp;
+                tc.MouseLeftButtonUp += delegate
+                {
+                    RunSystemLivePreview(delegate { _host.ApplyPerformancePreset(tk); });
+                    RebuildActivePage();
+                };
+                Grid.SetColumn(tc, i);
+                tierGrid.Children.Add(tc);
+            }
+            perfCard.Children.Add(tierGrid);
+
+            // Impact summary box (shows exactly what this tier changes without altering saved appearance!)
+            string displayTier = isCustomPreset ? RenderPerformance.NormalizeBaseTier(perf.CustomBasePreset) : curPreset;
+            Border impactBox = new Border
+            {
+                Background = BgWindow,
+                BorderBrush = isCustomPreset ? DraftChipBorder : BorderSubtle,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(11, 8, 11, 8),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            StackPanel impSp = new StackPanel();
+            string curBadgeTitle = isCustomPreset
+                ? L.F("perf_impact_custom_hdr", GetTierDisplayName(displayTier))
+                : L.F("perf_impact_hdr", GetTierDisplayName(displayTier));
+            impSp.Children.Add(new TextBlock
+            {
+                Text = curBadgeTitle,
+                FontSize = 11.2,
+                FontWeight = FontWeights.SemiBold,
+                FontFamily = UiFont,
+                Foreground = isCustomPreset ? DraftChipText : TextPrimary,
+                Margin = new Thickness(0, 0, 0, 3)
+            });
+            impSp.Children.Add(new TextBlock
+            {
+                Text = L.T("perf_impact_" + displayTier),
+                FontSize = 10.8,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                LineHeight = 16.0
+            });
+            impactBox.Child = impSp;
+            perfCard.Children.Add(impactBox);
+
+            BuildFpsControl(perfCard, perf);
+
+            AddToggleRow(perfCard, L.T("perf_lock_pause_title"), L.T("perf_lock_pause_desc"), perf.PauseOnLockScreen, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdatePerformanceFlags(v, perf.AvoidFullscreenFocus, perf.BatteryAutoLowPower); });
+            });
+            AddToggleRow(perfCard, L.T("perf_fs_avoid_title"), L.T("perf_fs_avoid_desc"), perf.AvoidFullscreenFocus, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdatePerformanceFlags(perf.PauseOnLockScreen, v, perf.BatteryAutoLowPower); });
+            });
+            AddToggleRow(perfCard, L.T("perf_batt_low_title"), L.T("perf_batt_low_desc"), perf.BatteryAutoLowPower, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdatePerformanceFlags(perf.PauseOnLockScreen, perf.AvoidFullscreenFocus, v); });
+                UpdatePerfRuntimeBanner();
+            });
+
+            // Group 4: Position & Display / Multi-Monitor Recovery
+            StackPanel dispCard = AddCard(L.T("set_grp_display_title"));
+            int screenCount = 1;
+            try { screenCount = Forms.Screen.AllScreens.Length; } catch { }
+            double dpiX, dpiY;
+            NativeMethods.GetVisualDpiScale(this, out dpiX, out dpiY);
+            Rect priWa = NativeMethods.GetPrimaryWorkAreaDip(this);
+            dispCard.Children.Add(new TextBlock
+            {
+                Text = L.F("set_disp_summary", screenCount, (int)Math.Round(priWa.Width), (int)Math.Round(priWa.Height), (int)Math.Round(dpiX * 100.0)),
+                FontSize = 11.4,
+                FontFamily = UiFont,
+                Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+            WrapPanel dispActs = new WrapPanel();
+            Button movePriBtn = CreateActionButton(L.T("tray_move_to_primary"), true, IconTarget);
+            movePriBtn.Margin = new Thickness(0, 0, 8, 6);
+            movePriBtn.Click += delegate { _host.MoveAllWidgetsToPrimaryScreen(); };
+            dispActs.Children.Add(movePriBtn);
+
+            Button centerDockBtn = CreateActionButton(L.T("set_dock_center_btn"), false, IconTarget);
+            centerDockBtn.Margin = new Thickness(0, 0, 8, 6);
+            centerDockBtn.Click += delegate { if (dockWin != null) dockWin.ResetPositionToTopCenter(); };
+            dispActs.Children.Add(centerDockBtn);
+
+            Button snapBoxBtn = CreateActionButton(L.T("set_box_snap_btn"), false, IconTarget);
+            snapBoxBtn.Margin = new Thickness(0, 0, 8, 6);
+            snapBoxBtn.Click += delegate { if (_host.BoxWin != null) _host.BoxWin.SnapToTopRight(); };
+            dispActs.Children.Add(snapBoxBtn);
+
+            Button resetPosBtn = CreateActionButton(L.T("set_gen_reset_pos_btn"), false, IconReset);
+            resetPosBtn.Margin = new Thickness(0, 0, 8, 6);
+            resetPosBtn.Click += delegate { _host.ResetAllPositions(); };
+            dispActs.Children.Add(resetPosBtn);
+            dispCard.Children.Add(dispActs);
+
+            // Group 5: Language & Audio Volume
+            StackPanel langCard = AddCard(L.T("set_grp_lang_audio_title"));
+            WrapPanel langGrid = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            for (int i = 0; i < L.Languages.Length; i++)
+            {
+                LanguageDef ld = L.Languages[i];
+                bool isSel = string.Equals(L.CurrentLanguage, ld.Code, StringComparison.OrdinalIgnoreCase);
+                Border chip = new Border
+                {
+                    CornerRadius = new CornerRadius(8),
+                    Padding = new Thickness(11, 6, 11, 6),
+                    Margin = new Thickness(0, 0, 7, 7),
+                    Cursor = Cursors.Hand,
+                    Background = isSel ? AccentBrush : BgWindow,
+                    BorderBrush = isSel ? AccentBrush : BorderSubtle,
+                    BorderThickness = new Thickness(1)
+                };
+                chip.Child = new TextBlock
+                {
+                    Text = ld.NativeName,
+                    FontSize = 11.8,
+                    FontFamily = UiFont,
+                    Foreground = isSel ? MediaBrushes.White : TextPrimary,
+                    FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal
+                };
+                string code = ld.Code;
+                chip.MouseLeftButtonUp += delegate
+                {
+                    RunSystemLivePreview(delegate { _host.ChangeLanguage(code); });
+                };
+                langGrid.Children.Add(chip);
+            }
+            langCard.Children.Add(langGrid);
+
+            AddToggleRow(langCard, L.T("set_audio_mute_title"), L.T("set_audio_mute_desc"), perf.SoundMuted, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdateAudioSettings(perf.AudioVolumePercent, v, false); });
+            });
+            AddLiveSliderWithPills(
+                langCard, L.T("set_audio_vol_label"),
+                0, 100, Math.Max(0, Math.Min(100, perf.AudioVolumePercent)), "%",
+                new int[] { 0, 35, 70, 100 },
+                delegate(int v) { RunSystemLivePreview(delegate { _host.UpdateAudioSettings(v, perf.SoundMuted, true); }); },
+                delegate(int v) { RunSystemLivePreview(delegate { _host.UpdateAudioSettings(v, perf.SoundMuted, false); }); });
+
+            // Group 6: Startup, Update & Safe Recovery
+            StackPanel sysCard = AddCard(L.T("set_grp_startup_recovery_title"));
+            AddToggleRow(sysCard, L.T("set_gen_startup_title"), L.T("set_gen_startup_desc"), _draftStartupEnabled, delegate(bool v)
+            {
+                _draftStartupEnabled = v;
+                RefreshDraftIndicators();
+            });
+            if (cfg.Dock != null)
+            {
+                AddToggleRow(sysCard, L.T("set_dock_autocollect_title"), L.T("set_dock_autocollect_desc"), cfg.Dock.AutoCollectAndRestoreDesktop, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        cfg.Dock.AutoCollectAndRestoreDesktop = v;
+                        _host.SyncWatchdogState();
+                    });
+                });
+                AddToggleRow(sysCard, L.T("watchdog_title"), L.T("watchdog_desc"), cfg.Dock.WatchdogRestoreOnKill, delegate(bool v)
+                {
+                    RunSystemLivePreview(delegate
+                    {
+                        cfg.Dock.WatchdogRestoreOnKill = v;
+                        _host.SyncWatchdogState();
+                    });
+                });
+            }
+
+            WrapPanel recActions = new WrapPanel { Margin = new Thickness(0, 6, 0, 10) };
+            Button wizardBtn = CreateActionButton(L.T("set_dock_wizard_btn"), false, IconDownload);
+            wizardBtn.Margin = new Thickness(0, 0, 8, 6);
+            wizardBtn.Click += delegate { _host.RunDesktopShortcutImportWizard(false); };
+            recActions.Children.Add(wizardBtn);
+
+            Button restoreBtn = CreateActionButton(L.T("set_dock_restore_btn"), false, IconReset);
+            restoreBtn.Margin = new Thickness(0, 0, 8, 6);
+            restoreBtn.Click += delegate { _host.RestoreAllHiddenDesktopShortcuts(); };
+            recActions.Children.Add(restoreBtn);
+
+            Button recMgrBtn = CreateActionButton(L.T("tray_recovery_mgr"), false, IconShield);
+            recMgrBtn.Margin = new Thickness(0, 0, 8, 6);
+            recMgrBtn.Click += delegate { _host.OpenRecoveryManagerDialog(); };
+            recActions.Children.Add(recMgrBtn);
+
+            Button pinLayoutBtn = CreateActionButton(L.T("layout_capture_btn"), false, IconPin);
+            pinLayoutBtn.Margin = new Thickness(0, 0, 8, 6);
+            pinLayoutBtn.Click += delegate { _host.CaptureAndPinDesktopLayoutInteractive(); };
+            recActions.Children.Add(pinLayoutBtn);
+
+            Button resetDefBtn = CreateActionButton(L.T("settings_reset_defaults"), false, IconReset);
+            resetDefBtn.Margin = new Thickness(0, 0, 8, 6);
+            resetDefBtn.Click += delegate
+            {
+                if (MessageBox.Show(L.T("set_gen_reset_confirm_msg"), L.T("set_gen_reset_confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                {
+                    FestivalEngine.PreviewSettings = null;
+                    ClearDesktopVisualPreviewOnly();
+                    _host.ResetPreferencesToDefaults();
+                    _draft.ResetFromConfig(_host.Config);
+                    _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
+                    RefreshFromExternalChange();
+                }
+            };
+            recActions.Children.Add(resetDefBtn);
+
+            Button uninstBtn = CreateActionButton(L.T("tray_uninstall"), false, IconTrash);
+            uninstBtn.Foreground = DangerBrush;
+            uninstBtn.BorderBrush = CreateFrozenBrush(255, 232, 188, 192);
+            uninstBtn.Margin = new Thickness(0, 0, 8, 6);
+            uninstBtn.Click += delegate { _host.OpenUninstallDialog(); };
+            recActions.Children.Add(uninstBtn);
+            sysCard.Children.Add(recActions);
+
+            // Auto-update subsection inside Startup & Recovery
+            UpdateSettings upd = cfg.Update;
+            sysCard.Children.Add(new Border { Height = 1, Background = BorderSubtle, Margin = new Thickness(0, 2, 0, 10) });
+            AddToggleRow(sysCard, L.T("upd_auto_title"), L.T("upd_auto_desc"), upd.AutoUpdateEnabled, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdateAutoUpdateSettings(v, upd.CheckIntervalHours, upd.UseMirrorFallback); });
+            });
+            int[] intVals = new int[] { 24, 48, 168 };
+            int curIntIdx = (upd.CheckIntervalHours >= 120) ? 2 : ((upd.CheckIntervalHours >= 36) ? 1 : 0);
+            AddPillGroupRow(sysCard, L.T("upd_interval_label"),
+                new string[] { L.T("upd_int_24"), L.T("upd_int_48"), L.T("upd_int_168") },
+                curIntIdx, delegate(int idx)
+            {
+                RunSystemLivePreview(delegate { _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, intVals[idx], upd.UseMirrorFallback); });
+            });
+            AddToggleRow(sysCard, L.T("upd_mirror_title"), L.T("upd_mirror_desc"), upd.UseMirrorFallback, delegate(bool v)
+            {
+                RunSystemLivePreview(delegate { _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, upd.CheckIntervalHours, v); });
+            });
+
+            _updMetaText = new TextBlock { FontSize = 11.2, FontFamily = UiFont, Foreground = TextSecondary, Margin = new Thickness(0, 3, 0, 3) };
+            sysCard.Children.Add(_updMetaText);
+            _updStatusText = new TextBlock
+            {
+                FontSize = 11.2, FontWeight = FontWeights.Medium, FontFamily = UiFont, Foreground = AccentBrush,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed
+            };
+            sysCard.Children.Add(_updStatusText);
+            _updCheckBtn = CreateActionButton(L.T("upd_btn_check"), false, IconRefresh);
+            _updCheckBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            _updCheckBtn.Click += delegate
+            {
+                if (_host.Updater != null) _host.Updater.CheckNowAsync(true);
+                RefreshUpdaterControls();
+            };
+            sysCard.Children.Add(_updCheckBtn);
+            RefreshUpdaterControls();
+
+            TextBlock credit = new TextBlock
+            {
+                Text = L.F("set_gen_credit", AppInfo.ShortVersion),
+                FontSize = 10.4, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0),
+                Cursor = Cursors.Hand, ToolTip = L.T("set_gen_credit_tip")
+            };
+            credit.MouseLeftButtonUp += delegate { try { Process.Start("https://icons8.com"); } catch { } };
+            sysCard.Children.Add(credit);
+        }
+
+        private string GetTierDisplayName(string tier)
+        {
+            string t = RenderPerformance.NormalizeBaseTier(tier);
+            return L.T("perf_tier_" + t);
+        }
+
+        private void UpdatePerfRuntimeBanner()
+        {
+            if (_perfRuntimeBanner == null || _perfRuntimeText == null) return;
+            string savedName = GetTierDisplayName(
+                RenderPerformance.ConfiguredPreset == RenderPerformance.TierCustom
+                    ? RenderPerformance.CustomBasePreset
+                    : RenderPerformance.ConfiguredPreset);
+            if (RenderPerformance.IsTemporaryBatteryLowPowerActive)
+            {
+                _perfRuntimeBanner.Background = WarnBannerBg;
+                _perfRuntimeBanner.BorderBrush = WarnBannerBorder;
+                _perfRuntimeText.Foreground = WarnBannerText;
+                _perfRuntimeText.Text = L.F("perf_batt_active_banner", savedName);
+                if (_perfRuntimeActionBtn != null)
+                {
+                    SetActionButtonLabel(_perfRuntimeActionBtn, L.F("perf_batt_btn_override", savedName));
+                    _perfRuntimeActionBtn.Visibility = Visibility.Visible;
+                }
+                _perfRuntimeBanner.Visibility = Visibility.Visible;
+            }
+            else if (RenderPerformance.IsBatteryLowPowerBypassedForSession)
+            {
+                _perfRuntimeBanner.Background = AccentSoftBg;
+                _perfRuntimeBanner.BorderBrush = BorderSubtle;
+                _perfRuntimeText.Foreground = TextPrimary;
+                _perfRuntimeText.Text = L.F("perf_batt_bypassed_banner", savedName);
+                if (_perfRuntimeActionBtn != null)
+                {
+                    SetActionButtonLabel(_perfRuntimeActionBtn, L.T("perf_batt_btn_resume_low"));
+                    _perfRuntimeActionBtn.Visibility = Visibility.Visible;
+                }
+                _perfRuntimeBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _perfRuntimeBanner.Visibility = Visibility.Collapsed;
             }
         }
 
-        // ==================== PAGE 0: APPEARANCE ====================
+        // ==================== TAB 1: APPEARANCE & STYLE (STRICT DRAFT PREVIEW) ====================
         private void BuildAppearancePage()
         {
             GlassDeskConfig cfg = _host.Config;
-            ConveyorWindow customDock = GetEditingCustomDock();
-            if (_themeTargetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase) && customDock == null)
+            _draft.SyncDockTopology(cfg);
+            bool isGlobal = string.Equals(_themeTargetKey, "global", StringComparison.OrdinalIgnoreCase);
+            bool isFileBox = string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase);
+            DockSettings editDock = GetEditingDockConfig();
+            if (_themeTargetKey.StartsWith("dock:", StringComparison.OrdinalIgnoreCase) && editDock == null)
             {
                 _themeTargetKey = "global";
+                isGlobal = true;
             }
-            ThemeSettings active = GetEditingTheme();
+            DockSettings visualDock = editDock ?? GetSelectedDockCfg() ?? cfg.Dock;
+            DockVisualDraft dv = (visualDock != null) ? _draft.GetOrCreateDockDraft(visualDock) : null;
+            ThemeSettings active = GetEditingThemeDraft();
 
-            // Card 0: One-click Recommended Minimal Liquid Preset
-            StackPanel recCard = AddCard(L.T("set_app_rec_card"));
-            Grid recRow = new Grid();
-            recRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            recRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            TextBlock recDesc = new TextBlock
-            {
-                Text = L.T("set_preview_rec_desc"),
-                FontSize = 11.5,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 12, 0)
-            };
-            Grid.SetColumn(recDesc, 0);
-            recRow.Children.Add(recDesc);
-            Button recBtn = CreateActionButton(L.T("set_preview_rec_btn"), true, IconSparkle);
-            recBtn.Click += delegate
-            {
-                _themeTargetKey = "global";
-                _host.ApplyRecommendedMinimalStyle();
-                RebuildActivePage();
-            };
-            Grid.SetColumn(recBtn, 1);
-            recRow.Children.Add(recBtn);
-            recCard.Children.Add(recRow);
-
-            // Card 1: Scope & Target selector (Global / FileBox / Individual Conveyor Custom Style)
+            // Card 1: Scope & Independent Style Control (explicit opt-in checkbox, zero popup!)
             StackPanel scopeCard = AddCard(L.T("set_app_scope_card"));
-            System.Collections.Generic.List<string> targetLabels = new System.Collections.Generic.List<string>();
-            System.Collections.Generic.List<string> targetKeys = new System.Collections.Generic.List<string>();
-            targetLabels.Add(L.T("set_app_target_global"));
-            targetKeys.Add("global");
-            targetLabels.Add(L.T("set_app_target_box"));
-            targetKeys.Add("filebox");
-            for (int i = 0; i < _host.DockWins.Count; i++)
+            if (editDock != null && dv != null)
             {
-                DockSettings dc = _host.DockWins[i].DockCfg;
-                targetLabels.Add((dc.UseCustomStyle ? "• " : "") + (dc.Name ?? L.F("set_dock_fallback_name", i + 1)));
-                targetKeys.Add("dock:" + dc.Id);
-            }
-            int curTargetIdx = 0;
-            for (int i = 0; i < targetKeys.Count; i++)
-            {
-                if (string.Equals(targetKeys[i], _themeTargetKey, StringComparison.OrdinalIgnoreCase)) { curTargetIdx = i; break; }
-            }
-            AddPillGroupRow(scopeCard, L.T("set_app_editing_label"), targetLabels.ToArray(), curTargetIdx, delegate(int idx)
-            {
-                _themeTargetKey = targetKeys[idx];
-                ConveyorWindow picked = GetEditingCustomDock();
-                if (picked != null && !picked.DockCfg.UseCustomStyle)
+                AddToggleRow(scopeCard, L.F("set_app_custom_dock_title", editDock.Name),
+                    L.T("set_app_custom_dock_draft_desc"), dv.UseCustomStyle, delegate(bool v)
                 {
-                    _host.ToggleConveyorCustomStyle(picked, true);
+                    dv.UseCustomStyle = v;
+                    if (v) dv.LocalTheme = _draft.GlobalTheme.Clone();
+                    PushLiveDesktopPreview(false);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                });
+            }
+            else if (isFileBox)
+            {
+                bool boxCustom = !_draft.GlobalTheme.SyncAll;
+                AddToggleRow(scopeCard, L.T("set_app_custom_box_title"),
+                    L.T("set_app_custom_box_desc"), boxCustom, delegate(bool v)
+                {
+                    _draft.GlobalTheme.SyncAll = !v;
+                    if (v) _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                    PushLiveDesktopPreview(false);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                });
+            }
+            else
+            {
+                AddToggleRow(scopeCard, L.T("set_app_sync_box_title"), L.T("set_app_sync_box_desc"), _draft.GlobalTheme.SyncAll, delegate(bool v)
+                {
+                    _draft.GlobalTheme.SyncAll = v;
+                    if (v) _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                    PushLiveDesktopPreview(false);
+                    RebuildTargetPills();
+                    UpdateLivePreviewStrip(false);
+                    RefreshDraftIndicators();
+                    RebuildActivePage();
+                });
+
+                List<string> customNames = _draft.GetIndependentWidgetNames(cfg);
+                if (customNames.Count > 0)
+                {
+                    Border ovBox = new Border
+                    {
+                        Background = WarnBannerBg,
+                        BorderBrush = WarnBannerBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(8),
+                        Padding = new Thickness(10, 7, 10, 7),
+                        Margin = new Thickness(0, 4, 0, 8)
+                    };
+                    CheckBox ovChk = new CheckBox
+                    {
+                        IsChecked = _draft.OverwriteIndependentOnGlobalApply,
+                        Content = new TextBlock
+                        {
+                            Text = L.F("set_app_overwrite_custom_chk", customNames.Count, string.Join("、", customNames.ToArray())),
+                            FontSize = 11.4,
+                            FontFamily = UiFont,
+                            Foreground = WarnBannerText,
+                            TextWrapping = TextWrapping.Wrap
+                        },
+                        VerticalContentAlignment = VerticalAlignment.Center
+                    };
+                    ovChk.Checked += delegate { _draft.OverwriteIndependentOnGlobalApply = true; PushLiveDesktopPreview(false); RefreshDraftIndicators(); };
+                    ovChk.Unchecked += delegate { _draft.OverwriteIndependentOnGlobalApply = false; PushLiveDesktopPreview(false); RefreshDraftIndicators(); };
+                    ovBox.Child = ovChk;
+                    scopeCard.Children.Add(ovBox);
                 }
-                RebuildActivePage();
-            });
 
-            if (customDock != null)
-            {
-                AddToggleRow(scopeCard, L.F("set_app_custom_dock_title", customDock.DockCfg.Name), L.T("set_app_custom_dock_desc"), customDock.DockCfg.UseCustomStyle, delegate(bool v)
+                // One-click Recommended Minimal Liquid Preset (stages into draft — never bypasses Apply!)
+                Grid recRow = new Grid { Margin = new Thickness(0, 4, 0, 0) };
+                recRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                recRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                recRow.Children.Add(new TextBlock
                 {
-                    _host.ToggleConveyorCustomStyle(customDock, v);
-                    if (!v) _themeTargetKey = "global";
-                    RebuildActivePage();
+                    Text = L.T("set_preview_rec_desc"),
+                    FontSize = 11.2, FontFamily = UiFont, Foreground = TextSecondary,
+                    VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 12, 0)
                 });
+                Button recBtn = CreateActionButton(L.T("set_preview_rec_draft_btn"), false, IconSparkle);
+                recBtn.Click += delegate
+                {
+                    bool keepTb = _draft.GlobalTheme.SyncTaskbar;
+                    bool keepSyncAll = _draft.GlobalTheme.SyncAll;
+                    ThemeSettings rec = ThemeSettings.CreateDefault();
+                    rec.SyncTaskbar = keepTb;
+                    rec.SyncAll = keepSyncAll;
+                    _draft.GlobalTheme = rec.Clone();
+                    if (keepSyncAll) _draft.FileBoxTheme = rec.Clone();
+                    _draft.Festival.Enabled = false;
+                    if (cfg.Docks != null)
+                    {
+                        for (int i = 0; i < cfg.Docks.Count; i++)
+                        {
+                            DockVisualDraft ddv = _draft.GetOrCreateDockDraft(cfg.Docks[i]);
+                            if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                            {
+                                ddv.CornerRadius = 23.0;
+                                ddv.WaterReflection = false;
+                            }
+                        }
+                    }
+                    PushLiveDesktopPreview(false);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                };
+                Grid.SetColumn(recBtn, 1);
+                recRow.Children.Add(recBtn);
+                scopeCard.Children.Add(recRow);
             }
-            else if (string.Equals(_themeTargetKey, "global", StringComparison.OrdinalIgnoreCase))
-            {
-                AddToggleRow(scopeCard, L.T("set_app_sync_box_title"), L.T("set_app_sync_box_desc"), cfg.GlobalTheme.SyncAll, delegate(bool v)
-                {
-                    ApplyThemeChange(active.Clone(), v, cfg.GlobalTheme.SyncTaskbar, false);
-                    RebuildActivePage();
-                });
-                string tbEngine = ThemeEngine.GetTaskbarEngineMode();
-                string tbDescKey = "set_app_sync_tb_desc_win11";
-                if (string.Equals(tbEngine, "ttb", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_ttb";
-                else if (string.Equals(tbEngine, "win10_swca", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_win10";
-                else if (string.Equals(tbEngine, "win11_ttb_stopped", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_ttb_stopped";
 
-                AddToggleRow(scopeCard, L.T("set_app_sync_tb_title"), L.T(tbDescKey), cfg.GlobalTheme.SyncTaskbar, delegate(bool v)
-                {
-                    ApplyThemeChange(active.Clone(), cfg.GlobalTheme.SyncAll, v, false);
-                    RebuildActivePage();
-                });
-
-                if (string.Equals(tbEngine, "win11_accent", StringComparison.Ordinal))
-                {
-                    WrapPanel ttbTipRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 2) };
-                    Button getTtbBtn = CreateActionButton(L.T("set_app_get_ttb_btn"), false, IconDownload);
-                    getTtbBtn.Click += delegate { ThemeEngine.LaunchTranslucentTBDownload(); };
-                    ttbTipRow.Children.Add(getTtbBtn);
-                    scopeCard.Children.Add(ttbTipRow);
-                }
-            }
-
-            // Card 1.5: Glass Material (Frosted Glass vs Apple-style Liquid Glass)
+            // Card 2: Glass Material
             StackPanel matCard = AddCard(L.T("mat_card_title"));
             bool isLiq = ThemeEngine.IsLiquidMaterial(active);
-            AddPillGroupRow(
-                matCard,
-                L.T("mat_label"),
+            AddPillGroupRow(matCard, L.T("mat_label"),
                 new string[] { L.T("mat_frosted"), L.T("mat_liquid") },
-                isLiq ? 1 : 0,
-                delegate(int idx)
+                isLiq ? 1 : 0, delegate(int idx)
+            {
+                MutateEditingThemeDraft(delegate(ThemeSettings t)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.GlassMaterial = (idx == 1) ? "liquid" : "frosted";
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false, false);
-                });
+                    t.GlassMaterial = (idx == 1) ? "liquid" : "frosted";
+                }, false, false);
+            });
             matCard.Children.Add(new TextBlock
             {
                 Text = L.T("mat_desc"),
-                FontSize = 11,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, -2, 0, 0)
+                FontSize = 11.0, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, -2, 0, 0)
             });
 
-            // Card 2: Color Presets + Live Color Picker
-            StackPanel colorCard = AddCard(L.T("set_app_color_card"));
-            WrapPanel swatches = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            // Card 3: Color & Opacity
+            StackPanel colorCard = AddCard(L.T("set_grp_color_opacity"));
+            AddToggleRow(colorCard, L.T("set_follow_sys_title"), L.T("set_follow_sys_desc"), active.FollowSystemTheme, delegate(bool v)
+            {
+                MutateEditingThemeDraft(delegate(ThemeSettings t)
+                {
+                    t.FollowSystemTheme = v;
+                }, false, true);
+            });
+
+            WrapPanel swatches = new WrapPanel { Margin = new Thickness(0, 4, 0, 8), Opacity = active.FollowSystemTheme ? 0.55 : 1.0 };
             for (int i = 0; i < ThemeEngine.Presets.Length; i++)
             {
                 ColorPresetDef preset = ThemeEngine.Presets[i];
-                bool selected = string.Equals(active.ColorPreset, preset.Key, StringComparison.OrdinalIgnoreCase);
+                bool selected = !active.FollowSystemTheme && string.Equals(active.ColorPreset, preset.Key, StringComparison.OrdinalIgnoreCase);
                 Border chip = new Border
                 {
                     CornerRadius = new CornerRadius(9),
@@ -1157,15 +3425,13 @@ namespace GlassDesk
                 {
                     Width = 14, Height = 14, CornerRadius = new CornerRadius(7),
                     Background = CreateFrozenBrush(255, preset.R, preset.G, preset.B),
-                    BorderBrush = SwatchBorder,
-                    BorderThickness = new Thickness(0.8),
+                    BorderBrush = SwatchBorder, BorderThickness = new Thickness(0.8),
                     Margin = new Thickness(0, 0, 7, 0)
                 });
                 row.Children.Add(new TextBlock
                 {
                     Text = L.T("preset_" + preset.Key),
-                    FontSize = 12,
-                    FontFamily = UiFont,
+                    FontSize = 12, FontFamily = UiFont,
                     Foreground = selected ? AccentBrush : TextPrimary,
                     FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal
                 });
@@ -1173,52 +3439,46 @@ namespace GlassDesk
                 string pKey = preset.Key;
                 chip.MouseLeftButtonUp += delegate
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.ColorPreset = pKey;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false);
-                    RebuildActivePage();
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        t.FollowSystemTheme = false;
+                        t.ColorPreset = pKey;
+                    }, false, true);
                 };
                 swatches.Children.Add(chip);
             }
             colorCard.Children.Add(swatches);
 
-            Button customColorBtn = CreateActionButton(L.T("set_app_color_picker_btn"), true, IconPalette);
+            Button customColorBtn = CreateActionButton(L.T("set_app_color_picker_btn"), false, IconPalette);
             customColorBtn.HorizontalAlignment = HorizontalAlignment.Left;
-            customColorBtn.Click += delegate
-            {
-                ConveyorWindow cd = GetEditingCustomDock();
-                if (cd != null) _host.OpenLiveCustomColorPickerForDock(cd);
-                else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase)) _host.OpenLiveCustomColorPicker(false);
-                else _host.OpenLiveCustomColorPicker(true);
-                RebuildActivePage();
-            };
+            customColorBtn.Margin = new Thickness(0, 0, 0, 10);
+            customColorBtn.Click += delegate { OpenDraftColorPicker(false); };
             colorCard.Children.Add(customColorBtn);
 
-            // Card 3: Live 0-100% Opacity Slider (frame-coalesced draft + crisp commit)
-            StackPanel opCard = AddCard(L.T("set_app_opacity_card"));
             int curOp = ThemeEngine.GetEffectiveOpacityPercent(active);
             AddLiveSliderWithPills(
-                opCard,
-                L.T("set_app_opacity_label"),
+                colorCard, L.T("set_app_opacity_label"),
                 0, 100, curOp, "%",
                 new int[] { 0, 18, 27, 43, 68, 100 },
                 delegate(int v)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.FrostLevel = "custom";
-                    next.CustomOpacity = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, true);
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        t.FrostLevel = "custom";
+                        t.CustomOpacity = v;
+                    }, true, false);
                 },
                 delegate(int v)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.FrostLevel = "custom";
-                    next.CustomOpacity = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, false);
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        t.FrostLevel = "custom";
+                        t.CustomOpacity = v;
+                    }, false, false);
                 });
 
-            // Card 4: Border Mode + Lace Pattern Picker + Live 0-100% Feather / Sideless Blend Slider
-            StackPanel borderCard = AddCard(L.T("set_app_border_card"));
+            // Card 4: Border & Size
+            StackPanel borderCard = AddCard(L.T("set_grp_border_size"));
             string curBMode = active.BorderMode ?? "normal";
             bool isSideless = ThemeEngine.IsSidelessBorder(active);
             bool isLace = ThemeEngine.IsLaceBorder(active);
@@ -1229,28 +3489,19 @@ namespace GlassDesk
                 new string[] { L.T("set_app_border_normal"), L.T("set_app_border_custom"), L.T("set_app_border_feather"), L.T("border_sideless"), L.T("border_lace") },
                 bIdx, delegate(int idx)
             {
-                ThemeSettings next = GetEditingTheme().Clone();
-                next.BorderMode = (idx == 1) ? "custom"
+                string nextMode = (idx == 1) ? "custom"
                     : ((idx == 2) ? "feather"
                     : ((idx == 3) ? "sideless"
                     : ((idx == 4) ? "lace" : "normal")));
-                ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false);
-                RebuildActivePage();
+                MutateEditingThemeDraft(delegate(ThemeSettings t) { t.BorderMode = nextMode; }, false, true);
             });
 
             if (bIdx == 1)
             {
                 Button borderColBtn = CreateActionButton(L.T("set_app_border_pick_btn"), false, IconDrop);
                 borderColBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                borderColBtn.Margin = new Thickness(0, 4, 0, 8);
-                borderColBtn.Click += delegate
-                {
-                    ConveyorWindow cd = GetEditingCustomDock();
-                    if (cd != null) _host.OpenLiveCustomBorderPickerForDock(cd);
-                    else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase)) _host.OpenLiveCustomBorderPicker(false);
-                    else _host.OpenLiveCustomBorderPicker(true);
-                    RebuildActivePage();
-                };
+                borderColBtn.Margin = new Thickness(0, 2, 0, 8);
+                borderColBtn.Click += delegate { OpenDraftColorPicker(true); };
                 borderCard.Children.Add(borderColBtn);
             }
             else if (bIdx == 4)
@@ -1266,35 +3517,28 @@ namespace GlassDesk
                 }
                 AddPillGroupRow(borderCard, L.T("border_lace_menu"), laceLabels, laceIdx, delegate(int li)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.BorderMode = "lace";
-                    next.BorderLaceStyle = ThemeEngine.AllLaceStyleKeys[Math.Max(0, Math.Min(ThemeEngine.AllLaceStyleKeys.Length - 1, li))];
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false);
-                    RebuildActivePage();
+                    string lk = ThemeEngine.AllLaceStyleKeys[Math.Max(0, Math.Min(ThemeEngine.AllLaceStyleKeys.Length - 1, li))];
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        t.BorderMode = "lace";
+                        t.BorderLaceStyle = lk;
+                    }, false, false);
                 });
 
                 WrapPanel laceActions = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
                 Button laceColBtn = CreateActionButton(L.T("border_lace_color"), false, IconDrop);
                 laceColBtn.Margin = new Thickness(0, 0, 8, 4);
-                laceColBtn.Click += delegate
-                {
-                    ConveyorWindow cd = GetEditingCustomDock();
-                    if (cd != null) _host.OpenLiveCustomBorderPickerForDock(cd);
-                    else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase)) _host.OpenLiveCustomBorderPicker(false);
-                    else _host.OpenLiveCustomBorderPicker(true);
-                    RebuildActivePage();
-                };
+                laceColBtn.Click += delegate { OpenDraftColorPicker(true); };
                 laceActions.Children.Add(laceColBtn);
 
                 Button laceAutoBtn = CreateActionButton(L.T("border_lace_auto_color"), false, IconReset);
-                laceAutoBtn.Margin = new Thickness(0, 0, 0, 4);
                 laceAutoBtn.Click += delegate
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    next.BorderMode = "lace";
-                    next.BorderCustomHex = "#FFFFFF";
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, false);
-                    RebuildActivePage();
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        t.BorderMode = "lace";
+                        t.BorderCustomHex = "#FFFFFF";
+                    }, false, false);
                 };
                 laceActions.Children.Add(laceAutoBtn);
                 borderCard.Children.Add(laceActions);
@@ -1307,469 +3551,425 @@ namespace GlassDesk
                 new int[] { 0, 25, 50, 75, 100 },
                 delegate(int v)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
-                    next.FeatherBlend = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, true);
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        if (!ThemeEngine.IsSidelessBorder(t)) t.BorderMode = "feather";
+                        t.FeatherBlend = v;
+                    }, true, false);
                 },
                 delegate(int v)
                 {
-                    ThemeSettings next = GetEditingTheme().Clone();
-                    if (!ThemeEngine.IsSidelessBorder(next)) next.BorderMode = "feather";
-                    next.FeatherBlend = v;
-                    ApplyThemeChange(next, cfg.GlobalTheme.SyncAll, cfg.GlobalTheme.SyncTaskbar, true, false);
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        if (!ThemeEngine.IsSidelessBorder(t)) t.BorderMode = "feather";
+                        t.FeatherBlend = v;
+                    }, false, false);
                 });
-        }
 
-        // ==================== PAGE 1: CONVEYOR DOCK ====================
-        private void BuildDockPage()
-        {
-            ConveyorWindow dockWin = GetSelectedDockWin();
-            if (dockWin == null) return;
-            DockSettings d = dockWin.DockCfg;
-
-            // Card 0: Multi-Conveyor Switcher & Manager (Create / Rename / Delete / Nameplate / Custom Style)
-            StackPanel mgrCard = AddCard(L.F("set_dock_mgr_card", _host.DockWins.Count));
-            string[] dockNames = new string[_host.DockWins.Count];
-            int selIdx = 0;
-            for (int i = 0; i < _host.DockWins.Count; i++)
+            if (!isFileBox && dv != null)
             {
-                DockSettings dc = _host.DockWins[i].DockCfg;
-                dockNames[i] = (dc.UseCustomStyle ? "• " : "") + (dc.Name ?? L.F("set_dock_fallback_name", i + 1));
-                if (string.Equals(dc.Id, d.Id, StringComparison.OrdinalIgnoreCase)) selIdx = i;
-            }
-            AddPillGroupRow(mgrCard, L.T("set_dock_select_label"), dockNames, selIdx, delegate(int idx)
-            {
-                if (idx >= 0 && idx < _host.DockWins.Count)
-                {
-                    _selectedDockId = _host.DockWins[idx].DockCfg.Id;
-                    RebuildActivePage();
-                }
-            });
-
-            WrapPanel crudRow = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
-            Button newBtn = CreateActionButton(L.T("set_dock_new_btn"), true, IconPlus);
-            newBtn.Margin = new Thickness(0, 0, 8, 6);
-            newBtn.Click += delegate
-            {
-                ConveyorWindow created = _host.PromptCreateNewConveyor();
-                if (created != null)
-                {
-                    _selectedDockId = created.DockCfg.Id;
-                    RebuildActivePage();
-                }
-            };
-            crudRow.Children.Add(newBtn);
-
-            Button renBtn = CreateActionButton(L.F("set_dock_rename_btn", d.Name), false, IconEdit);
-            renBtn.Margin = new Thickness(0, 0, 8, 6);
-            renBtn.Click += delegate
-            {
-                _host.PromptRenameConveyor(dockWin);
-                RebuildActivePage();
-            };
-            crudRow.Children.Add(renBtn);
-
-            Button delBtn = CreateActionButton(L.T("set_dock_delete_btn"), false, IconTrash);
-            delBtn.Margin = new Thickness(0, 0, 8, 6);
-            delBtn.IsEnabled = (_host.DockWins.Count > 1);
-            delBtn.Opacity = delBtn.IsEnabled ? 1.0 : 0.45;
-            delBtn.Click += delegate
-            {
-                if (_host.DeleteConveyor(dockWin, true))
-                {
-                    EnsureValidSelectedDock();
-                    RebuildActivePage();
-                }
-            };
-            crudRow.Children.Add(delBtn);
-            mgrCard.Children.Add(crudRow);
-
-            AddToggleRow(mgrCard, L.T("set_dock_badge_title"), L.T("set_dock_badge_desc"), d.ShowNameBadge, delegate(bool v)
-            {
-                dockWin.SetShowNameBadge(v);
-            });
-            AddToggleRow(mgrCard, L.T("set_dock_custom_title"), L.T("set_dock_custom_desc"), d.UseCustomStyle, delegate(bool v)
-            {
-                _host.ToggleConveyorCustomStyle(dockWin, v);
-                RebuildActivePage();
-            });
-            if (d.UseCustomStyle)
-            {
-                Button editStyleBtn = CreateActionButton(L.F("set_dock_edit_style_btn", d.Name), true, IconPalette);
-                editStyleBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                editStyleBtn.Margin = new Thickness(0, 2, 0, 2);
-                editStyleBtn.Click += delegate
-                {
-                    _themeTargetKey = "dock:" + d.Id;
-                    SelectTab(0);
-                };
-                mgrCard.Children.Add(editStyleBtn);
-            }
-
-            StackPanel basicCard = AddCard(L.F("set_dock_basic_card", d.Name));
-            AddToggleRow(basicCard, L.T("set_dock_vis_title"), L.T("set_dock_vis_desc"), d.Visible, delegate(bool v)
-            {
-                _host.SetDockVisible(dockWin, v);
-            });
-            AddPillGroupRow(basicCard, L.T("set_display_mode"), new string[] { L.T("set_dock_mode_float"), L.T("set_dock_mode_drawer") }, d.DrawerMode ? 1 : 0, delegate(int idx)
-            {
-                dockWin.SetDrawerMode(idx == 1, idx == 1);
-                RebuildActivePage();
-            });
-            AddPillGroupRow(basicCard, L.T("set_zorder_label"), new string[] { L.T("set_zorder_desk"), L.T("set_zorder_top") }, d.PinToDesktop ? 0 : 1, delegate(int idx)
-            {
-                d.PinToDesktop = (idx == 0);
-                AppDataStore.Save(_host.Config);
-                dockWin.ApplyPinMode();
-            });
-            AddToggleRow(basicCard, L.T("set_dock_lock_title"), L.T("set_dock_lock_desc"), d.Locked, delegate(bool v)
-            {
-                dockWin.SetLocked(v);
-            });
-
-            StackPanel scrollCard = AddCard(L.T("set_dock_scroll_card"));
-            int sMode = d.LoopScrolling ? 0 : (d.StaticPagedMode ? 2 : 1);
-            AddPillGroupRow(scrollCard, L.T("set_dock_run_mode"), new string[] { L.T("set_dock_run_loop"), L.T("set_dock_run_static"), L.T("set_dock_run_paged") }, sMode, delegate(int idx)
-            {
-                dockWin.SetScrollMode(idx == 0, idx == 2);
-                RebuildActivePage();
-            });
-            if (d.LoopScrolling)
-            {
-                AddToggleRow(scrollCard, L.T("set_dock_pause_title"), L.T("set_dock_pause_desc"), d.Paused, delegate(bool v)
-                {
-                    d.Paused = v;
-                    AppDataStore.SaveDeferred(_host.Config, 200);
-                    dockWin.UpdateRenderingLoopState();
-                });
+                int maxScreenW = Math.Max(600, (int)Math.Round(NativeMethods.GetPrimaryWorkAreaDip(this).Width - 40));
                 AddLiveSliderWithPills(
-                    scrollCard,
-                    L.T("set_dock_speed_label"),
-                    10, 180, (int)Math.Round(d.Speed), " px/s",
-                    new int[] { 22, 48, 85, 140 },
+                    borderCard, L.T("set_dock_width_label"),
+                    300, maxScreenW, Math.Max(300, Math.Min(maxScreenW, (int)Math.Round(dv.Width))), " px",
+                    new int[] { 480, 680, 820, 1040, Math.Min(1280, maxScreenW) },
                     delegate(int v)
                     {
-                        d.Speed = v;
+                        SetDockGeometryDraft(isGlobal, dv, v, null);
+                        UpdateLivePreviewStrip(true);
+                        PushLiveDesktopPreview(true);
+                        RefreshDraftIndicators();
                     },
                     delegate(int v)
                     {
-                        d.Speed = v;
-                        AppDataStore.SaveDeferred(_host.Config, 250);
+                        SetDockGeometryDraft(isGlobal, dv, v, null);
+                        UpdateLivePreviewStrip(false);
+                        PushLiveDesktopPreview(false);
+                        RebuildTargetPills();
+                        RefreshDraftIndicators();
                     });
-                AddPillGroupRow(scrollCard, L.T("set_dock_dir_label"), new string[] { L.T("set_dock_dir_left"), L.T("set_dock_dir_right") }, d.Direction >= 0 ? 0 : 1, delegate(int idx)
-                {
-                    d.Direction = (idx == 0) ? 1 : -1;
-                    AppDataStore.Save(_host.Config);
-                });
+
+                double refH = (visualDock != null && visualDock.HideAppNames)
+                    ? (dv.WaterReflection ? 94.0 : 74.0)
+                    : (dv.WaterReflection ? 110.0 : 92.0);
+                int maxR = Math.Max(20, (int)Math.Floor(refH * 0.5));
+                AddLiveSliderWithPills(
+                    borderCard, L.T("set_dock_radius_label"),
+                    0, maxR, (int)Math.Round(Math.Min(maxR, dv.CornerRadius)), " px",
+                    new int[] { 0, 12, Math.Min(23, maxR), maxR },
+                    delegate(int v)
+                    {
+                        SetDockGeometryDraft(isGlobal, dv, null, v);
+                        UpdateLivePreviewStrip(true);
+                        PushLiveDesktopPreview(true);
+                        RefreshDraftIndicators();
+                    },
+                    delegate(int v)
+                    {
+                        SetDockGeometryDraft(isGlobal, dv, null, v);
+                        UpdateLivePreviewStrip(false);
+                        PushLiveDesktopPreview(false);
+                        RebuildTargetPills();
+                        RefreshDraftIndicators();
+                    });
             }
 
-            StackPanel visualCard = AddCard(L.T("set_dock_visual_card"));
-            int maxScreenW = Math.Max(600, (int)Math.Round(SystemParameters.WorkArea.Width - 40));
-            AddLiveSliderWithPills(
-                visualCard,
-                L.T("set_dock_width_label"),
-                300, maxScreenW, Math.Max(300, Math.Min(maxScreenW, (int)Math.Round(d.Width))), " px",
-                new int[] { 480, 680, 820, 1040, Math.Min(1280, maxScreenW) },
-                delegate(int v)
-                {
-                    dockWin.SetDockWidthLive(v, false);
-                },
-                delegate(int v)
-                {
-                    dockWin.SetDockWidthLive(v, true);
-                });
-
-            int maxR = (int)Math.Floor(dockWin.CurrentDockHeightPublic * 0.5);
-            AddLiveSliderWithPills(
-                visualCard,
-                L.T("set_dock_radius_label"),
-                0, maxR, (int)Math.Round(Math.Min(maxR, d.CornerRadius)), " px",
-                new int[] { 0, 12, Math.Min(23, maxR), maxR },
-                delegate(int v)
-                {
-                    dockWin.SetCornerRadius(v, false, true);
-                    UpdateLivePreviewStrip(true);
-                },
-                delegate(int v)
-                {
-                    dockWin.SetCornerRadius(v, true, false);
-                    UpdateLivePreviewStrip(false);
-                });
-
-            AddToggleRow(visualCard, L.T("dock_hide_names_title"), L.T("dock_hide_names_desc"), d.HideAppNames, delegate(bool v)
+            // Card 5: Reflection (live desktop preview, saved only on Apply)
+            if (!isFileBox && dv != null)
             {
-                dockWin.SetHideAppNames(v);
-                RebuildActivePage();
+                StackPanel reflCard = AddCard(L.T("set_grp_reflection"));
+                AddToggleRow(reflCard, L.T("set_dock_refl_title"), L.T("set_dock_refl_desc"), dv.WaterReflection, delegate(bool v)
+                {
+                    SetDockReflectionDraft(isGlobal, dv, v, dv.ReflectionQuality);
+                    PushLiveDesktopPreview(false);
+                    RebuildTargetPills();
+                    RebuildActivePage();
+                    RefreshDraftIndicators();
+                });
+                if (dv.WaterReflection)
+                {
+                    string q = dv.ReflectionQuality ?? "medium";
+                    int qIdx = string.Equals(q, "low", StringComparison.OrdinalIgnoreCase) ? 0
+                        : (string.Equals(q, "high", StringComparison.OrdinalIgnoreCase) ? 2 : 1);
+                    AddPillGroupRow(reflCard, L.T("set_dock_refl_quality"),
+                        new string[] { L.T("set_dock_refl_low"), L.T("set_dock_refl_med"), L.T("set_dock_refl_high") },
+                        qIdx, delegate(int idx)
+                    {
+                        string qk = (idx == 0) ? "low" : ((idx == 2) ? "high" : "medium");
+                        SetDockReflectionDraft(isGlobal, dv, true, qk);
+                        PushLiveDesktopPreview(false);
+                        RebuildTargetPills();
+                        RefreshDraftIndicators();
+                    });
+                    if (!RenderPerformance.AllowDynamicReflection)
+                    {
+                        reflCard.Children.Add(new TextBlock
+                        {
+                            Text = L.F("set_refl_capped_note", GetTierDisplayName(RenderPerformance.EffectiveTier)),
+                            FontSize = 10.8, FontFamily = UiFont, Foreground = DraftChipText,
+                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0)
+                        });
+                    }
+                }
+            }
+
+            // Card 6: System Taskbar Sync (strictly draft-only until Apply!)
+            StackPanel tbCard = AddCard(L.T("set_grp_taskbar"));
+            string tbEngine = ThemeEngine.GetTaskbarEngineMode();
+            string tbDescKey = "set_app_sync_tb_desc_win11";
+            if (string.Equals(tbEngine, "ttb", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_ttb";
+            else if (string.Equals(tbEngine, "win10_swca", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_win10";
+            else if (string.Equals(tbEngine, "win11_ttb_stopped", StringComparison.Ordinal)) tbDescKey = "set_app_sync_tb_desc_ttb_stopped";
+
+            AddToggleRow(tbCard, L.T("set_app_sync_tb_title"), L.T(tbDescKey), _draft.GlobalTheme.SyncTaskbar, delegate(bool v)
+            {
+                _draft.GlobalTheme.SyncTaskbar = v;
+                RebuildTargetPills();
+                RefreshDraftIndicators();
             });
-
-            AddToggleRow(visualCard, L.T("set_dock_refl_title"), L.T("set_dock_refl_desc"), d.WaterReflection, delegate(bool v)
+            if (string.Equals(tbEngine, "win11_accent", StringComparison.Ordinal))
             {
-                dockWin.ApplyReflectionSettings(v, d.ReflectionQuality);
-                RebuildActivePage();
-            });
-            if (d.WaterReflection)
-            {
-                string q = d.ReflectionQuality ?? "medium";
-                int qIdx = string.Equals(q, "low", StringComparison.OrdinalIgnoreCase) ? 0
-                    : (string.Equals(q, "high", StringComparison.OrdinalIgnoreCase) ? 2 : 1);
-                AddPillGroupRow(visualCard, L.T("set_dock_refl_quality"), new string[] { L.T("set_dock_refl_low"), L.T("set_dock_refl_med"), L.T("set_dock_refl_high") }, qIdx, delegate(int idx)
-                {
-                    string qk = (idx == 0) ? "low" : ((idx == 2) ? "high" : "medium");
-                    dockWin.ApplyReflectionSettings(true, qk);
-                });
+                Button getTtbBtn = CreateActionButton(L.T("set_app_get_ttb_btn"), false, IconDownload);
+                getTtbBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                getTtbBtn.Margin = new Thickness(0, 4, 0, 0);
+                getTtbBtn.Click += delegate { ThemeEngine.LaunchTranslucentTBDownload(); };
+                tbCard.Children.Add(getTtbBtn);
             }
-
-            StackPanel desktopCard = AddCard(L.T("set_dock_tools_card"));
-            if (dockWin == _host.DockWin)
-            {
-                AddToggleRow(desktopCard, L.T("set_dock_autocollect_title"), L.T("set_dock_autocollect_desc"), d.AutoCollectAndRestoreDesktop, delegate(bool v)
-                {
-                    d.AutoCollectAndRestoreDesktop = v;
-                    _host.SyncWatchdogState();
-                    AppDataStore.Save(_host.Config);
-                });
-                AddToggleRow(desktopCard, L.T("watchdog_title"), L.T("watchdog_desc"), d.WatchdogRestoreOnKill, delegate(bool v)
-                {
-                    d.WatchdogRestoreOnKill = v;
-                    _host.SyncWatchdogState();
-                    AppDataStore.Save(_host.Config);
-                });
-            }
-
-            WrapPanel actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-            Button orderBtn = CreateActionButton(L.T("set_dock_order_btn"), true, IconList);
-            orderBtn.Margin = new Thickness(0, 0, 8, 8);
-            orderBtn.Click += delegate { dockWin.OpenOrderManager(); };
-            actions.Children.Add(orderBtn);
-
-            Button wizardBtn = CreateActionButton(L.T("set_dock_wizard_btn"), false, IconDownload);
-            wizardBtn.Margin = new Thickness(0, 0, 8, 8);
-            wizardBtn.Click += delegate { _host.RunDesktopShortcutImportWizard(false); };
-            actions.Children.Add(wizardBtn);
-
-            Button restoreBtn = CreateActionButton(L.T("set_dock_restore_btn"), false, IconReset);
-            restoreBtn.Margin = new Thickness(0, 0, 8, 8);
-            restoreBtn.Click += delegate { _host.RestoreAllHiddenDesktopShortcuts(); };
-            actions.Children.Add(restoreBtn);
-
-            Button pinLayoutBtn = CreateActionButton(L.T("layout_capture_btn"), false, IconPin);
-            pinLayoutBtn.Margin = new Thickness(0, 0, 8, 8);
-            pinLayoutBtn.Click += delegate { _host.CaptureAndPinDesktopLayoutInteractive(); };
-            actions.Children.Add(pinLayoutBtn);
-
-            Button resetDockPosBtn = CreateActionButton(L.T("set_dock_center_btn"), false, IconTarget);
-            resetDockPosBtn.Margin = new Thickness(0, 0, 8, 8);
-            resetDockPosBtn.Click += delegate { dockWin.ResetPositionToTopCenter(); RebuildActivePage(); };
-            actions.Children.Add(resetDockPosBtn);
-
-            desktopCard.Children.Add(actions);
         }
 
-        // ==================== PAGE 2: FILE BOX ====================
-        private void BuildFileBoxPage()
+        private void SetDockGeometryDraft(bool isGlobal, DockVisualDraft currentDv, double? width, double? cornerRadius)
         {
-            FileBoxSettings f = _host.Config.FileBox;
-
-            StackPanel basicCard = AddCard(L.T("set_box_basic_card"));
-            AddToggleRow(basicCard, L.T("set_box_vis_title"), L.T("set_box_vis_desc"), f.Visible, delegate(bool v)
+            if (isGlobal && _host != null && _host.Config != null && _host.Config.Docks != null)
             {
-                _host.SetFileBoxVisible(v);
-            });
-
-            bool isRight = !string.Equals(f.SidebarSide, "left", StringComparison.OrdinalIgnoreCase);
-            int modeIdx = !f.SidebarMode ? 0 : (isRight ? 1 : 2);
-            AddPillGroupRow(basicCard, L.T("set_display_mode"), new string[] { L.T("set_box_mode_card"), L.T("set_box_mode_right"), L.T("set_box_mode_left") }, modeIdx, delegate(int idx)
-            {
-                if (_host.BoxWin != null)
+                for (int i = 0; i < _host.Config.Docks.Count; i++)
                 {
-                    if (idx == 0) _host.BoxWin.SetSidebarMode(false, f.SidebarSide, false);
-                    else if (idx == 1) _host.BoxWin.SetSidebarMode(true, "right", true);
-                    else _host.BoxWin.SetSidebarMode(true, "left", true);
+                    DockVisualDraft ddv = _draft.GetOrCreateDockDraft(_host.Config.Docks[i]);
+                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                    {
+                        if (width.HasValue) ddv.Width = width.Value;
+                        if (cornerRadius.HasValue) ddv.CornerRadius = cornerRadius.Value;
+                    }
                 }
-                RebuildActivePage();
-            });
-
-            AddPillGroupRow(basicCard, L.T("set_zorder_label"), new string[] { L.T("set_zorder_desk"), L.T("set_zorder_top") }, f.PinToDesktop ? 0 : 1, delegate(int idx)
+            }
+            else if (currentDv != null)
             {
-                f.PinToDesktop = (idx == 0);
-                AppDataStore.Save(_host.Config);
-                if (_host.BoxWin != null) _host.BoxWin.ApplyPinMode();
-            });
-            AddToggleRow(basicCard, L.T("set_box_lock_title"), L.T("set_box_lock_desc"), f.Locked, delegate(bool v)
-            {
-                if (_host.BoxWin != null) _host.BoxWin.SetLocked(v);
-            });
-
-            StackPanel sortCard = AddCard(L.T("set_box_sort_card"));
-            string[] sortKeys = new string[] { "folders_recent", "name_asc", "size_desc", "type" };
-            int sIdx = 0;
-            for (int i = 0; i < sortKeys.Length; i++) if (string.Equals(f.SortMode, sortKeys[i], StringComparison.OrdinalIgnoreCase)) { sIdx = i; break; }
-            AddPillGroupRow(sortCard, L.T("set_box_sort_label"), new string[] { L.T("set_box_sort_fr"), L.T("set_box_sort_name"), L.T("set_box_sort_size"), L.T("set_box_sort_type") }, sIdx, delegate(int idx)
-            {
-                if (_host.BoxWin != null) _host.BoxWin.SetSortMode(sortKeys[idx]);
-            });
-
-            TextBlock pathLbl = new TextBlock
-            {
-                Text = L.F("set_box_path_prefix", f.StoragePath ?? ""),
-                FontSize = 11.5,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 6, 0, 8)
-            };
-            sortCard.Children.Add(pathLbl);
-
-            WrapPanel actions = new WrapPanel();
-            Button openDirBtn = CreateActionButton(L.T("set_box_open_dir_btn"), true, IconFolder);
-            openDirBtn.Margin = new Thickness(0, 0, 8, 6);
-            openDirBtn.Click += delegate
-            {
-                try
-                {
-                    AppDataStore.EnsureDirectory(f.StoragePath);
-                    Process.Start("explorer.exe", f.StoragePath);
-                }
-                catch { }
-            };
-            actions.Children.Add(openDirBtn);
-
-            Button snapBtn = CreateActionButton(L.T("set_box_snap_btn"), false, IconTarget);
-            snapBtn.Margin = new Thickness(0, 0, 8, 6);
-            snapBtn.Click += delegate { if (_host.BoxWin != null) _host.BoxWin.SnapToTopRight(); RebuildActivePage(); };
-            actions.Children.Add(snapBtn);
-            sortCard.Children.Add(actions);
+                if (width.HasValue) currentDv.Width = width.Value;
+                if (cornerRadius.HasValue) currentDv.CornerRadius = cornerRadius.Value;
+            }
         }
 
-        // ==================== PAGE 3: FESTIVALS & FUN ====================
-        private void BuildFestivalPage()
+        private void SetDockReflectionDraft(bool isGlobal, DockVisualDraft currentDv, bool enabled, string quality)
         {
-            if (_host.Config.Festival == null) _host.Config.Festival = FestivalSettings.CreateDefault();
-            FestivalSettings fest = _host.Config.Festival;
+            if (isGlobal && _host != null && _host.Config != null && _host.Config.Docks != null)
+            {
+                for (int i = 0; i < _host.Config.Docks.Count; i++)
+                {
+                    DockVisualDraft ddv = _draft.GetOrCreateDockDraft(_host.Config.Docks[i]);
+                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                    {
+                        ddv.WaterReflection = enabled;
+                        if (!string.IsNullOrEmpty(quality)) ddv.ReflectionQuality = quality;
+                    }
+                }
+            }
+            else if (currentDv != null)
+            {
+                currentDv.WaterReflection = enabled;
+                if (!string.IsNullOrEmpty(quality)) currentDv.ReflectionQuality = quality;
+            }
+        }
 
-            StackPanel ctrlCard = AddCard(L.T("set_fest_ctrl_card"));
+        private void OpenDraftColorPicker(bool isBorderColor)
+        {
+            ThemeSettings active = GetEditingThemeDraft().Clone();
+            byte initR, initG, initB;
+            if (isBorderColor)
+            {
+                if (!ThemeEngine.TryParseHexRgb(active.BorderCustomHex, out initR, out initG, out initB))
+                {
+                    initR = 255; initG = 255; initB = 255;
+                }
+            }
+            else
+            {
+                ThemeEngine.ResolveRgb(active.ColorPreset, active.CustomHex, out initR, out initG, out initB);
+            }
+
+            ThemeSettings backup = GetEditingThemeDraft().Clone();
+            bool backupSyncAll = _draft.GlobalTheme.SyncAll;
+            DockSettings dc = GetEditingDockConfig();
+            bool backupDockCustom = (dc != null) && _draft.GetOrCreateDockDraft(dc).UseCustomStyle;
+
+            LiveColorPickerWindow picker = new LiveColorPickerWindow(
+                initR, initG, initB,
+                delegate(byte pr, byte pg, byte pb)
+                {
+                    // Pure draft preview callback — NEVER touches live windows or system taskbar!
+                    string hex = string.Format("#{0:X2}{1:X2}{2:X2}", pr, pg, pb);
+                    MutateEditingThemeDraft(delegate(ThemeSettings t)
+                    {
+                        if (isBorderColor)
+                        {
+                            if (!ThemeEngine.IsLaceBorder(t)) t.BorderMode = "custom";
+                            t.BorderCustomHex = hex;
+                        }
+                        else
+                        {
+                            t.FollowSystemTheme = false;
+                            t.ColorPreset = "custom";
+                            t.CustomHex = hex;
+                        }
+                    }, true, false);
+                },
+                isBorderColor ? L.T("picker_border_title") : L.T("picker_color_title"),
+                L.T("set_picker_draft_sub"));
+            try { if (IsLoaded && IsVisible) picker.Owner = this; } catch { }
+            picker.ShowDialog();
+
+            if (picker.Confirmed)
+            {
+                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", picker.SelectedR, picker.SelectedG, picker.SelectedB);
+                MutateEditingThemeDraft(delegate(ThemeSettings t)
+                {
+                    if (isBorderColor)
+                    {
+                        if (!ThemeEngine.IsLaceBorder(t)) t.BorderMode = "custom";
+                        t.BorderCustomHex = hex;
+                    }
+                    else
+                    {
+                        t.FollowSystemTheme = false;
+                        t.ColorPreset = "custom";
+                        t.CustomHex = hex;
+                    }
+                }, false, true);
+            }
+            else
+            {
+                // Restore draft state to right before opening picker
+                if (dc != null)
+                {
+                    DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
+                    dv.UseCustomStyle = backupDockCustom;
+                    dv.LocalTheme = backup;
+                }
+                else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
+                {
+                    _draft.GlobalTheme.SyncAll = backupSyncAll;
+                    _draft.FileBoxTheme = backup;
+                }
+                else
+                {
+                    _draft.GlobalTheme = backup;
+                    if (_draft.GlobalTheme.SyncAll) _draft.FileBoxTheme = backup.Clone();
+                }
+                RebuildTargetPills();
+                UpdateLivePreviewStrip(false);
+                PushLiveDesktopPreview(false);
+                RefreshDraftIndicators();
+            }
+        }
+
+        // ==================== TAB 2: THEMES & STORE (STRICT DRAFT PREVIEW) ====================
+        private void BuildThemesAndStorePage()
+        {
+            FestivalSettings fest = _draft.Festival;
+
+            // Group 1: Basic Theme Settings
+            StackPanel ctrlCard = AddCard(L.T("set_grp_theme_basic"));
+            AddToggleRow(ctrlCard, L.T("set_follow_sys_title"), L.T("set_follow_sys_desc"), _draft.GlobalTheme.FollowSystemTheme, delegate(bool v)
+            {
+                _draft.GlobalTheme.FollowSystemTheme = v;
+                if (_draft.GlobalTheme.SyncAll) _draft.FileBoxTheme.FollowSystemTheme = v;
+                UpdateLivePreviewStrip(false);
+                PushLiveDesktopPreview(false);
+                RebuildTargetPills();
+                RefreshDraftIndicators();
+            });
             AddToggleRow(ctrlCard, L.T("set_fest_enable_title"), L.T("set_fest_enable_desc"), fest.Enabled, delegate(bool v)
             {
-                _host.UpdateFestivalSettings(v, fest.Mode);
+                fest.Enabled = v;
+                PushLiveDesktopPreview(false);
                 RebuildActivePage();
+                RefreshDraftIndicators();
             });
 
             string[] regionKeys = new string[] { "auto", "CN", "TW", "JP", "KR", "US" };
-            string[] regionNames = new string[] { L.T("set_fest_reg_auto"), L.T("set_fest_reg_cn"), L.T("set_fest_reg_tw"), L.T("set_fest_reg_jp"), L.T("set_fest_reg_kr"), L.T("set_fest_reg_us") };
+            string[] regionNames = new string[]
+            {
+                L.T("set_fest_reg_auto"), L.T("set_fest_reg_cn"), L.T("set_fest_reg_tw"),
+                L.T("set_fest_reg_jp"), L.T("set_fest_reg_kr"), L.T("set_fest_reg_us")
+            };
             int rIdx = 0;
             for (int i = 0; i < regionKeys.Length; i++)
                 if (string.Equals(fest.RegionOverride, regionKeys[i], StringComparison.OrdinalIgnoreCase)) { rIdx = i; break; }
             AddPillGroupRow(ctrlCard, L.T("set_fest_region_label"), regionNames, rIdx, delegate(int idx)
             {
-                _host.UpdateFestivalRegion(regionKeys[idx]);
+                fest.RegionOverride = regionKeys[idx];
+                UpdateLivePreviewStrip(false);
+                PushLiveDesktopPreview(false);
+                RefreshDraftIndicators();
+            });
+
+            string[] phaseKeys = new string[] { "auto", "day", "night" };
+            string[] phaseLabels = new string[] { L.T("starry_mode_auto"), L.T("starry_mode_day"), L.T("starry_mode_night") };
+            string curPhaseOv = StarryThemeRenderer.NormalizePhaseOverride(fest.StarryPhaseOverride);
+            int pIdx = (curPhaseOv == "day") ? 1 : ((curPhaseOv == "night") ? 2 : 0);
+            AddPillGroupRow(ctrlCard, L.T("set_starry_phase_label"), phaseLabels, pIdx, delegate(int idx)
+            {
+                fest.StarryPhaseOverride = phaseKeys[idx];
+                if (!fest.Enabled || !StarryThemeRenderer.IsStarryKey(fest.Mode))
+                {
+                    fest.Enabled = true;
+                    fest.Mode = "starry";
+                }
+                PushLiveDesktopPreview(false);
                 RebuildActivePage();
+                RefreshDraftIndicators();
             });
 
             int curDecorScale = FestivalEngine.NormalizeDecorScalePercent(fest.DecorScalePercent);
             AddLiveSliderWithPills(
-                ctrlCard,
-                L.T("set_fest_scale_label"),
-                60,
-                150,
-                curDecorScale,
-                "%",
+                ctrlCard, L.T("set_fest_scale_label"),
+                60, 150, curDecorScale, "%",
                 new int[] { 60, 80, 100, 125, 150 },
-                delegate(int v) { _host.UpdateFestivalDecorScale(v, true); },
-                delegate(int v) { _host.UpdateFestivalDecorScale(v, false); });
-            ctrlCard.Children.Add(new TextBlock
-            {
-                Text = L.T("set_fest_scale_desc"),
-                FontSize = 11.0,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, -2, 0, 2)
-            });
+                delegate(int v) { fest.DecorScalePercent = v; PushLiveDesktopPreview(true); RefreshDraftIndicators(); },
+                delegate(int v) { fest.DecorScalePercent = v; UpdateLivePreviewStrip(false); PushLiveDesktopPreview(false); RefreshDraftIndicators(); });
 
-            // Starry Day/Night phase card (Auto 06:00-18:00 / Force Day / Force Night)
-            StackPanel starryCard = AddCard(L.T("set_starry_card"));
-            string[] phaseKeys = new string[] { "auto", "day", "night" };
-            string[] phaseLabels = new string[]
+            // Group 2: Downloaded / Built-in Offline Themes
+            StackPanel themeCard = AddCard(L.T("set_grp_theme_downloaded"));
+            Grid topInfo = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            topInfo.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            topInfo.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            int sc, lc, fc, lqc;
+            ThemeEngine.GetCacheCounts(out sc, out lc, out fc, out lqc);
+            TextBlock cacheInfo = new TextBlock
             {
-                L.T("starry_mode_auto"),
-                L.T("starry_mode_day"),
-                L.T("starry_mode_night")
+                Text = L.F("set_theme_offline_meta", NaiwaAudioPlayer.SpriteCacheCount, sc + lc + fc + lqc),
+                FontSize = 11.0, FontFamily = UiFont, Foreground = TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 12, 0)
             };
-            string curPhaseOv = StarryThemeRenderer.NormalizePhaseOverride(fest.StarryPhaseOverride);
-            int pIdx = (curPhaseOv == "day") ? 1 : ((curPhaseOv == "night") ? 2 : 0);
-            AddPillGroupRow(starryCard, L.T("set_starry_phase_label"), phaseLabels, pIdx, delegate(int idx)
+            Grid.SetColumn(cacheInfo, 0);
+            topInfo.Children.Add(cacheInfo);
+
+            StackPanel topBtns = new StackPanel { Orientation = Orientation.Horizontal };
+            CheckBox myLayChk = new CheckBox
             {
-                if (!fest.Enabled || !StarryThemeRenderer.IsStarryKey(fest.Mode))
-                {
-                    _host.UpdateFestivalSettings(true, "starry");
-                }
-                _host.UpdateStarryPhaseOverride(phaseKeys[idx]);
-                UpdateLivePreviewStrip(false);
+                IsChecked = _previewUseMyLayout,
+                Content = new TextBlock { Text = L.T("set_theme_my_layout_chk"), FontSize = 11.0, FontFamily = UiFont, Foreground = TextPrimary },
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 10, 0)
+            };
+            myLayChk.Checked += delegate { _previewUseMyLayout = true; UpdateLivePreviewStrip(false); };
+            myLayChk.Unchecked += delegate { _previewUseMyLayout = false; UpdateLivePreviewStrip(false); };
+            topBtns.Children.Add(myLayChk);
+
+            Button clearCacheBtn = CreateActionButton(L.T("set_theme_clear_cache"), false, IconTrash);
+            clearCacheBtn.Click += delegate
+            {
+                ThemeEngine.ClearAllBrushCaches();
+                NaiwaAudioPlayer.ClearSpriteCache();
                 RebuildActivePage();
-            });
-            bool curIsDay = StarryThemeRenderer.ResolveIsDay(fest, DateTime.Now);
-            starryCard.Children.Add(new TextBlock
-            {
-                Text = L.F("set_starry_phase_desc", L.T(curIsDay ? "starry_phase_day_full" : "starry_phase_night_full")),
-                FontSize = 11.0,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 0)
-            });
+            };
+            topBtns.Children.Add(clearCacheBtn);
+            Grid.SetColumn(topBtns, 1);
+            topInfo.Children.Add(topBtns);
+            themeCard.Children.Add(topInfo);
 
-            // All 10 themes + Auto card grid
-            StackPanel themeCard = AddCard(L.T("set_fest_pick_card"));
-            WrapPanel grid = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
-
+            WrapPanel grid = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
             string[,] items = new string[,]
             {
-                { "auto",            L.T("set_fest_tile_auto"),            "" },
-                { "starry",          L.T("set_fest_tile_starry"),          "__starry__" },
-                { "christmas",       L.T("set_fest_tile_christmas"),       "GlassDesk.fest.xmas_snowman.png" },
-                { "spring_festival", L.T("set_fest_tile_spring_festival"), "GlassDesk.fest.sf_lantern.png" },
-                { "new_year",        L.T("set_fest_tile_new_year"),        "GlassDesk.fest.ny_popper.png" },
-                { "valentine",       L.T("set_fest_tile_valentine"),       "GlassDesk.fest.val_heart.png" },
-                { "sakura",          L.T("set_fest_tile_sakura"),          "GlassDesk.fest.sakura_branch.png" },
-                { "mid_autumn",      L.T("set_fest_tile_mid_autumn"),      "GlassDesk.fest.ma_rabbit.png" },
-                { "halloween",       L.T("set_fest_tile_halloween"),       "GlassDesk.fest.hw_pumpkin.png" },
-                { "naiwa",           L.T("set_fest_tile_naiwa"),           "GlassDesk.naiwa_cut_heart.png" },
-                { "minecraft",       L.T("set_fest_tile_minecraft"),       "GlassDesk.fest.mc_creeper.png" }
+                { "auto",            L.T("set_fest_tile_auto"),            "",                                 "low",  L.T("set_theme_scope_auto") },
+                { "starry",          L.T("set_fest_tile_starry"),          "__starry__",                       "high", L.T("set_theme_scope_starry") },
+                { "christmas",       L.T("set_fest_tile_christmas"),       "GlassDesk.fest.xmas_snowman.png",  "high", L.T("set_theme_scope_hero") },
+                { "spring_festival", L.T("set_fest_tile_spring_festival"), "GlassDesk.fest.sf_lantern.png",    "high", L.T("set_theme_scope_hero") },
+                { "new_year",        L.T("set_fest_tile_new_year"),        "GlassDesk.fest.ny_popper.png",     "med",  L.T("set_theme_scope_std") },
+                { "valentine",       L.T("set_fest_tile_valentine"),       "GlassDesk.fest.val_heart.png",     "med",  L.T("set_theme_scope_std") },
+                { "sakura",          L.T("set_fest_tile_sakura"),          "GlassDesk.fest.sakura_branch.png", "med",  L.T("set_theme_scope_std") },
+                { "mid_autumn",      L.T("set_fest_tile_mid_autumn"),      "GlassDesk.fest.ma_rabbit.png",     "med",  L.T("set_theme_scope_std") },
+                { "halloween",       L.T("set_fest_tile_halloween"),       "GlassDesk.fest.hw_pumpkin.png",    "med",  L.T("set_theme_scope_std") },
+                { "naiwa",           L.T("set_fest_tile_naiwa"),           "GlassDesk.naiwa_cut_heart.png",    "med",  L.T("set_theme_scope_audio") },
+                { "minecraft",       L.T("set_fest_tile_minecraft"),       "GlassDesk.fest.mc_creeper.png",    "high", L.T("set_theme_scope_hero") }
             };
 
+            bool draftStarryDay = StarryThemeRenderer.ResolveIsDay(fest, DateTime.Now);
             for (int i = 0; i < items.GetLength(0); i++)
             {
                 string key = items[i, 0];
                 string label = items[i, 1];
                 string spriteRes = items[i, 2];
+                string loadKey = items[i, 3];
+                string scopeDesc = items[i, 4];
                 bool isSel = fest.Enabled && string.Equals(fest.Mode, key, StringComparison.OrdinalIgnoreCase);
 
                 Border tile = new Border
                 {
-                    Width = 172,
-                    Height = 52,
+                    Width = 196,
                     CornerRadius = new CornerRadius(10),
-                    Padding = new Thickness(10, 6, 10, 6),
+                    Padding = new Thickness(10, 8, 10, 8),
                     Margin = new Thickness(0, 0, 8, 8),
                     Cursor = Cursors.Hand,
                     Background = isSel ? AccentSoftBg : BgWindow,
                     BorderBrush = isSel ? AccentBrush : BorderSubtle,
                     BorderThickness = new Thickness(isSel ? 1.8 : 1.0)
                 };
-                StackPanel sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                Grid tg = new Grid();
+                tg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                tg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
                 if (string.Equals(spriteRes, "__starry__", StringComparison.Ordinal))
                 {
                     System.Windows.Controls.Image starIm = new System.Windows.Controls.Image
                     {
-                        Source = StarryThemeRenderer.GetMiniEmblem(StarryThemeRenderer.IsCurrentDay(), false),
-                        Width = 28,
-                        Height = 28,
-                        Stretch = Stretch.Uniform,
-                        Margin = new Thickness(0, 0, 8, 0)
+                        Source = StarryThemeRenderer.GetMiniEmblem(draftStarryDay, false),
+                        Width = 30, Height = 30, Stretch = Stretch.Uniform,
+                        Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center
                     };
                     RenderOptions.SetBitmapScalingMode(starIm, BitmapScalingMode.HighQuality);
-                    sp.Children.Add(starIm);
+                    Grid.SetColumn(starIm, 0);
+                    tg.Children.Add(starIm);
                 }
                 else if (!string.IsNullOrEmpty(spriteRes))
                 {
@@ -1778,46 +3978,56 @@ namespace GlassDesk
                     {
                         System.Windows.Controls.Image im = new System.Windows.Controls.Image
                         {
-                            Source = bmp,
-                            Width = 28,
-                            Height = 28,
-                            Stretch = Stretch.Uniform,
-                            Margin = new Thickness(0, 0, 8, 0)
+                            Source = bmp, Width = 30, Height = 30, Stretch = Stretch.Uniform,
+                            Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center
                         };
                         RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
-                        sp.Children.Add(im);
+                        Grid.SetColumn(im, 0);
+                        tg.Children.Add(im);
                     }
                 }
                 else
                 {
-                    System.Windows.Shapes.Path autoIc = CreateLinearIcon(IconSparkle, isSel ? AccentBrush : TextSecondary, 18.0);
-                    autoIc.Margin = new Thickness(4, 0, 10, 0);
-                    sp.Children.Add(autoIc);
+                    System.Windows.Shapes.Path autoIc = CreateLinearIcon(IconSparkle, isSel ? AccentBrush : TextSecondary, 20.0);
+                    autoIc.Margin = new Thickness(5, 0, 12, 0);
+                    Grid.SetColumn(autoIc, 0);
+                    tg.Children.Add(autoIc);
                 }
-                sp.Children.Add(new TextBlock
+
+                StackPanel infoSp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                infoSp.Children.Add(new TextBlock
                 {
-                    Text = label,
-                    FontSize = 11.8,
-                    FontFamily = UiFont,
+                    Text = label, FontSize = 11.8, FontFamily = UiFont,
                     Foreground = isSel ? AccentBrush : TextPrimary,
                     FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 112
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
-                tile.Child = sp;
+                infoSp.Children.Add(new TextBlock
+                {
+                    Text = scopeDesc + " · " + L.T("set_theme_load_" + loadKey),
+                    FontSize = 9.7, FontFamily = UiFont, Foreground = TextSecondary,
+                    TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0)
+                });
+                Grid.SetColumn(infoSp, 1);
+                tg.Children.Add(infoSp);
+                tile.Child = tg;
+
                 tile.MouseLeftButtonUp += delegate
                 {
-                    _host.UpdateFestivalSettings(true, key);
+                    // Live preview on desktop + preview strip; saved only when user clicks Apply!
+                    fest.Enabled = true;
+                    fest.Mode = key;
+                    PushLiveDesktopPreview(false);
                     RebuildActivePage();
+                    RefreshDraftIndicators();
                 };
                 grid.Children.Add(tile);
             }
             themeCard.Children.Add(grid);
 
-            // Naiwa 8-clip soundboard
+            // Naiwa soundboard preview (respects global volume)
             StackPanel audioCard = AddCard(L.T("set_fest_audio_card"));
-            Button rndBtn = CreateActionButton(L.T("set_fest_audio_rnd_btn"), true, IconPlay);
+            Button rndBtn = CreateActionButton(L.T("set_fest_audio_rnd_btn"), false, IconPlay);
             rndBtn.HorizontalAlignment = HorizontalAlignment.Left;
             rndBtn.Margin = new Thickness(0, 0, 0, 8);
             rndBtn.Click += delegate { NaiwaAudioPlayer.PlayThunderLaugh(); };
@@ -1835,173 +4045,31 @@ namespace GlassDesk
                 clipWrap.Children.Add(cb);
             }
             audioCard.Children.Add(clipWrap);
-        }
 
-        // ==================== PAGE 4: GENERAL, PERFORMANCE & AUTO-UPDATE ====================
-        private void BuildGeneralPage()
-        {
-            if (_host.Config.Performance == null) _host.Config.Performance = PerformanceSettings.CreateDefault();
-            if (_host.Config.Update == null) _host.Config.Update = UpdateSettings.CreateDefault();
-            PerformanceSettings perf = _host.Config.Performance;
-            UpdateSettings upd = _host.Config.Update;
-
-            // Card 1: Performance & Frame Rate Limit (30 ~ 240 fps + Unlimited)
-            StackPanel perfCard = AddCard(L.T("perf_card_title"));
-            BuildFpsControl(perfCard, perf);
-            AddToggleRow(
-                perfCard,
-                L.T("perf_smooth_title"),
-                L.T("perf_smooth_desc"),
-                perf.SmoothMode,
-                delegate(bool v)
-                {
-                    _host.UpdatePerformanceSettings(perf.TargetFps, v, true);
-                });
-
-            // Card 2: Automatic Update (GitHub Releases + mirror fallback)
-            StackPanel updCard = AddCard(L.T("upd_card_title"));
-            AddToggleRow(
-                updCard,
-                L.T("upd_auto_title"),
-                L.T("upd_auto_desc"),
-                upd.AutoUpdateEnabled,
-                delegate(bool v)
-                {
-                    _host.UpdateAutoUpdateSettings(v, upd.CheckIntervalHours, upd.UseMirrorFallback);
-                });
-
-            int[] intVals = new int[] { 24, 48, 168 };
-            int curIntIdx = 0;
-            if (upd.CheckIntervalHours >= 120) curIntIdx = 2;
-            else if (upd.CheckIntervalHours >= 36) curIntIdx = 1;
-            AddPillGroupRow(
-                updCard,
-                L.T("upd_interval_label"),
-                new string[] { L.T("upd_int_24"), L.T("upd_int_48"), L.T("upd_int_168") },
-                curIntIdx,
-                delegate(int idx)
-                {
-                    _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, intVals[idx], upd.UseMirrorFallback);
-                });
-
-            AddToggleRow(
-                updCard,
-                L.T("upd_mirror_title"),
-                L.T("upd_mirror_desc"),
-                upd.UseMirrorFallback,
-                delegate(bool v)
-                {
-                    _host.UpdateAutoUpdateSettings(upd.AutoUpdateEnabled, upd.CheckIntervalHours, v);
-                });
-
-            _updMetaText = new TextBlock
+            // Group 3: Official Theme Store placeholder (ready for Phase 3 GitHub catalog.json)
+            StackPanel storeCard = AddCard(L.T("set_grp_theme_store"));
+            Border coming = new Border
             {
-                FontSize = 11.5,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                Margin = new Thickness(0, 4, 0, 4)
+                Background = BgWindow,
+                BorderBrush = BorderSubtle,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(14, 12, 14, 12)
             };
-            updCard.Children.Add(_updMetaText);
-
-            _updStatusText = new TextBlock
+            StackPanel csp = new StackPanel();
+            csp.Children.Add(new TextBlock
             {
-                FontSize = 11.5,
-                FontWeight = FontWeights.Medium,
-                FontFamily = UiFont,
-                Foreground = AccentBrush,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 8),
-                Visibility = Visibility.Collapsed
-            };
-            updCard.Children.Add(_updStatusText);
-
-            _updCheckBtn = CreateActionButton(L.T("upd_btn_check"), true, IconRefresh);
-            _updCheckBtn.HorizontalAlignment = HorizontalAlignment.Left;
-            _updCheckBtn.Margin = new Thickness(0, 2, 0, 0);
-            _updCheckBtn.Click += delegate
-            {
-                if (_host.Updater != null) _host.Updater.CheckNowAsync(true);
-                RefreshUpdaterControls();
-            };
-            updCard.Children.Add(_updCheckBtn);
-            RefreshUpdaterControls();
-
-            // Card 3: Language
-            StackPanel langCard = AddCard(L.T("set_gen_lang_card"));
-            WrapPanel langGrid = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-            for (int i = 0; i < L.Languages.Length; i++)
-            {
-                LanguageDef ld = L.Languages[i];
-                bool isSel = string.Equals(L.CurrentLanguage, ld.Code, StringComparison.OrdinalIgnoreCase);
-                Border chip = new Border
-                {
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 7, 12, 7),
-                    Margin = new Thickness(0, 0, 8, 8),
-                    Cursor = Cursors.Hand,
-                    Background = isSel ? AccentBrush : BgWindow,
-                    BorderBrush = isSel ? AccentBrush : BorderSubtle,
-                    BorderThickness = new Thickness(1)
-                };
-                chip.Child = new TextBlock
-                {
-                    Text = ld.NativeName,
-                    FontSize = 12,
-                    FontFamily = UiFont,
-                    Foreground = isSel ? MediaBrushes.White : TextPrimary,
-                    FontWeight = isSel ? FontWeights.SemiBold : FontWeights.Normal
-                };
-                string code = ld.Code;
-                chip.MouseLeftButtonUp += delegate
-                {
-                    _host.ChangeLanguage(code);
-                    RefreshFromExternalChange();
-                };
-                langGrid.Children.Add(chip);
-            }
-            langCard.Children.Add(langGrid);
-
-            StackPanel sysCard = AddCard(L.T("set_gen_sys_card"));
-            AddToggleRow(sysCard, L.T("set_gen_startup_title"), L.T("set_gen_startup_desc"), StartupHelper.IsEnabled(), delegate(bool v)
-            {
-                StartupHelper.SetEnabled(v);
+                Text = L.T("set_store_phase3_title"),
+                FontSize = 12.6, FontWeight = FontWeights.SemiBold, FontFamily = UiFont, Foreground = TextPrimary
             });
-
-            WrapPanel actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            Button resetPosBtn = CreateActionButton(L.T("set_gen_reset_pos_btn"), false, IconTarget);
-            resetPosBtn.Margin = new Thickness(0, 0, 8, 6);
-            resetPosBtn.Click += delegate { _host.ResetAllPositions(); };
-            actions.Children.Add(resetPosBtn);
-
-            Button resetDefBtn = CreateActionButton(L.T("settings_reset_defaults"), false, IconReset);
-            resetDefBtn.Margin = new Thickness(0, 0, 8, 6);
-            resetDefBtn.Click += delegate
+            csp.Children.Add(new TextBlock
             {
-                if (MessageBox.Show(L.T("set_gen_reset_confirm_msg"), L.T("set_gen_reset_confirm_title"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-                {
-                    _host.ResetPreferencesToDefaults();
-                    RefreshFromExternalChange();
-                }
-            };
-            actions.Children.Add(resetDefBtn);
-            sysCard.Children.Add(actions);
-
-            TextBlock credit = new TextBlock
-            {
-                Text = L.F("set_gen_credit", AppInfo.ShortVersion),
-                FontSize = 10.5,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 10, 0, 0),
-                Cursor = Cursors.Hand,
-                ToolTip = L.T("set_gen_credit_tip")
-            };
-            credit.MouseLeftButtonUp += delegate
-            {
-                try { System.Diagnostics.Process.Start("https://icons8.com"); } catch { }
-            };
-            sysCard.Children.Add(credit);
+                Text = L.T("set_store_phase3_desc"),
+                FontSize = 11.2, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), LineHeight = 16.5
+            });
+            coming.Child = csp;
+            storeCard.Children.Add(coming);
         }
 
         private void BuildFpsControl(StackPanel parent, PerformanceSettings perf)
@@ -2009,25 +4077,16 @@ namespace GlassDesk
             const int UnlimitedSliderVal = 250;
             int initSliderVal = (perf.TargetFps <= 0) ? UnlimitedSliderVal : Math.Max(30, Math.Min(240, perf.TargetFps));
 
-            StackPanel block = new StackPanel { Margin = new Thickness(0, 2, 0, 10) };
-            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            StackPanel block = new StackPanel { Margin = new Thickness(0, 2, 0, 8) };
+            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.Children.Add(new TextBlock
-            {
-                Text = L.T("perf_fps_label"),
-                FontSize = 12.5,
-                FontFamily = UiFont,
-                Foreground = TextPrimary
-            });
+            header.Children.Add(new TextBlock { Text = L.T("perf_fps_label"), FontSize = 12.2, FontFamily = UiFont, Foreground = TextPrimary });
 
             TextBlock valText = new TextBlock
             {
                 Text = (perf.TargetFps <= 0) ? L.T("perf_fps_unlimited_long") : (perf.TargetFps + " fps"),
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                FontFamily = MonoFont,
-                Foreground = AccentBrush
+                FontSize = 12.2, FontWeight = FontWeights.SemiBold, FontFamily = MonoFont, Foreground = AccentBrush
             };
             Grid.SetColumn(valText, 1);
             header.Children.Add(valText);
@@ -2035,18 +4094,13 @@ namespace GlassDesk
 
             Slider slider = new Slider
             {
-                Minimum = 30,
-                Maximum = UnlimitedSliderVal,
-                Value = initSliderVal,
-                TickFrequency = 1,
-                IsSnapToTickEnabled = true,
-                Margin = new Thickness(0, 0, 0, 7)
+                Minimum = 30, Maximum = UnlimitedSliderVal, Value = initSliderVal,
+                TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 0, 0, 6)
             };
 
             int[] presetVals = new int[] { 30, 60, 90, 120, 144, 240, 0 };
             Border[] chips = new Border[presetVals.Length];
             TextBlock[] chipLabels = new TextBlock[presetVals.Length];
-
             Action<int> syncChipHighlights = delegate(int activeFps)
             {
                 for (int i = 0; i < presetVals.Length; i++)
@@ -2059,32 +4113,23 @@ namespace GlassDesk
                 }
             };
 
-            WrapPanel pills = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+            WrapPanel pills = new WrapPanel { Margin = new Thickness(0, 0, 0, 3) };
             for (int i = 0; i < presetVals.Length; i++)
             {
                 int pv = presetVals[i];
                 Border chip = new Border
                 {
-                    CornerRadius = new CornerRadius(10),
-                    Padding = new Thickness(10, 4, 10, 4),
-                    Margin = new Thickness(0, 0, 6, 4),
-                    Background = BgWindow,
-                    BorderBrush = BorderSubtle,
-                    BorderThickness = new Thickness(1),
-                    Cursor = Cursors.Hand
+                    CornerRadius = new CornerRadius(10), Padding = new Thickness(9, 3.5, 9, 3.5),
+                    Margin = new Thickness(0, 0, 6, 4), Background = BgWindow,
+                    BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), Cursor = Cursors.Hand
                 };
                 TextBlock ct = new TextBlock
                 {
                     Text = (pv <= 0) ? L.T("perf_fps_unlimited") : (pv + " fps"),
-                    FontSize = 11.2,
-                    FontFamily = UiFont,
-                    Foreground = TextPrimary
+                    FontSize = 11.0, FontFamily = UiFont, Foreground = TextPrimary
                 };
                 chip.Child = ct;
-                chip.MouseLeftButtonUp += delegate
-                {
-                    slider.Value = (pv <= 0) ? UnlimitedSliderVal : pv;
-                };
+                chip.MouseLeftButtonUp += delegate { slider.Value = (pv <= 0) ? UnlimitedSliderVal : pv; };
                 chips[i] = chip;
                 chipLabels[i] = ct;
                 pills.Children.Add(chip);
@@ -2094,31 +4139,26 @@ namespace GlassDesk
             slider.ValueChanged += delegate
             {
                 int raw = (int)Math.Round(slider.Value);
-                // Any drag into top snap zone (>240) activates Unlimited mode (TargetFps = 0)
                 int effectiveFps = (raw > 240) ? 0 : Math.Max(30, raw);
                 valText.Text = (effectiveFps <= 0) ? L.T("perf_fps_unlimited_long") : (effectiveFps + " fps");
                 syncChipHighlights(effectiveFps);
                 ScheduleSliderUpdate(
-                    delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, true); },
-                    delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, true); });
+                    delegate { RunSystemLivePreview(delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, true); }); },
+                    delegate { RunSystemLivePreview(delegate { _host.UpdatePerformanceSettings(effectiveFps, perf.SmoothMode, false); }); RebuildActivePage(); });
             };
 
             block.Children.Add(slider);
             block.Children.Add(pills);
             block.Children.Add(new TextBlock
             {
-                Text = L.T("perf_fps_desc"),
-                FontSize = 11,
-                FontFamily = UiFont,
-                Foreground = TextSecondary,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 0, 0)
+                Text = L.T("perf_manual_custom_hint"),
+                FontSize = 10.6, FontFamily = UiFont, Foreground = TextSecondary,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0)
             });
             parent.Children.Add(block);
         }
 
         // ==================== REUSABLE FLUENT UI BUILDERS ====================
-
         private StackPanel AddCard(string title)
         {
             Border card = new Border
@@ -2127,18 +4167,18 @@ namespace GlassDesk
                 BorderBrush = BorderSubtle,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(16, 14, 16, 14),
-                Margin = new Thickness(0, 0, 0, 14)
+                Padding = new Thickness(16, 13, 16, 13),
+                Margin = new Thickness(0, 0, 0, 13)
             };
             StackPanel sp = new StackPanel();
             sp.Children.Add(new TextBlock
             {
                 Text = title,
-                FontSize = 13.5,
+                FontSize = 13.4,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = UiFont,
                 Foreground = TextPrimary,
-                Margin = new Thickness(0, 0, 0, 10)
+                Margin = new Thickness(0, 0, 0, 9)
             });
             card.Child = sp;
             _contentHost.Children.Add(card);
@@ -2147,15 +4187,19 @@ namespace GlassDesk
 
         private void AddToggleRow(StackPanel parent, string label, string desc, bool initial, Action<bool> onChanged)
         {
-            Grid row = new Grid { Margin = new Thickness(0, 4, 0, 8) };
+            Grid row = new Grid { Margin = new Thickness(0, 3, 0, 7) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-            left.Children.Add(new TextBlock { Text = label, FontSize = 12.5, FontFamily = UiFont, Foreground = TextPrimary });
+            left.Children.Add(new TextBlock { Text = label, FontSize = 12.4, FontFamily = UiFont, Foreground = TextPrimary });
             if (!string.IsNullOrEmpty(desc))
             {
-                left.Children.Add(new TextBlock { Text = desc, FontSize = 11, FontFamily = UiFont, Foreground = TextSecondary, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap });
+                left.Children.Add(new TextBlock
+                {
+                    Text = desc, FontSize = 10.9, FontFamily = UiFont, Foreground = TextSecondary,
+                    Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap
+                });
             }
             Grid.SetColumn(left, 0);
             row.Children.Add(left);
@@ -2163,14 +4207,13 @@ namespace GlassDesk
             bool state = initial;
             Border track = new Border
             {
-                Width = 44, Height = 24, CornerRadius = new CornerRadius(12),
+                Width = 42, Height = 23, CornerRadius = new CornerRadius(11.5),
                 Background = state ? AccentBrush : ToggleOffBg,
-                Cursor = Cursors.Hand,
-                VerticalAlignment = VerticalAlignment.Center
+                Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center
             };
             Border thumb = new Border
             {
-                Width = 18, Height = 18, CornerRadius = new CornerRadius(9),
+                Width = 17, Height = 17, CornerRadius = new CornerRadius(8.5),
                 Background = MediaBrushes.White,
                 HorizontalAlignment = state ? HorizontalAlignment.Right : HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -2191,14 +4234,11 @@ namespace GlassDesk
 
         private void AddPillGroupRow(StackPanel parent, string label, string[] options, int selectedIdx, Action<int> onSelected)
         {
-            StackPanel block = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
+            StackPanel block = new StackPanel { Margin = new Thickness(0, 3, 0, 7) };
             block.Children.Add(new TextBlock
             {
-                Text = label,
-                FontSize = 12.5,
-                FontFamily = UiFont,
-                Foreground = TextPrimary,
-                Margin = new Thickness(0, 0, 0, 6)
+                Text = label, FontSize = 12.2, FontFamily = UiFont, Foreground = TextPrimary,
+                Margin = new Thickness(0, 0, 0, 5)
             });
 
             WrapPanel wrap = new WrapPanel();
@@ -2212,19 +4252,14 @@ namespace GlassDesk
                 bool active = (i == cur);
                 Border b = new Border
                 {
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(12, 6, 12, 6),
-                    Margin = new Thickness(0, 0, 7, 6),
-                    Cursor = Cursors.Hand,
+                    CornerRadius = new CornerRadius(8), Padding = new Thickness(11, 5.5, 11, 5.5),
+                    Margin = new Thickness(0, 0, 6, 5), Cursor = Cursors.Hand,
                     Background = active ? AccentBrush : BgWindow,
-                    BorderBrush = active ? AccentBrush : BorderSubtle,
-                    BorderThickness = new Thickness(1)
+                    BorderBrush = active ? AccentBrush : BorderSubtle, BorderThickness = new Thickness(1)
                 };
                 TextBlock t = new TextBlock
                 {
-                    Text = options[i],
-                    FontSize = 12,
-                    FontFamily = UiFont,
+                    Text = options[i], FontSize = 11.8, FontFamily = UiFont,
                     Foreground = active ? MediaBrushes.White : TextPrimary,
                     FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal
                 };
@@ -2251,42 +4286,19 @@ namespace GlassDesk
         }
 
         private void AddLiveSliderWithPills(
-            StackPanel parent,
-            string label,
-            int minVal,
-            int maxVal,
-            int initVal,
-            string unit,
-            int[] quickValues,
-            Action<int> onChanged)
+            StackPanel parent, string label, int minVal, int maxVal, int initVal, string unit,
+            int[] quickValues, Action<int> onDraftChanged, Action<int> onCommitFinal)
         {
-            AddLiveSliderWithPills(parent, label, minVal, maxVal, initVal, unit, quickValues, onChanged, onChanged);
-        }
-
-        private void AddLiveSliderWithPills(
-            StackPanel parent,
-            string label,
-            int minVal,
-            int maxVal,
-            int initVal,
-            string unit,
-            int[] quickValues,
-            Action<int> onDraftChanged,
-            Action<int> onCommitFinal)
-        {
-            StackPanel block = new StackPanel { Margin = new Thickness(0, 4, 0, 8) };
-            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            StackPanel block = new StackPanel { Margin = new Thickness(0, 3, 0, 7) };
+            Grid header = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.Children.Add(new TextBlock { Text = label, FontSize = 12.5, FontFamily = UiFont, Foreground = TextPrimary });
+            header.Children.Add(new TextBlock { Text = label, FontSize = 12.2, FontFamily = UiFont, Foreground = TextPrimary });
 
             TextBlock valText = new TextBlock
             {
-                Text = initVal + unit,
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                FontFamily = MonoFont,
-                Foreground = AccentBrush
+                Text = initVal + unit, FontSize = 12.2, FontWeight = FontWeights.SemiBold,
+                FontFamily = MonoFont, Foreground = AccentBrush
             };
             Grid.SetColumn(valText, 1);
             header.Children.Add(valText);
@@ -2294,12 +4306,9 @@ namespace GlassDesk
 
             Slider slider = new Slider
             {
-                Minimum = minVal,
-                Maximum = maxVal,
+                Minimum = minVal, Maximum = maxVal,
                 Value = Math.Max(minVal, Math.Min(maxVal, initVal)),
-                TickFrequency = 1,
-                IsSnapToTickEnabled = true,
-                Margin = new Thickness(0, 0, 0, 6)
+                TickFrequency = 1, IsSnapToTickEnabled = true, Margin = new Thickness(0, 0, 0, 5)
             };
             bool suppressCoalesce = false;
             slider.ValueChanged += delegate
@@ -2333,15 +4342,11 @@ namespace GlassDesk
                     int qv = quickValues[i];
                     Border chip = new Border
                     {
-                        CornerRadius = new CornerRadius(10),
-                        Padding = new Thickness(9, 3, 9, 3),
-                        Margin = new Thickness(0, 0, 6, 4),
-                        Background = BgWindow,
-                        BorderBrush = BorderSubtle,
-                        BorderThickness = new Thickness(1),
-                        Cursor = Cursors.Hand
+                        CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 2.5, 8, 2.5),
+                        Margin = new Thickness(0, 0, 6, 3), Background = BgWindow,
+                        BorderBrush = BorderSubtle, BorderThickness = new Thickness(1), Cursor = Cursors.Hand
                     };
-                    chip.Child = new TextBlock { Text = qv + unit, FontSize = 11, FontFamily = UiFont, Foreground = TextPrimary };
+                    chip.Child = new TextBlock { Text = qv + unit, FontSize = 10.8, FontFamily = UiFont, Foreground = TextPrimary };
                     chip.MouseLeftButtonUp += delegate
                     {
                         suppressCoalesce = true;
@@ -2356,16 +4361,12 @@ namespace GlassDesk
                                 slider.Value = qv;
                             }
                         }
-                        finally
-                        {
-                            suppressCoalesce = false;
-                        }
+                        finally { suppressCoalesce = false; }
                     };
                     pills.Children.Add(chip);
                 }
                 block.Children.Add(pills);
             }
-
             parent.Children.Add(block);
         }
 
@@ -2401,48 +4402,34 @@ namespace GlassDesk
             else btn.Content = text;
         }
 
-        private Button CreateActionButton(string text, bool primary)
-        {
-            return CreateActionButton(text, primary, null);
-        }
-
-        private Button CreateActionButton(string text, bool primary, string iconPathData)
+        private static Button CreateActionButton(string text, bool primary, string iconPath)
         {
             MediaBrush restBg = primary ? AccentBrush : BgWindow;
             MediaBrush hoverBg = primary ? AccentHoverBrush : SecondaryHoverBrush;
             MediaBrush fg = primary ? MediaBrushes.White : TextPrimary;
-
+            StackPanel content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (!string.IsNullOrEmpty(iconPath))
+            {
+                System.Windows.Shapes.Path ic = CreateLinearIcon(iconPath, fg, 13.0);
+                ic.Margin = new Thickness(0, 0, 6, 0);
+                content.Children.Add(ic);
+            }
             TextBlock lbl = new TextBlock
             {
                 Text = text,
-                FontSize = 12,
+                FontSize = 11.8,
                 FontFamily = UiFont,
                 FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal,
-                Foreground = fg,
                 VerticalAlignment = VerticalAlignment.Center
             };
-
-            object content;
-            if (!string.IsNullOrEmpty(iconPathData))
-            {
-                StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                System.Windows.Shapes.Path ic = CreateLinearIcon(iconPathData, fg, 13.0);
-                ic.Margin = new Thickness(0, 0, 6.5, 0);
-                row.Children.Add(ic);
-                row.Children.Add(lbl);
-                content = row;
-            }
-            else
-            {
-                content = lbl;
-            }
+            content.Children.Add(lbl);
 
             Button btn = new Button
             {
                 Content = content,
                 Tag = lbl,
                 Template = GetRoundedButtonTemplate(),
-                Padding = new Thickness(13, 6.5, 13, 6.5),
+                Padding = new Thickness(12, 6.5, 12, 6.5),
                 Background = restBg,
                 Foreground = fg,
                 BorderBrush = primary ? AccentBrush : BorderSubtle,

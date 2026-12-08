@@ -52,8 +52,21 @@ namespace GlassDesk
         private static int _lastClipIndex = -1;
         private static Random _rng = new Random();
         private static Dictionary<string, BitmapSource> _spriteCache = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        private static Queue<string> _spriteCacheOrder = new Queue<string>();
+        private const int MaxCachedSprites = 48;
 
         public static event Action OnThunderLaughTriggered;
+
+        public static int SpriteCacheCount
+        {
+            get { return _spriteCache.Count; }
+        }
+
+        public static void ClearSpriteCache()
+        {
+            _spriteCache.Clear();
+            _spriteCacheOrder.Clear();
+        }
 
         public static BitmapSource LoadEmbeddedSprite(string resourceName)
         {
@@ -77,7 +90,13 @@ namespace GlassDesk
                         bi.StreamSource = ms;
                         bi.EndInit();
                         bi.Freeze();
+                        while (_spriteCache.Count >= MaxCachedSprites && _spriteCacheOrder.Count > 0)
+                        {
+                            string oldest = _spriteCacheOrder.Dequeue();
+                            _spriteCache.Remove(oldest);
+                        }
                         _spriteCache[resourceName] = bi;
+                        _spriteCacheOrder.Enqueue(resourceName);
                         return bi;
                     }
                 }
@@ -151,10 +170,26 @@ namespace GlassDesk
             PlayClip(Clips[index]);
         }
 
+        public static void ApplyVolumeLive()
+        {
+            try
+            {
+                if (_player != null)
+                {
+                    double vol = RenderPerformance.EffectiveAudioVolume;
+                    _player.Volume = vol;
+                    if (vol <= 0.001) _player.Stop();
+                }
+            }
+            catch { }
+        }
+
         private static void PlayClip(NaiwaClipDef clip)
         {
             try
             {
+                double vol = RenderPerformance.EffectiveAudioVolume;
+                if (vol <= 0.001) return;
                 string mp3 = EnsureExtractedClip(clip);
                 if (!string.IsNullOrEmpty(mp3) && File.Exists(mp3))
                 {
@@ -165,7 +200,7 @@ namespace GlassDesk
                         {
                             try
                             {
-                                _player.Volume = 1.0;
+                                _player.Volume = RenderPerformance.EffectiveAudioVolume;
                                 _player.Position = TimeSpan.Zero;
                                 _player.Play();
                             }
@@ -181,7 +216,7 @@ namespace GlassDesk
                     }
                     else
                     {
-                        _player.Volume = 1.0;
+                        _player.Volume = vol;
                         _player.Position = TimeSpan.Zero;
                         _player.Play();
                     }
@@ -235,6 +270,16 @@ namespace GlassDesk
 
         public static FestivalSettings ActiveSettings { get; set; }
 
+        /// <summary>
+        /// Non-persisted live preview override while SettingsWindow is previewing theme edits on desktop.
+        /// </summary>
+        public static FestivalSettings PreviewSettings { get; set; }
+
+        public static FestivalSettings EffectiveSettings
+        {
+            get { return PreviewSettings ?? ActiveSettings; }
+        }
+
         public static int NormalizeDecorScalePercent(int pct)
         {
             if (pct <= 0) return 60;
@@ -245,7 +290,8 @@ namespace GlassDesk
 
         public static double GetDecorScaleFactor()
         {
-            int pct = (ActiveSettings != null) ? NormalizeDecorScalePercent(ActiveSettings.DecorScalePercent) : 60;
+            FestivalSettings eff = EffectiveSettings;
+            int pct = (eff != null) ? NormalizeDecorScalePercent(eff.DecorScalePercent) : 60;
             return pct / 100.0;
         }
 
@@ -366,7 +412,7 @@ namespace GlassDesk
 
         public static string GetCurrentActiveKey()
         {
-            return ResolveActiveFestivalKey(ActiveSettings);
+            return ResolveActiveFestivalKey(EffectiveSettings);
         }
 
         public static FestivalPalette GetCurrentActivePalette()
@@ -376,11 +422,17 @@ namespace GlassDesk
 
         public static FestivalPalette GetPalette(string key)
         {
+            return GetPalette(key, null);
+        }
+
+        public static FestivalPalette GetPalette(string key, bool? starryIsDayOverride)
+        {
             if (string.IsNullOrEmpty(key) || string.Equals(key, "none", StringComparison.OrdinalIgnoreCase)) return null;
 
             if (StarryThemeRenderer.IsStarryKey(key))
             {
-                return StarryThemeRenderer.CreatePalette(StarryThemeRenderer.IsCurrentDay());
+                bool isDay = starryIsDayOverride.HasValue ? starryIsDayOverride.Value : StarryThemeRenderer.IsCurrentDay();
+                return StarryThemeRenderer.CreatePalette(isDay);
             }
             if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
             {
