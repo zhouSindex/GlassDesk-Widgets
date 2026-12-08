@@ -23,6 +23,11 @@ using MediaBrushes = System.Windows.Media.Brushes;
 using MediaColor = System.Windows.Media.Color;
 using MediaPoint = System.Windows.Point;
 
+[assembly: System.Reflection.AssemblyTitle("GlassDesk Widgets")]
+[assembly: System.Reflection.AssemblyProduct("GlassDesk Widgets")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.8.0.0")]
+
 namespace GlassDesk
 {
     public static class AppInfo

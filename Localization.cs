@@ -3467,6 +3467,26 @@ namespace GlassDesk
             cn["cfg_warn_newer_schema"] = "检测到更高版本的配置文件，已备份原件并启用只读保护，避免旧版覆盖新字段。";
             tw["cfg_warn_newer_schema"] = "偵測到更高版本的設定檔，已備份原件並啟用唯讀保護，避免舊版覆蓋新欄位。";
             en["cfg_warn_newer_schema"] = "Detected a newer config schema; backed up original and enabled read-only protection.";
+
+            // Group B updater hardening user-visible statuses
+            cn["upd_status_untrusted_mirror"] = "已拦截不受信任的镜像元数据或下载地址（需直连 GitHub 验证版本或校验和）。";
+            tw["upd_status_untrusted_mirror"] = "已攔截不受信任的鏡像中繼資料或下載網址（需直連 GitHub 驗證版本或校驗和）。";
+            en["upd_status_untrusted_mirror"] = "Blocked untrusted mirror metadata or download URL (requires direct GitHub verification).";
+            cn["upd_status_downgrade_blocked"] = "已拦截旧版本降级包，当前版本保持不变。";
+            tw["upd_status_downgrade_blocked"] = "已攔截舊版本降級包，目前版本保持不變。";
+            en["upd_status_downgrade_blocked"] = "Blocked downgrade package; current version kept safely.";
+            cn["upd_status_version_mismatch"] = "安装包内部版本号与发布标签不一致，已拒绝安装。";
+            tw["upd_status_version_mismatch"] = "安裝包內部版本號與發佈標籤不一致，已拒絕安裝。";
+            en["upd_status_version_mismatch"] = "Downloaded executable version does not match release tag; install aborted.";
+            cn["upd_status_timeout"] = "下载更新超时，已清理临时文件（30 分钟后自动重试，也可手动重试）。";
+            tw["upd_status_timeout"] = "下載更新逾時，已清理暫存檔案（30 分鐘後自動重試，也可手動重試）。";
+            en["upd_status_timeout"] = "Update download timed out and temp files were cleaned (will retry later or retry manually).";
+            cn["upd_status_busy_other"] = "另一个更新任务正在进行中，请稍候。";
+            tw["upd_status_busy_other"] = "另一個更新任務正在進行中，請稍候。";
+            en["upd_status_busy_other"] = "Another update process is already running; please wait.";
+            cn["upd_balloon_need_admin"] = "发现新版本 v{0}，因当前目录需要管理员权限，请打开设置页点击「立即检查更新」确认升级。";
+            tw["upd_balloon_need_admin"] = "發現新版本 v{0}，因目前目錄需要管理員權限，請開啟設定頁點擊「立即檢查更新」確認升級。";
+            en["upd_balloon_need_admin"] = "Version v{0} is available, but updating this folder requires admin permission. Click Check Now in Settings to proceed.";
         }
 
         private static void PutV15(

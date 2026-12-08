@@ -115,9 +115,25 @@ namespace GlassDesk
                 }
             }
 
-            if (!updateFailed)
+            // Group B2: Do NOT delete .bak until full healthy initialization finishes!
+            string curExeAtBoot = "";
+            try { curExeAtBoot = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+            PendingUpdateHealthRecord pendingUpd;
+            if (!updateFailed && AutoUpdater.RecordStartupAttemptAndCheckRollbackNeeded(curExeAtBoot, out pendingUpd))
             {
-                AutoUpdater.CleanupOldUpdateArtifacts();
+                string rbErr;
+                if (AutoUpdater.RollbackFromBackup(curExeAtBoot, out rbErr))
+                {
+                    try
+                    {
+                        ProcessStartInfo rbPsi = new ProcessStartInfo(curExeAtBoot, "--update-failed");
+                        rbPsi.UseShellExecute = true;
+                        Process.Start(rbPsi);
+                    }
+                    catch { }
+                    if (Application.Current != null) Application.Current.Shutdown();
+                    return;
+                }
             }
 
             Config = AppDataStore.Load();
@@ -261,6 +277,11 @@ namespace GlassDesk
             }
 
             bool isUpdateRestart = !string.IsNullOrEmpty(updatedFrom) || updateFailed;
+            if (!updateFailed)
+            {
+                // B2: Only mark update healthy & remove .bak AFTER config, widgets, and tray are fully up!
+                AutoUpdater.MarkUpdateHealthyAndCleanupBackup(Config);
+            }
             ScheduleSupportPromptEvaluation(isFirstInstallDone, isRepairDone, isUpdateRestart, isSilentAutostart);
         }
 
@@ -3153,6 +3174,13 @@ namespace GlassDesk
         [STAThread]
         public static void Main(string[] args)
         {
+            // Self-executable atomic update helper mode (--apply-update): avoids fragile .cmd batch scripts & TOCTOU!
+            if (args != null && args.Length >= 1 && string.Equals(args[0], "--apply-update", StringComparison.OrdinalIgnoreCase))
+            {
+                AutoUpdater.RunSelfApplyUpdateHelper(args);
+                return;
+            }
+
             // Zero-CPU single-file kernel watchdog mode (loads NO WPF assemblies, exits on clean shutdown)
             if (args != null && args.Length >= 2 && string.Equals(args[0], "--watchdog", StringComparison.OrdinalIgnoreCase))
             {
