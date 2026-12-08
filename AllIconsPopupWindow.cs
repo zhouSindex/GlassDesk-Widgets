@@ -1356,7 +1356,7 @@ namespace GlassDesk
             if (needLoop && !_renderingHooked)
             {
                 _lastRenderTime = RenderPerformance.NowSeconds;
-                CompositionTarget.Rendering += OnCompositionRendering;
+                FrameClock.Request(this, OnCompositionRendering);
                 _renderingHooked = true;
             }
             else if (!needLoop && _renderingHooked)
@@ -1369,7 +1369,7 @@ namespace GlassDesk
         {
             if (_renderingHooked)
             {
-                CompositionTarget.Rendering -= OnCompositionRendering;
+                FrameClock.Release(this);
                 _renderingHooked = false;
             }
         }

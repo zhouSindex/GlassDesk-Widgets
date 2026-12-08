@@ -103,7 +103,7 @@ namespace GlassDesk
 
             BuildUI();
             ApplyHsvImmediate(_lockedH, _lockedS, _lockedV, false);
-            CompositionTarget.Rendering += OnPickerRendering;
+            FrameClock.Request(this, OnPickerRendering);
         }
 
         private void BuildUI()
@@ -399,7 +399,7 @@ namespace GlassDesk
 
             Closed += delegate
             {
-                CompositionTarget.Rendering -= OnPickerRendering;
+                FrameClock.Release(this);
                 if (!Confirmed && _onLivePreview != null)
                 {
                     // Roll back the live desktop theme if cancelled

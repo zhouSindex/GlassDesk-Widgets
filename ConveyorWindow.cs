@@ -1272,13 +1272,13 @@ namespace GlassDesk
             };
             outerStack.Children.Add(_settingsBtn);
 
-            _chromeHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+            _chromeHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DesignTokens.MotionSlowMs) };
             _chromeHideTimer.Tick += delegate
             {
                 _chromeHideTimer.Stop();
                 if (!_isMouseOverDock) SetHoverChromeVisible(false);
             };
-            _pagePillHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1900) };
+            _pagePillHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(DesignTokens.AutoHideDelayMs) };
             _pagePillHideTimer.Tick += delegate
             {
                 _pagePillHideTimer.Stop();
@@ -1838,12 +1838,12 @@ namespace GlassDesk
             {
                 if (!_stopwatch.IsRunning) _stopwatch.Start();
                 _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
-                CompositionTarget.Rendering += OnCompositionRendering;
+                FrameClock.Request(this, OnCompositionRendering);
                 _renderingHooked = true;
             }
             else if (!need && _renderingHooked)
             {
-                CompositionTarget.Rendering -= OnCompositionRendering;
+                FrameClock.Release(this);
                 _renderingHooked = false;
             }
         }
@@ -2280,7 +2280,7 @@ namespace GlassDesk
             }
             if (_renderingHooked)
             {
-                CompositionTarget.Rendering -= OnCompositionRendering;
+                FrameClock.Release(this);
                 _renderingHooked = false;
             }
             if (_hwnd != IntPtr.Zero)
@@ -4448,8 +4448,22 @@ namespace GlassDesk
                     NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
                 }
                 DragMove();
+                // Group E4: 12 DIP edge/centerline magnetic snap (hold Shift to disable) + auto-hide taskbar clearance + relative pos
+                Rect curWa = DisplayPositionHelper.GetWorkAreaForRectDip(Left, Top, Width, Height, this);
+                bool shiftBypass = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                double sLeft, sTop;
+                DisplayPositionHelper.SnapToWorkAreaEdges(
+                    Left, Top, Width, Height, curWa, shiftBypass, DisplayPositionHelper.IsTaskbarAutoHideEnabled(),
+                    out sLeft, out sTop);
+                Left = sLeft;
+                Top = sTop;
                 _dockCfg.Left = Left;
                 _dockCfg.Top = Top;
+                double relX, relY;
+                DisplayPositionHelper.ComputeRelativePosition(Left, Top, Width, Height, curWa, out relX, out relY);
+                _dockCfg.MonitorDeviceName = DisplayPositionHelper.GetMonitorDeviceNameForRect(Left, Top, Width, Height, this);
+                _dockCfg.RelWorkX = relX;
+                _dockCfg.RelWorkY = relY;
                 AppDataStore.SaveDeferred(_config, 150);
             }
             catch
@@ -4583,13 +4597,33 @@ namespace GlassDesk
                 removeItem.Click += delegate
                 {
                     if (!TryRestoreBeforeRemove(targetItem)) return;
-                    if (!_dockCfg.ExcludedShortcutNames.Contains(targetItem.Name))
+                    int removedIdx = _dockCfg.Items.IndexOf(targetItem);
+                    string removedName = targetItem.Name ?? "";
+                    bool addedExcluded = !_dockCfg.ExcludedShortcutNames.Contains(removedName);
+                    if (addedExcluded)
                     {
-                        _dockCfg.ExcludedShortcutNames.Add(targetItem.Name);
+                        _dockCfg.ExcludedShortcutNames.Add(removedName);
                     }
                     _dockCfg.Items.Remove(targetItem);
                     AppDataStore.Save(_config);
                     RebuildTrackPreservingScroll();
+
+                    // Group E3: 5-second G4 Undo Toast after removing an icon from Conveyor!
+                    DesignTokens.ShowToast(
+                        L.F("undo_toast_removed", removedName),
+                        L.T("undo_toast_btn"),
+                        delegate
+                        {
+                            if (!_dockCfg.Items.Contains(targetItem))
+                            {
+                                int ins = Math.Max(0, Math.Min(_dockCfg.Items.Count, removedIdx));
+                                _dockCfg.Items.Insert(ins, targetItem);
+                                if (addedExcluded) _dockCfg.ExcludedShortcutNames.Remove(removedName);
+                                AppDataStore.Save(_config);
+                                RebuildTrackPreservingScroll();
+                            }
+                        },
+                        5000);
                 };
                 menu.Items.Add(removeItem);
                 menu.Items.Add(new Separator());

@@ -85,6 +85,7 @@ namespace GlassDesk
         {
             try
             {
+                if (ShellNotificationGuard.IsUserBusyOrFullscreen()) return;
                 double vol = RenderPerformance.EffectiveAudioVolume;
                 if (vol <= 0.001) return;
                 byte[] wav;
@@ -3215,6 +3216,8 @@ namespace GlassDesk
             }
         }
 
+        private static DateTime _creeperArmExpiryUtc = DateTime.MinValue;
+
         public static void LaunchCreeperBlast(
             double originScreenXDip, double originScreenYDip,
             List<BlastIconSnapshot> snapshots,
@@ -3226,10 +3229,24 @@ namespace GlassDesk
                 if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
                 return;
             }
-            if (RenderPerformance.AvoidFullscreenFocus && NativeMethods.IsAnyMonitorOccupiedByFullscreenApp())
+            if (ShellNotificationGuard.IsUserBusyOrFullscreen())
             {
                 if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
                 return;
+            }
+            // Group E3: First-click misclick confirmation (remembers user confirmation once accepted)
+            if (fs != null && !fs.CreeperClickConfirmed)
+            {
+                DateTime now = DateTime.UtcNow;
+                if (now > _creeperArmExpiryUtc)
+                {
+                    _creeperArmExpiryUtc = now.AddSeconds(6.0);
+                    if (onRestoreIcons != null) { try { onRestoreIcons(); } catch { } }
+                    DesignTokens.ShowToast(L.T("creeper_confirm_toast"), null, null, 5500);
+                    return;
+                }
+                fs.CreeperClickConfirmed = true;
+                _creeperArmExpiryUtc = DateTime.MinValue;
             }
             CancelActiveImmediately();
             FestivalEasterEggStageWindow win = new FestivalEasterEggStageWindow(
@@ -3245,7 +3262,7 @@ namespace GlassDesk
         {
             FestivalSettings fs = FestivalEngine.EffectiveSettings;
             if (fs != null && !fs.EasterEggsEnabled) return;
-            if (RenderPerformance.AvoidFullscreenFocus && NativeMethods.IsAnyMonitorOccupiedByFullscreenApp()) return;
+            if (ShellNotificationGuard.IsUserBusyOrFullscreen()) return;
             CancelActiveImmediately();
             FestivalEasterEggStageWindow win = new FestivalEasterEggStageWindow(
                 kind, originScreenXDip, originScreenYDip, null, null);
@@ -3630,7 +3647,7 @@ namespace GlassDesk
             _sw = Stopwatch.StartNew();
             _lastSec = 0.0;
             _running = true;
-            CompositionTarget.Rendering += OnRenderTick;
+            FrameClock.Request(this, OnRenderTick);
         }
 
         private void OnStageMouseMove(object sender, MouseEventArgs e)
@@ -3987,7 +4004,7 @@ namespace GlassDesk
         private void ForceFinishAndClose()
         {
             _running = false;
-            CompositionTarget.Rendering -= OnRenderTick;
+            FrameClock.Release(this);
             RestoreHostIconsOnce();
             if (_active == this) _active = null;
             try { Close(); } catch { }
@@ -3996,7 +4013,7 @@ namespace GlassDesk
         private void OnStageClosed(object sender, EventArgs e)
         {
             _running = false;
-            CompositionTarget.Rendering -= OnRenderTick;
+            FrameClock.Release(this);
             RestoreHostIconsOnce();
             if (_active == this) _active = null;
         }

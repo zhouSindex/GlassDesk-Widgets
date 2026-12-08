@@ -3886,16 +3886,25 @@ namespace GlassDesk
             }
 
             int pct = GetEffectiveOpacityPercent(state);
+            bool highContrast = false;
+            try { highContrast = SystemParameters.HighContrast; } catch { }
+            if (highContrast)
+            {
+                MediaColor hcBg = System.Windows.SystemColors.WindowColor;
+                r = hcBg.R; g = hcBg.G; b = hcBg.B;
+                pct = 100;
+            }
             string borderMode = state.BorderMode ?? "normal";
             string borderHex = state.BorderCustomHex ?? "#FFFFFF";
             int featherBlend = Math.Max(0, Math.Min(100, state.FeatherBlend));
-            bool isLiquid = IsLiquidMaterial(state);
+            bool isLiquid = !highContrast && IsLiquidMaterial(state);
             bool smoothMode = RenderPerformance.AllowStaticGlassOnly;
 
             string cacheKey = string.Concat(
                 r.ToString(), ",", g.ToString(), ",", b.ToString(), "|",
                 pct.ToString(), "|", borderMode, "|", borderHex, "|",
-                featherBlend.ToString(), "|", festKey, "|", isLiquid ? "L" : "F", "|", smoothMode ? "1" : "0");
+                featherBlend.ToString(), "|", festKey, "|", isLiquid ? "L" : "F", "|", smoothMode ? "1" : "0",
+                highContrast ? "|HC" : "");
 
             ResolvedGlassStyle cached;
             if (_styleCache.TryGetValue(cacheKey, out cached))

@@ -86,8 +86,7 @@ namespace GlassDesk
         private bool _isPotentialDragOut = false;
         private StoredEntry _dragOutEntry = null;
 
-        private FileSystemWatcher _watcher;
-        private DispatcherTimer _reloadDebounceTimer;
+        private FileWatcherCoalescer _watcherCoalescer;
         private DispatcherTimer _zOrderTimer;
         private bool _isContextMenuOpen = false;
         private bool _allowClose = false;
@@ -316,12 +315,12 @@ namespace GlassDesk
             {
                 if (!_stopwatch.IsRunning) _stopwatch.Start();
                 _lastFrameTime = _stopwatch.Elapsed.TotalSeconds;
-                CompositionTarget.Rendering += OnCompositionRendering;
+                FrameClock.Request(this, OnCompositionRendering);
                 _renderingHooked = true;
             }
             else if (!need && _renderingHooked)
             {
-                CompositionTarget.Rendering -= OnCompositionRendering;
+                FrameClock.Release(this);
                 _renderingHooked = false;
             }
         }
@@ -1319,15 +1318,14 @@ namespace GlassDesk
                 _edgeMonitorTimer.Stop();
                 _edgeMonitorTimer = null;
             }
-            if (_watcher != null)
+            if (_watcherCoalescer != null)
             {
-                _watcher.EnableRaisingEvents = false;
-                _watcher.Dispose();
-                _watcher = null;
+                _watcherCoalescer.Dispose();
+                _watcherCoalescer = null;
             }
             if (_renderingHooked)
             {
-                CompositionTarget.Rendering -= OnCompositionRendering;
+                FrameClock.Release(this);
                 _renderingHooked = false;
             }
             if (_hwnd != IntPtr.Zero)
@@ -1842,34 +1840,24 @@ namespace GlassDesk
 
         private void SetupWatcher()
         {
-            _reloadDebounceTimer = new DispatcherTimer();
-            _reloadDebounceTimer.Interval = TimeSpan.FromMilliseconds(220);
-            _reloadDebounceTimer.Tick += delegate { _reloadDebounceTimer.Stop(); ReloadItems(); };
-
-            try
+            // Group E5: 300ms debounced FileSystemWatcher batch coalescer (64KB buffer + overflow full rescan)
+            if (_watcherCoalescer != null)
             {
-                AppDataStore.EnsureDirectory(_boxCfg.StoragePath);
-                _watcher = new FileSystemWatcher(_boxCfg.StoragePath);
-                _watcher.IncludeSubdirectories = false;
-                _watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite;
-                FileSystemEventHandler onFs = delegate { ScheduleReload(); };
-                RenamedEventHandler onRen = delegate { ScheduleReload(); };
-                _watcher.Created += onFs;
-                _watcher.Deleted += onFs;
-                _watcher.Renamed += onRen;
-                _watcher.EnableRaisingEvents = true;
+                _watcherCoalescer.Dispose();
+                _watcherCoalescer = null;
             }
-            catch
+            _watcherCoalescer = new FileWatcherCoalescer(300, delegate(bool fullRescan, int count)
             {
-            }
+                ScheduleReload();
+            });
+            _watcherCoalescer.StartWatching(_boxCfg.StoragePath);
         }
 
         private void ScheduleReload()
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
-                _reloadDebounceTimer.Stop();
-                _reloadDebounceTimer.Start();
+                ReloadItems();
             }));
         }
 

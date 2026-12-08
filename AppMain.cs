@@ -56,7 +56,6 @@ namespace GlassDesk
         private Forms.ContextMenuStrip _trayMenu;
         private System.Windows.Threading.DispatcherTimer _taskbarDebounceTimer;
         private string _pendingTaskbarHex = null;
-        private System.Windows.Threading.DispatcherTimer _starryPhaseTimer;
         private System.Windows.Threading.DispatcherTimer _fullscreenMonitorTimer;
         private System.Windows.Threading.DispatcherTimer _displayRecoverTimer;
         private bool _systemEventsHooked = false;
@@ -136,6 +135,9 @@ namespace GlassDesk
                 }
             }
 
+            // Group E4: Self-repair HKCU Run startup path if portable exe was moved to a new directory
+            DisplayPositionHelper.EnsureAutostartRegistryPathUpToDate(curExeAtBoot);
+
             Config = AppDataStore.Load();
             FestivalEngine.ActiveSettings = Config.Festival;
             RenderPerformance.ApplySettings(Config.Performance);
@@ -144,26 +146,50 @@ namespace GlassDesk
             {
                 string curExe = "";
                 try { curExe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
-                SetupWizardWindow wiz = new SetupWizardWindow(Config, curExe, false, false);
-                bool? wizRes = wiz.ShowDialog();
-                if (wizRes == true && wiz.CompletedSuccessfully)
+                QuickFirstRunWizardWindow quickWiz = new QuickFirstRunWizardWindow(Config);
+                bool? qRes = quickWiz.ShowDialog();
+                if (qRes == true && quickWiz.CompletedSuccessfully)
                 {
-                    if (wiz.ShouldLaunchInstalledTarget && !string.IsNullOrEmpty(wiz.InstalledTargetExePath))
-                    {
-                        try
-                        {
-                            ProcessStartInfo psi = new ProcessStartInfo(wiz.InstalledTargetExePath, "--first-install-done");
-                            psi.UseShellExecute = true;
-                            Process.Start(psi);
-                        }
-                        catch { }
-                        if (Application.Current != null) Application.Current.Shutdown();
-                        return;
-                    }
-                    Config = AppDataStore.Load();
+                    // Group E4: Self-repair HKCU Run startup path if portable exe was moved to a new directory
+            DisplayPositionHelper.EnsureAutostartRegistryPathUpToDate(curExeAtBoot);
+
+            Config = AppDataStore.Load();
                     FestivalEngine.ActiveSettings = Config.Festival;
                     RenderPerformance.ApplySettings(Config.Performance);
                     isFirstInstallDone = true;
+                }
+                else if (quickWiz.RequestedFullWizard)
+                {
+                    SetupWizardWindow wiz = new SetupWizardWindow(Config, curExe, false, false);
+                    bool? wizRes = wiz.ShowDialog();
+                    if (wizRes == true && wiz.CompletedSuccessfully)
+                    {
+                        if (wiz.ShouldLaunchInstalledTarget && !string.IsNullOrEmpty(wiz.InstalledTargetExePath))
+                        {
+                            try
+                            {
+                                ProcessStartInfo psi = new ProcessStartInfo(wiz.InstalledTargetExePath, "--first-install-done");
+                                psi.UseShellExecute = true;
+                                Process.Start(psi);
+                            }
+                            catch (Exception ex) { AppLog.Swallow(ex, "App.LaunchInstalled"); }
+                            if (Application.Current != null) Application.Current.Shutdown();
+                            return;
+                        }
+                        // Group E4: Self-repair HKCU Run startup path if portable exe was moved to a new directory
+            DisplayPositionHelper.EnsureAutostartRegistryPathUpToDate(curExeAtBoot);
+
+            Config = AppDataStore.Load();
+                        FestivalEngine.ActiveSettings = Config.Festival;
+                        RenderPerformance.ApplySettings(Config.Performance);
+                        isFirstInstallDone = true;
+                    }
+                    else
+                    {
+                        if (Config.Dock != null) Config.Dock.AutoCollectAndRestoreDesktop = false;
+                        Config.Initialized = true;
+                        AppDataStore.Save(Config);
+                    }
                 }
                 else
                 {
@@ -471,6 +497,7 @@ namespace GlassDesk
                     SystemEvents.PowerModeChanged += OnSystemPowerModeChanged;
                     SystemEvents.DisplaySettingsChanged += OnSystemDisplaySettingsChanged;
                     SystemEvents.UserPreferenceChanged += OnSystemUserPreferenceChanged;
+                    SystemEvents.TimeChanged += OnSystemTimeChanged;
                     _systemEventsHooked = true;
                 }
                 catch { }
@@ -524,6 +551,7 @@ namespace GlassDesk
                     SystemEvents.PowerModeChanged -= OnSystemPowerModeChanged;
                     SystemEvents.DisplaySettingsChanged -= OnSystemDisplaySettingsChanged;
                     SystemEvents.UserPreferenceChanged -= OnSystemUserPreferenceChanged;
+                    SystemEvents.TimeChanged -= OnSystemTimeChanged;
                 }
                 catch { }
                 _systemEventsHooked = false;
@@ -551,9 +579,15 @@ namespace GlassDesk
             if (e == null) return;
             if (e.Mode == PowerModes.StatusChange || e.Mode == PowerModes.Resume)
             {
+                bool resumed = (e.Mode == PowerModes.Resume);
                 BeginInvokeUI(delegate
                 {
                     RenderPerformance.RefreshBatteryStatus();
+                    if (resumed)
+                    {
+                        EvaluateStarryAndFestivalBoundary();
+                        ScheduleNextDayNightCheck();
+                    }
                     if (_settingsWin != null && _settingsWin.IsVisible)
                     {
                         _settingsWin.RefreshRuntimeStatusOnly();
@@ -565,6 +599,15 @@ namespace GlassDesk
         private void OnSystemDisplaySettingsChanged(object sender, EventArgs e)
         {
             BeginInvokeUI(ScheduleMonitorRecovery);
+        }
+
+        private void OnSystemTimeChanged(object sender, EventArgs e)
+        {
+            BeginInvokeUI(delegate
+            {
+                EvaluateStarryAndFestivalBoundary();
+                ScheduleNextDayNightCheck();
+            });
         }
 
         private void OnSystemUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -1451,42 +1494,50 @@ namespace GlassDesk
         {
             _lastObservedStarryDay = StarryThemeRenderer.IsCurrentDay();
             _lastObservedAutoFestKey = FestivalEngine.ResolveActiveFestivalKey(Config != null ? Config.Festival : null) ?? "none";
-            if (_starryPhaseTimer != null) return;
-            _starryPhaseTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background);
-            _starryPhaseTimer.Interval = TimeSpan.FromSeconds(60);
-            _starryPhaseTimer.Tick += delegate
+            // Group E5: Exact 06:00 / 18:00 wall-clock alarm via unified AppScheduler (replaces 60s polling!)
+            ScheduleNextDayNightCheck();
+        }
+
+        private void ScheduleNextDayNightCheck()
+        {
+            TimeSpan delay = AppScheduler.ComputeNextDayNightDelay(DateTime.Now);
+            AppScheduler.ScheduleOnce("starry_day_night", delay, delegate
             {
-                // Strictly read APPLIED Config.Festival; avoid overwriting active SettingsWindow desktop preview
-                if (FestivalEngine.PreviewSettings != null) return;
-                FestivalEngine.ActiveSettings = Config.Festival;
-                bool changed = false;
-                if (StarryThemeRenderer.IsStarryActive())
+                EvaluateStarryAndFestivalBoundary();
+                ScheduleNextDayNightCheck();
+            });
+        }
+
+        private void EvaluateStarryAndFestivalBoundary()
+        {
+            if (Config == null || FestivalEngine.PreviewSettings != null) return;
+            FestivalEngine.ActiveSettings = Config.Festival;
+            bool changed = false;
+            if (StarryThemeRenderer.IsStarryActive())
+            {
+                bool nowDay = StarryThemeRenderer.IsCurrentDay();
+                if (nowDay != _lastObservedStarryDay)
                 {
-                    bool nowDay = StarryThemeRenderer.IsCurrentDay();
-                    if (nowDay != _lastObservedStarryDay)
-                    {
-                        _lastObservedStarryDay = nowDay;
-                        changed = true;
-                    }
-                }
-                string curAutoKey = FestivalEngine.ResolveActiveFestivalKey(Config.Festival) ?? "none";
-                if (!string.Equals(curAutoKey, _lastObservedAutoFestKey, StringComparison.OrdinalIgnoreCase))
-                {
-                    _lastObservedAutoFestKey = curAutoKey;
+                    _lastObservedStarryDay = nowDay;
                     changed = true;
                 }
-                if (!changed) return;
-                ThemeEngine.ClearStyleCache();
-                ApplyThemeToAllDocks();
-                if (_boxWin != null) _boxWin.ApplyTheme();
-                if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar)
-                {
-                    ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
-                }
-                UpdateTrayIconColor();
-                if (_settingsWin != null && _settingsWin.IsVisible) _settingsWin.RefreshRuntimeStatusOnly();
-            };
-            _starryPhaseTimer.Start();
+            }
+            string curAutoKey = FestivalEngine.ResolveActiveFestivalKey(Config.Festival) ?? "none";
+            if (!string.Equals(curAutoKey, _lastObservedAutoFestKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastObservedAutoFestKey = curAutoKey;
+                changed = true;
+            }
+            if (!changed) return;
+            ThemeEngine.ClearStyleCache();
+            ApplyThemeToAllDocks();
+            if (_boxWin != null) _boxWin.ApplyTheme();
+            if (Config.GlobalTheme != null && Config.GlobalTheme.SyncTaskbar)
+            {
+                ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
+            }
+            UpdateTrayIconColor();
+            if (_settingsWin != null && _settingsWin.IsVisible) _settingsWin.RefreshRuntimeStatusOnly();
         }
 
         public void OpenSettingsWindow(int initialTab)
@@ -2450,11 +2501,7 @@ namespace GlassDesk
             {
                 Updater.StopScheduler();
             }
-            if (_starryPhaseTimer != null)
-            {
-                _starryPhaseTimer.Stop();
-                _starryPhaseTimer = null;
-            }
+            AppScheduler.CancelAll();
             StopSystemRuntimeMonitors();
             if (forUpdateRestart)
             {
