@@ -122,12 +122,12 @@ namespace GlassDesk
             double h = ActualHeight;
             if (w < 120.0 || h < 120.0) return;
 
-            // 1) Delicate upper-left & mirrored upper-right 4-color heterofire flame trim along title strip
+            // 1) Delicate upper-left Cyan-Blue to upper-right Crimson-Red trim along title strip
             LinearGradientBrush topTrimGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
             byte trimA = BtthPalette.ClampByte(0.76 * _opacityScale * 255.0);
-            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.02, trimA), 0.00));
-            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.38, trimA), 0.50));
-            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.76, trimA), 1.00));
+            topTrimGrad.GradientStops.Add(new GradientStop(Color.FromArgb(trimA, 16, 208, 255), 0.00));
+            topTrimGrad.GradientStops.Add(new GradientStop(Color.FromArgb(trimA, 255, 168, 72), 0.50));
+            topTrimGrad.GradientStops.Add(new GradientStop(Color.FromArgb(trimA, 248, 42, 24), 1.00));
             topTrimGrad.Freeze();
             Pen goldCornerPen = new Pen(topTrimGrad, 1.25) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             StreamGeometry upperGeo = new StreamGeometry();

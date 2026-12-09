@@ -250,6 +250,7 @@ namespace GlassDesk
         private bool ShouldTickThemeAnimations()
         {
             if (_isFullscreenSuppressed || RenderPerformance.IsPausedForLock) return false;
+            if (FestivalEngine.IsBtthActive() && !RenderPerformance.AllowStaticGlassOnly) return true;
             if (RenderPerformance.AllowAmbientParticles) return true;
             if (RenderPerformance.AllowInteractiveThemeAnim)
             {

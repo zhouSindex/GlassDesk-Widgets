@@ -296,19 +296,30 @@ namespace GlassDesk
                 hotPt.Freeze();
                 dc.DrawEllipse(hotPt, null, new Point(dropX, dropY + dropR * 0.12), Math.Max(0.9, dropR * 0.42), Math.Max(0.9, dropR * 0.42));
 
-                // 4. Tiny tasteful rising golden micro-embers (4 crisp wisps)
+                // 4. Lively rising Cyan-Blue, Crimson-Red & Molten-Gold sparks around the hovered icon!
                 if (!_reducedMotion)
                 {
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 10; i++)
                     {
-                        double life = (SparkSeedsB[i] + t * (0.65 + 0.35 * SparkSeedsA[i])) % 1.0;
+                        double life = (SparkSeedsB[i] + t * (0.85 + 0.55 * SparkSeedsA[i])) % 1.0;
                         double fade = Math.Sin(Math.PI * life);
-                        if (fade <= 0.08) continue;
-                        double sx = cx + (SparkSeedsA[i] - 0.5) * rx * 1.45 + Math.Sin(t * 2.8 + i * 2.0) * 2.2;
-                        double sy = orbitY - life * (h * 0.36);
-                        SolidColorBrush eb = new SolidColorBrush(Color.FromArgb(ClampByte(205.0 * fade), 255, 208, 112));
+                        if (fade <= 0.06) continue;
+                        double lane = (SparkSeedsA[i] - 0.5) * 2.0;
+                        double sx = cx + lane * rx * 0.92 + Math.Sin(t * 4.2 + i * 2.1 + life * 5.0) * 3.2;
+                        double sy = orbitY - life * (h * 0.52);
+                        double sr = (0.95 + 0.95 * SparkSeedsB[i]) * (0.5 + 0.5 * (1.0 - life));
+                        Color ec = BtthDynamicFlameEngine.SampleDualFlameColor((lane + 1.0) * 0.5, 0.72, ClampByte(235.0 * fade));
+                        if (sr >= 1.3)
+                        {
+                            RadialGradientBrush eh = new RadialGradientBrush(
+                                Color.FromArgb(ClampByte(120.0 * fade), ec.R, ec.G, ec.B),
+                                Color.FromArgb(0, ec.R, ec.G, ec.B));
+                            eh.Freeze();
+                            dc.DrawEllipse(eh, null, new Point(sx, sy), sr * 2.6, sr * 2.6);
+                        }
+                        SolidColorBrush eb = new SolidColorBrush(ec);
                         eb.Freeze();
-                        dc.DrawEllipse(eb, null, new Point(sx, sy), 0.95, 0.95);
+                        dc.DrawEllipse(eb, null, new Point(sx, sy), sr, sr);
                     }
                 }
 
@@ -324,16 +335,14 @@ namespace GlassDesk
                 double cy = h * 0.62;
                 double maxDist = Math.Max(w, h) * 0.52;
 
-                for (int i = 0; i < 10; i++)
+                for (int i = 0; i < 12; i++)
                 {
-                    double ang = (i / 10.0) * Math.PI * 2.0 + SparkSeedsA[i] * 0.4;
-                    double dist = (5.0 + maxDist * (0.52 + 0.48 * SparkSeedsB[i])) * ease;
+                    double ang = (i / 12.0) * Math.PI * 2.0 + SparkSeedsA[i] * 0.4;
+                    double dist = (5.0 + maxDist * (0.58 + 0.48 * SparkSeedsB[i])) * ease;
                     double px = cx + Math.Cos(ang) * dist;
-                    double py = cy + Math.Sin(ang) * dist * 0.72 - 7.0 * ease;
-                    double sr = (1.05 + 1.15 * SparkSeedsB[i]) * (1.0 - 0.45 * u);
-                    Color bc = (i % 3 == 0)
-                        ? Color.FromArgb(ClampByte(235.0 * fade), 108, 208, 255)
-                        : Color.FromArgb(ClampByte(245.0 * fade), 255, 198, 92);
+                    double py = cy + Math.Sin(ang) * dist * 0.76 - 9.0 * ease;
+                    double sr = (1.25 + 1.35 * SparkSeedsB[i]) * (1.0 - 0.45 * u);
+                    Color bc = BtthDynamicFlameEngine.SampleDualFlameColor((Math.Cos(ang) + 1.0) * 0.5, 0.72, ClampByte(248.0 * fade));
                     SolidColorBrush br = new SolidColorBrush(bc);
                     br.Freeze();
                     dc.DrawEllipse(br, null, new Point(px, py), sr, sr);

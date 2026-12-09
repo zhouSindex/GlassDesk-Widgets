@@ -445,46 +445,54 @@ namespace GlassDesk
                         double pr, pg, pb;
                         if (sp.Style == 0)
                         {
-                            // Deep velvety twilight-sapphire outer petals with warm glowing apricot underside near heart!
-                            double tipMix = Smooth(0.18, 0.72, u);
-                            double baseR = Lerp(0.96, 0.16, tipMix);
-                            double baseG = Lerp(0.54, 0.28, tipMix);
-                            double baseB = Lerp(0.32, 0.72, tipMix);
-                            double shade = (0.50 + 0.50 * Smooth(0.18, 0.90, b)) * (0.78 + 0.36 * veins);
-                            pr = baseR * shade + 0.38 * heartWarmth + 0.24 * edgeRim * Lerp(1.00, 0.46, tipMix) + 0.12 * midRib;
-                            pg = baseG * shade + 0.22 * heartWarmth + 0.30 * edgeRim * Lerp(0.74, 0.68, tipMix) + 0.18 * midRib;
-                            pb = baseB * shade + 0.06 * heartWarmth + 0.48 * edgeRim * Lerp(0.50, 0.98, tipMix) + 0.34 * midRib;
+                            // Outer petals: vivid Cyan-Blue on left petals transitioning to deep Crimson-Violet/Sapphire tips on right!
+                            double sideRed = Smooth(-0.15, 0.75, nx);
+                            double tipMix = Smooth(0.18, 0.74, u);
+                            double coolR = Lerp(0.28, 0.06, tipMix);
+                            double coolG = Lerp(0.72, 0.62, tipMix);
+                            double coolB = Lerp(0.96, 1.00, tipMix);
+                            double warmR = Lerp(0.98, 0.72, tipMix);
+                            double warmG = Lerp(0.26, 0.14, tipMix);
+                            double warmB = Lerp(0.18, 0.36, tipMix);
+                            double baseR = Lerp(coolR, warmR, sideRed * 0.78);
+                            double baseG = Lerp(coolG, warmG, sideRed * 0.78);
+                            double baseB = Lerp(coolB, warmB, sideRed * 0.78);
+                            double shade = (0.50 + 0.50 * Smooth(0.18, 0.90, b)) * (0.80 + 0.36 * veins);
+                            pr = baseR * shade + 0.34 * heartWarmth + 0.28 * edgeRim * Lerp(0.32, 1.00, sideRed) + 0.12 * midRib;
+                            pg = baseG * shade + 0.18 * heartWarmth + 0.34 * edgeRim * Lerp(0.92, 0.36, sideRed) + 0.18 * midRib;
+                            pb = baseB * shade + 0.08 * heartWarmth + 0.44 * edgeRim * Lerp(1.00, 0.28, sideRed) + 0.24 * midRib;
                         }
                         else if (sp.Style == 1)
                         {
-                            // Mid-cupped petals: glowing molten-apricot/tangerine belly blending up into velvety royal-blue/violet tips!
-                            double tipMix = Smooth(0.42, 0.90, u);
+                            // Mid-cupped petals: Cyan-Blue sheen on left, fiery Crimson-Red on right!
+                            double sideRed = Smooth(-0.35, 0.55, nx);
+                            double tipMix = Smooth(0.38, 0.90, u);
                             double shade = (0.58 + 0.44 * veins) * (0.84 + 0.24 * Smooth(0.30, 0.95, b));
-                            double baseR = Lerp(1.04, 0.20, tipMix);
-                            double baseG = Lerp(0.48, 0.30, tipMix);
-                            double baseB = Lerp(0.14, 0.78, tipMix);
-                            pr = baseR * shade + 0.42 * heartWarmth + 0.30 * edgeRim * Lerp(1.00, 0.50, tipMix) + 0.18 * midRib;
-                            pg = baseG * shade + 0.24 * heartWarmth + 0.22 * edgeRim * Lerp(0.68, 0.66, tipMix) + 0.14 * midRib;
-                            pb = baseB * shade + 0.06 * heartWarmth + 0.40 * edgeRim * Lerp(0.28, 0.98, tipMix) + 0.22 * midRib;
+                            double baseR = Lerp(Lerp(0.18, 0.08, tipMix), Lerp(1.04, 0.86, tipMix), sideRed);
+                            double baseG = Lerp(Lerp(0.68, 0.72, tipMix), Lerp(0.24, 0.16, tipMix), sideRed);
+                            double baseB = Lerp(Lerp(0.96, 1.00, tipMix), Lerp(0.12, 0.20, tipMix), sideRed);
+                            pr = baseR * shade + 0.44 * heartWarmth + 0.30 * edgeRim * Lerp(0.38, 1.00, sideRed) + 0.16 * midRib;
+                            pg = baseG * shade + 0.22 * heartWarmth + 0.26 * edgeRim * Lerp(0.92, 0.42, sideRed) + 0.14 * midRib;
+                            pb = baseB * shade + 0.06 * heartWarmth + 0.36 * edgeRim * Lerp(1.00, 0.22, sideRed) + 0.16 * midRib;
                         }
                         else if (sp.Style == 2)
                         {
-                            // Inner molten petals: luminous incandescent molten-tangerine -> bright amber-gold heart!
-                            double tipMix = Smooth(0.54, 0.98, u);
+                            // Inner molten petals: blazing Crimson-Red -> Fiery Scarlet-Orange -> Molten Gold heart!
+                            double tipMix = Smooth(0.50, 0.98, u);
                             double fireTex = (0.64 + 0.48 * veins + 0.18 * fLow) * cupDark;
-                            pr = Lerp(1.18, 0.74, tipMix) * fireTex + 0.44 * heartWarmth + 0.24 * edgeRim;
-                            pg = Lerp(0.62, 0.26, tipMix) * fireTex + 0.32 * heartWarmth + 0.18 * edgeRim + 0.22 * midRib;
-                            pb = Lerp(0.12, 0.22, tipMix) * fireTex + 0.10 * heartWarmth + 0.14 * edgeRim;
+                            pr = Lerp(1.18, 0.92, tipMix) * fireTex + 0.44 * heartWarmth + 0.26 * edgeRim;
+                            pg = Lerp(0.46, 0.16, tipMix) * fireTex + 0.30 * heartWarmth + 0.16 * edgeRim + 0.22 * midRib;
+                            pb = Lerp(0.08, 0.10, tipMix) * fireTex + 0.08 * heartWarmth + 0.10 * edgeRim;
                         }
                         else
                         {
-                            // Front-center signature velvety deep indigo-violet petal with blazing molten-gold flame crack up center!
+                            // Front-center velvety crimson-indigo heart petal with blazing molten core crack!
                             double edgeDark = Smooth(0.30, 0.86, b) * Smooth(0.14, 0.78, u);
-                            double centerFlame = Gauss(b, 0.34) * (0.72 + 0.58 * veins) * Smooth(0.98, 0.14, u);
+                            double centerFlame = Gauss(b, 0.36) * (0.76 + 0.58 * veins) * Smooth(0.98, 0.14, u);
                             double fireTex = 0.68 + 0.44 * veins;
-                            pr = Lerp(1.04, 0.24, edgeDark) * fireTex + 0.68 * centerFlame + 0.42 * heartWarmth + 0.24 * edgeRim;
-                            pg = Lerp(0.50, 0.18, edgeDark) * fireTex + 0.42 * centerFlame + 0.28 * heartWarmth + 0.14 * edgeRim;
-                            pb = Lerp(0.14, 0.46, edgeDark) * fireTex + 0.08 * centerFlame + 0.08 * heartWarmth + 0.30 * edgeRim;
+                            pr = Lerp(1.06, 0.42, edgeDark) * fireTex + 0.70 * centerFlame + 0.42 * heartWarmth + 0.24 * edgeRim;
+                            pg = Lerp(0.36, 0.12, edgeDark) * fireTex + 0.38 * centerFlame + 0.26 * heartWarmth + 0.14 * edgeRim;
+                            pb = Lerp(0.10, 0.24, edgeDark) * fireTex + 0.08 * centerFlame + 0.08 * heartWarmth + 0.18 * edgeRim;
                         }
 
                         // Opaque-leaning painterly over-blend so overlapping petals keep crisp 3D contrast instead of adding to white!
@@ -498,27 +506,16 @@ namespace GlassDesk
                 });
             }
 
-            // 3. Signature slender organic flame tendrils matching reference image!
-            // 3a) Iconic tall, slender S-curved MOLTEN-TANGERINE flame plume spiraling upward off the upper-right petal!
+            // 3. Tendrils are now rendered LIVE at 30 FPS in BtthDockedDecorElement so they genuinely writhe & burn!
+            // Keep only soft base glow roots on far-left cyan & upper-right red petals to blend seamlessly with live plumes.
             PaintCurvedTendril(rBuf, gBuf, bBuf, aBuf, pxW, pxH, ox, oy, scaleX, scaleY,
-                0.50, 0.90, 0.72, 1.12, 0.86, 1.36, 0.52, 1.60,
-                0.046, 0.005, 1.15,
-                0.96, 0.42, 0.10, 0.92, 0.56, 0.18, 0.036, 31.4);
-            // Delicate secondary warm-copper wisp curling off mid-right
+                0.48, 0.86, 0.58, 0.98, 0.64, 1.06, 0.60, 1.14,
+                0.042, 0.012, 0.75,
+                0.98, 0.24, 0.10, 1.00, 0.52, 0.16, 0.024, 31.4);
             PaintCurvedTendril(rBuf, gBuf, bBuf, aBuf, pxW, pxH, ox, oy, scaleX, scaleY,
-                0.76, 0.64, 1.02, 0.78, 1.18, 0.94, 1.12, 1.10,
-                0.024, 0.005, 0.76,
-                0.88, 0.44, 0.14, 0.94, 0.52, 0.18, 0.028, 38.2);
-            // 3b) Sweeping far-left wispy twilight-sapphire curling tail (exact match to far-left of reference lotus!)
-            PaintCurvedTendril(rBuf, gBuf, bBuf, aBuf, pxW, pxH, ox, oy, scaleX, scaleY,
-                -1.26, 0.24, -1.44, 0.30, -1.56, 0.44, -1.68, 0.60,
-                0.036, 0.006, 0.86,
-                0.28, 0.46, 0.92, 0.36, 0.54, 0.96, 0.026, 42.7);
-            // Subtle upper-left blue flame tip wisp
-            PaintCurvedTendril(rBuf, gBuf, bBuf, aBuf, pxW, pxH, ox, oy, scaleX, scaleY,
-                -1.12, 0.68, -1.20, 0.82, -1.22, 0.94, -1.24, 1.06,
-                0.022, 0.004, 0.72,
-                0.22, 0.54, 0.98, 0.36, 0.66, 1.00, 0.022, 49.1);
+                -1.24, 0.24, -1.36, 0.28, -1.44, 0.36, -1.50, 0.44,
+                0.036, 0.010, 0.75,
+                0.08, 0.74, 1.00, 0.38, 0.94, 1.00, 0.022, 42.7);
 
             // 4. Concentrated incandescent golden star-heart ONLY at the base point (0, 0.03) + gentle downward dock bounce!
             Parallel.For(0, pxH, delegate(int py)
@@ -546,350 +543,6 @@ namespace GlassDesk
             });
 
             return CommitPremultipliedBitmap(rBuf, gBuf, bBuf, aBuf, pxW, pxH, dpi);
-        }
-
-        // ==================== 2. SLEEK LONG-WAVELENGTH BRAIDED SILK-FLAME BORDER ====================
-
-        private static void EvalBorderColor(double normX, out double cr, out double cg, out double cb)
-        {
-            // Deeply saturated reference color flow (rich sapphire-cyan left -> twilight indigo -> rich molten burnt-amber right!)
-            double x = Clamp01(normX);
-            if (x < 0.14)
-            {
-                double u = x / 0.14;
-                cr = Lerp(0.14, 0.12, u);
-                cg = Lerp(0.66, 0.44, u);
-                cb = Lerp(1.00, 0.98, u);
-            }
-            else if (x < 0.35)
-            {
-                double u = (x - 0.14) / 0.21;
-                cr = Lerp(0.12, 0.44, u);
-                cg = Lerp(0.44, 0.36, u);
-                cb = Lerp(0.98, 0.86, u);
-            }
-            else if (x < 0.56)
-            {
-                double u = (x - 0.35) / 0.21;
-                cr = Lerp(0.44, 0.96, u);
-                cg = Lerp(0.36, 0.52, u);
-                cb = Lerp(0.86, 0.18, u);
-            }
-            else if (x < 0.82)
-            {
-                double u = (x - 0.56) / 0.26;
-                cr = Lerp(0.96, 0.94, u);
-                cg = Lerp(0.52, 0.46, u);
-                cb = Lerp(0.18, 0.12, u);
-            }
-            else
-            {
-                double u = (x - 0.82) / 0.18;
-                cr = Lerp(0.94, 0.98, u);
-                cg = Lerp(0.46, 0.52, u);
-                cb = Lerp(0.12, 0.14, u);
-            }
-        }
-
-        private static void SignedDistanceRoundedBox(
-            double px, double py, double cx, double cy, double halfW, double halfH, double cr,
-            out double sd, out double nx, out double ny)
-        {
-            double bx = Math.Max(1.0, halfW - cr);
-            double by = Math.Max(1.0, halfH - cr);
-            double rx = px - cx;
-            double ry = py - cy;
-            double qx = Math.Abs(rx) - bx;
-            double qy = Math.Abs(ry) - by;
-            double ox = Math.Max(qx, 0.0);
-            double oy = Math.Max(qy, 0.0);
-            double outD = Math.Sqrt(ox * ox + oy * oy);
-            double inD = Math.Min(Math.Max(qx, qy), 0.0);
-            sd = outD + inD - cr;
-
-            if (outD > 1e-5)
-            {
-                nx = (rx >= 0.0 ? ox : -ox) / outD;
-                ny = (ry >= 0.0 ? oy : -oy) / outD;
-            }
-            else if (qx > qy)
-            {
-                nx = (rx >= 0.0) ? 1.0 : -1.0;
-                ny = 0.0;
-            }
-            else
-            {
-                nx = 0.0;
-                ny = (ry >= 0.0) ? 1.0 : -1.0;
-            }
-        }
-
-        /// <summary>
-        /// Bakes the ultra-sleek long-wavelength braided silk-flame border directly matching the reference:
-        /// - Graceful swept-back electric ice-blue flame fin on the left cap
-        /// - Long, silky, low-amplitude intertwined translucent flame brushstrokes along the top edge
-        /// - Sweeping twin-forked upturned burnt-amber/golden-orange flame wing extending past the right cap
-        /// - Whisper-thin dark smoked-glass hairline along bottom-center (zero squiggles, zero over-exposed white!).
-        /// </summary>
-        public static BitmapSource BakeBraidedSilkFlameBorder(
-            double rectW, double rectH, double cornerR, bool isDock,
-            out double padLeft, out double padRight, out double padTop, out double padBot)
-        {
-            double wingScale = isDock ? Math.Max(0.75, Math.Min(1.30, rectH / 76.0)) : 0.78;
-            padLeft = Math.Round(56.0 * wingScale);
-            padRight = Math.Round(76.0 * wingScale);
-            padTop = Math.Round(66.0 * wingScale);
-            padBot = Math.Round(24.0 * wingScale);
-
-            double totalW = rectW + padLeft + padRight;
-            double totalH = rectH + padTop + padBot;
-
-            double ss = (totalW > 800.0) ? 1.25 : 1.5;
-            int pxW = Math.Max(140, Math.Min(1200, (int)Math.Ceiling(totalW * ss)));
-            int pxH = Math.Max(80, Math.Min(700, (int)Math.Ceiling(totalH * ss)));
-            double scaleX = pxW / totalW;
-            double scaleY = pxH / totalH;
-            double dpi = 96.0 * scaleX;
-
-            double cx = (padLeft + rectW * 0.5) * scaleX;
-            double cy = (padTop + rectH * 0.5) * scaleY;
-            double halfW = (rectW * 0.5) * scaleX;
-            double halfH = (rectH * 0.5) * scaleY;
-            double cr = Math.Max(4.0, Math.Min(cornerR, Math.Min(rectW, rectH) * 0.5)) * scaleX;
-
-            int len = pxW * pxH;
-            double[] rBuf = new double[len];
-            double[] gBuf = new double[len];
-            double[] bBuf = new double[len];
-            double[] aBuf = new double[len];
-
-            double maxBand = 20.0 * scaleX;
-            double dockLeftPx = padLeft * scaleX;
-            double dockWidthPx = rectW * scaleX;
-
-            // Long-wavelength, ultra-sleek braided silk strands (wavelength ~170-260 DIP -> silky brushstrokes, ZERO squiggles!)
-            double[] sFreq  = new double[] { 0.0115 / scaleX, 0.0165 / scaleX, 0.0085 / scaleX };
-            double[] sPhase = new double[] { 0.4, 2.5, 4.7 };
-            double[] sAmp   = new double[] { 2.6 * scaleX, 3.8 * scaleX, 4.6 * scaleX };
-            double[] sHalfW = new double[] { 1.15 * scaleX, 1.55 * scaleX, 2.20 * scaleX };
-            double[] sGain  = new double[] { 0.88, 0.62, 0.42 };
-
-            Parallel.For(0, pxH, delegate(int py)
-            {
-                int row = py * pxW;
-                for (int px = 0; px < pxW; px++)
-                {
-                    double sd, nx, ny;
-                    SignedDistanceRoundedBox(px, py, cx, cy, halfW, halfH, cr, out sd, out nx, out ny);
-                    if (Math.Abs(sd) > maxBand) continue;
-
-                    double normX = Clamp01((px - dockLeftPx) / Math.Max(1.0, dockWidthPx));
-                    double leftEnd = Smooth(0.24, 0.0, normX);
-                    double rightEnd = Smooth(0.74, 1.0, normX);
-                    double endProximity = Math.Max(leftEnd, rightEnd);
-                    double isTop = Smooth(0.25, -0.55, ny);
-                    double isBottom = Smooth(0.35, 0.85, ny);
-                    double isBottomMid = isBottom * (1.0 - Math.Max(Smooth(0.26, 0.0, normX), Smooth(0.74, 1.0, normX)));
-
-                    // Top edge & end caps carry braided silk ribbons; bottom-center recedes to whisper-thin glass hairline!
-                    double ribbonGain = Math.Max(0.06, isTop * 0.78 + endProximity * 1.08);
-                    if (!isDock)
-                    {
-                        // Side edges of FileBox / 9-grid carry sleek vertical silk ribbons (no high-freq wobble!)
-                        double isSide = 1.0 - Math.Max(isTop, isBottom);
-                        ribbonGain = Math.Max(ribbonGain, isSide * 0.68);
-                    }
-                    ribbonGain *= (1.0 - 0.88 * isBottomMid);
-
-                    // Very gentle low-frequency silk undulation
-                    double warp = Fbm(px * (0.0085 / scaleX) + 3.1, py * (0.0085 / scaleX) + 7.4, 3);
-                    double fineSilk = 0.72 + 0.36 * RidgeFbm(px * (0.022 / scaleX) + warp * 0.9, py * (0.022 / scaleX) - warp * 0.8, 3);
-
-                    // Razor-clean whisper-thin smoked-glass rim right on sd == 0
-                    double glassEdge = Gauss(sd, 0.82 * scaleX) * (0.26 + 0.34 * ribbonGain);
-                    double softAura = Gauss(sd - 0.8 * scaleX, 6.2 * scaleX) * 0.16 * ribbonGain;
-                    double totalE = glassEdge + softAura;
-                    double coreGlint = 0.0;
-
-                    for (int s = 0; s < 3; s++)
-                    {
-                        // Smooth continuous perimeter coordinate (ZERO discontinuity around rounded corners!)
-                        double along = px * 0.88 + py * 0.72;
-                        double ampHere = sAmp[s] * (0.35 + 0.65 * endProximity + 0.25 * isTop);
-                        double wave = Math.Sin(along * sFreq[s] + sPhase[s] + warp * 1.45) * ampHere;
-                        double lift = (0.8 + 2.2 * endProximity) * scaleX;
-                        double d = sd - lift + wave;
-                        double wHere = sHalfW[s] * (0.72 + 0.45 * endProximity);
-                        double lineE = Gauss(d, wHere) * sGain[s] * ribbonGain * fineSilk;
-                        totalE += lineE;
-                        if (s == 0)
-                        {
-                            coreGlint += Gauss(d, wHere * 0.38) * 0.36 * ribbonGain;
-                        }
-                    }
-
-                    if (totalE + coreGlint <= 0.004) continue;
-
-                    double crC, cgC, cbC;
-                    EvalBorderColor(normX, out crC, out cgC, out cbC);
-
-                    if (isBottomMid > 0.05)
-                    {
-                        crC = Lerp(crC, 0.62, isBottomMid * 0.72);
-                        cgC = Lerp(cgC, 0.70, isBottomMid * 0.72);
-                        cbC = Lerp(cbC, 0.84, isBottomMid * 0.72);
-                    }
-
-                    int idx = row + px;
-                    rBuf[idx] += crC * totalE + Math.Min(1.0, crC + 0.32) * coreGlint;
-                    gBuf[idx] += cgC * totalE + Math.Min(1.0, cgC + 0.30) * coreGlint;
-                    bBuf[idx] += cbC * totalE + Math.Min(1.0, cbC + 0.28) * coreGlint;
-                    aBuf[idx] = Math.Min(1.0, aBuf[idx] + totalE * 0.84 + coreGlint * 0.65);
-                }
-            });
-
-            // 3. Sculpted asymmetric reference flame wings!
-            double wUnit = 44.0 * wingScale * scaleX;
-            double topY = padTop * scaleY;
-            double botY = (padTop + rectH) * scaleY;
-            double leftX = padLeft * scaleX;
-            double rightX = (padLeft + rectW) * scaleX;
-            double midY = (padTop + rectH * 0.5) * scaleY;
-
-            // --- LEFT SWEPT-BACK ELECTRIC SAPPHIRE-CYAN FLAME FIN (exact curve from left cap in reference!) ---
-            // Outer sweeping azure fin curling gracefully upward-right from left shoulder
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                leftX - 0.18 * wUnit, midY + 0.36 * wUnit,
-                leftX - 0.24 * wUnit, topY + 0.02 * wUnit,
-                leftX + 0.28 * wUnit, topY - 0.44 * wUnit,
-                leftX + 1.38 * wUnit, topY - 0.72 * wUnit,
-                6.2 * scaleX, 0.75 * scaleX, 1.24,
-                0.08, 0.56, 1.00, 0.42, 0.88, 1.00, 2.8 * scaleX, 71.3);
-            // Inner sweeping ice-cyan ribbon flowing smoothly rightward into the top-left braided bridge
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                leftX - 0.10 * wUnit, midY - 0.02 * wUnit,
-                leftX + 0.20 * wUnit, topY - 0.30 * wUnit,
-                leftX + 1.15 * wUnit, topY - 0.22 * wUnit,
-                leftX + 2.75 * wUnit, topY - 0.02 * wUnit,
-                4.8 * scaleX, 0.95 * scaleX, 1.06,
-                0.18, 0.76, 1.00, 0.38, 0.44, 0.94, 2.4 * scaleX, 78.9);
-            // Lower-left azure wrap curling gently under the 9-dot corner
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                leftX - 0.12 * wUnit, midY + 0.12 * wUnit,
-                leftX - 0.06 * wUnit, botY + 0.08 * wUnit,
-                leftX + 0.78 * wUnit, botY + 0.02 * wUnit,
-                leftX + 2.05 * wUnit, botY + 0.00 * wUnit,
-                3.8 * scaleX, 0.8 * scaleX, 0.92,
-                0.12, 0.58, 1.00, 0.34, 0.40, 0.90, 2.0 * scaleX, 83.2);
-
-            // --- RIGHT SWEEPING TWIN-FORKED MOLTEN AMBER-ORANGE FLAME TAIL (exact curve from right cap in reference!) ---
-            // Outer dramatic sweeping burnt-amber/tangerine tail extending outward around right cap and curving up into a sharp crest!
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                rightX - 1.55 * wUnit, botY + 0.02 * wUnit,
-                rightX + 0.56 * wUnit, botY + 0.08 * wUnit,
-                rightX + 0.86 * wUnit, topY + 0.14 * wUnit,
-                rightX + 0.08 * wUnit, topY - 0.68 * wUnit,
-                6.4 * scaleX, 0.85 * scaleX, 1.28,
-                0.88, 0.40, 0.08, 1.00, 0.60, 0.16, 3.0 * scaleX, 91.5);
-            // Upper sweeping golden-amber ribbon arching smoothly leftward from the right crest into the top-right edge!
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                rightX + 0.54 * wUnit, topY + 0.10 * wUnit,
-                rightX + 0.10 * wUnit, topY - 0.32 * wUnit,
-                rightX - 0.95 * wUnit, topY - 0.26 * wUnit,
-                rightX - 2.85 * wUnit, topY - 0.02 * wUnit,
-                5.0 * scaleX, 0.95 * scaleX, 1.10,
-                1.00, 0.60, 0.16, 0.94, 0.50, 0.14, 2.6 * scaleX, 97.1);
-            // Secondary sharp upturned outer amber flame horn right above the right shoulder!
-            PaintWingRibbonPx(rBuf, gBuf, bBuf, aBuf, pxW, pxH,
-                rightX - 0.28 * wUnit, topY - 0.02 * wUnit,
-                rightX + 0.22 * wUnit, topY - 0.28 * wUnit,
-                rightX + 0.44 * wUnit, topY - 0.52 * wUnit,
-                rightX + 0.32 * wUnit, topY - 0.90 * wUnit,
-                3.8 * scaleX, 0.6 * scaleX, 1.02,
-                1.00, 0.66, 0.20, 0.90, 0.38, 0.08, 2.4 * scaleX, 103.6);
-
-            return CommitPremultipliedBitmap(rBuf, gBuf, bBuf, aBuf, pxW, pxH, dpi);
-        }
-
-        private static void PaintWingRibbonPx(
-            double[] rBuf, double[] gBuf, double[] bBuf, double[] aBuf,
-            int pxW, int pxH,
-            double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3,
-            double baseHalfW, double tipHalfW, double intensity,
-            double rBase, double gBase, double bBase,
-            double rTip, double gTip, double bTip,
-            double turbPx, double seed)
-        {
-            const int segs = 42;
-            double[] cx = new double[segs + 1];
-            double[] cy = new double[segs + 1];
-            double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-            double pad = Math.Max(baseHalfW, tipHalfW) * 3.8 + turbPx + 4.0;
-            for (int i = 0; i <= segs; i++)
-            {
-                double t = (double)i / segs;
-                double px, py, tx, ty;
-                EvalCubic(x0, y0, x1, y1, x2, y2, x3, y3, t, out px, out py, out tx, out ty);
-                cx[i] = px; cy[i] = py;
-                if (px - pad < minX) minX = px - pad;
-                if (px + pad > maxX) maxX = px + pad;
-                if (py - pad < minY) minY = py - pad;
-                if (py + pad > maxY) maxY = py + pad;
-            }
-            int ix0 = Math.Max(0, (int)Math.Floor(minX));
-            int ix1 = Math.Min(pxW - 1, (int)Math.Ceiling(maxX));
-            int iy0 = Math.Max(0, (int)Math.Floor(minY));
-            int iy1 = Math.Min(pxH - 1, (int)Math.Ceiling(maxY));
-            if (ix0 > ix1 || iy0 > iy1) return;
-
-            Parallel.For(iy0, iy1 + 1, delegate(int py)
-            {
-                int row = py * pxW;
-                for (int px = ix0; px <= ix1; px++)
-                {
-                    double wx = px + turbPx * Fbm(px * 0.024 + seed, py * 0.024 + seed * 1.4, 3);
-                    double wy = py + turbPx * Fbm(px * 0.024 - seed, py * 0.024 + 17.0, 3);
-                    double bestD2 = 1e9;
-                    double bestU = 0.0;
-                    for (int i = 0; i < segs; i++)
-                    {
-                        double ax = cx[i], ay = cy[i];
-                        double vx = cx[i + 1] - ax, vy = cy[i + 1] - ay;
-                        double v2 = vx * vx + vy * vy;
-                        double proj = (v2 > 1e-8) ? Clamp01(((wx - ax) * vx + (wy - ay) * vy) / v2) : 0.0;
-                        double dx = wx - (ax + vx * proj);
-                        double dy = wy - (ay + vy * proj);
-                        double d2 = dx * dx + dy * dy;
-                        if (d2 < bestD2)
-                        {
-                            bestD2 = d2;
-                            bestU = (i + proj) / segs;
-                        }
-                    }
-                    double u = bestU;
-                    double hw = Lerp(baseHalfW, tipHalfW, Math.Pow(u, 0.72));
-                    double d = Math.Sqrt(bestD2);
-                    if (d > hw * 3.6) continue;
-
-                    double core = Gauss(d, Math.Max(0.65, hw * 0.50));
-                    double veil = Gauss(d, Math.Max(1.5, hw * 1.60)) * 0.44;
-                    double endFade = Smooth(0.0, 0.07, u) * Smooth(1.0, 0.74, u);
-                    double silk = 0.66 + 0.46 * RidgeFbm(wx * 0.042 + seed, wy * 0.042 - u * 2.8, 3);
-                    double e = (core * 0.94 + veil) * endFade * intensity * silk;
-                    if (e <= 0.004) continue;
-
-                    double cr = Lerp(rBase, rTip, u);
-                    double cg = Lerp(gBase, gTip, u);
-                    double cb = Lerp(bBase, bTip, u);
-                    double hot = core * core * endFade * intensity * 0.28;
-
-                    int idx = row + px;
-                    rBuf[idx] += cr * e + Math.Min(1.0, cr * 1.25) * hot;
-                    gBuf[idx] += cg * e + Math.Min(1.0, cg * 1.25) * hot;
-                    bBuf[idx] += cb * e + Math.Min(1.0, cb * 1.15) * hot;
-                    aBuf[idx] = Math.Min(1.0, aBuf[idx] + e * 0.84 + hot * 0.5);
-                }
-            });
         }
 
         private static BitmapSource CommitPremultipliedBitmap(

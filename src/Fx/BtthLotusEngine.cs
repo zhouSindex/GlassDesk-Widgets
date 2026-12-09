@@ -565,17 +565,17 @@ namespace GlassDesk
                         double silk = Gauss(Math.Sin(13.0 * swirl + 2.2 * r), 0.19) * env * Smooth(0.24, 0.40, r) * Math.Max(0.0, 0.72 + 0.38 * f);
                         if (type == 6)
                         {
-                            // Electric sapphire-ice cold flame ribbons
-                            R = 32 * val + 92 * silk;
-                            V = 112 * val + 196 * silk;
-                            B = 248 * val + 255 * silk;
+                            // Electric Cyan-Blue cold flame ribbons (青蓝色冷焰)
+                            R = 14 * val + 72 * silk;
+                            V = 186 * val + 236 * silk;
+                            B = 252 * val + 255 * silk;
                         }
                         else
                         {
-                            // Roaring molten tangerine-gold imperial flame tongues
+                            // Roaring Crimson-Red imperial flame tongues (炽红色烈焰)
                             R = 252 * val + 255 * silk;
-                            V = 118 * val + 208 * silk;
-                            B = 20 * val + 92 * silk;
+                            V = 54 * val + 168 * silk;
+                            B = 18 * val + 74 * silk;
                         }
                     }
                     tex.Pixels[j * n + i] = Pack(R, V, B, alpha);
@@ -857,8 +857,8 @@ namespace GlassDesk
                 double xx = x + vx * l * 1.32, yy = y + vy * l - rise * u;
                 double k = intensity * (0.35 + 0.65 * _rnd[i, 1]) * Math.Sin(Math.PI * u);
                 int colRgb = blueBias
-                    ? ((i % 3 == 0) ? 0x3CB8FF : ((i % 3 == 1) ? 0x7A9EFF : 0xFFAE42))
-                    : ((i % 4 == 0) ? 0x4AC4FF : BtthPalette.SampleFlameRgb24(0.08 + 0.34 * _rnd[i, 4]));
+                    ? ((i % 3 == 0) ? 0x10D6FF : ((i % 3 == 1) ? 0xFF341A : 0xFFBE46))
+                    : ((i % 4 == 0) ? 0x18DCFF : ((i % 4 == 1) ? 0xFF2E18 : BtthPalette.SampleFlameRgb24(0.08 + 0.34 * _rnd[i, 4])));
                 int c = ScaleRgb(colRgb, (int)(Math.Min(1.0, k) * 256.0));
                 if (i % 7 == 0 && q <= 1)
                 {
@@ -1021,7 +1021,7 @@ namespace GlassDesk
                 double y0 = cy + sa * r * tailU;
                 double x1 = cx + ca * r * headU;
                 double y1 = cy + sa * r * headU;
-                int rgb = (i % 3 == 0) ? 0x3EB8FF : ((i % 3 == 1) ? 0xFFAE3E : 0xFFE89E);
+                int rgb = (i % 3 == 0) ? 0x10D8FF : ((i % 3 == 1) ? 0xFF2E1A : 0xFFD262);
                 int col = ScaleRgb(rgb, Math.Min(256, (int)(intensity * (0.45 + 0.55 * _rnd[i, 1]) * 235.0)));
                 Line(x0, y0, x1, y1, col, 0);
             }
@@ -1040,7 +1040,7 @@ namespace GlassDesk
                 double px = cx + ca * rad;
                 double py = cy + sa * rad;
                 double fade = intensity * (1.0 - 0.82 * waveProgress) * (0.50 + 0.50 * _rnd[i, 1]);
-                int rgb = (i % 3 == 0) ? 0x48C2FF : ((i % 3 == 1) ? 0xFF9A2E : 0xFFE698);
+                int rgb = (i % 3 == 0) ? 0x14DAFF : ((i % 3 == 1) ? 0xFF2C18 : 0xFFD464);
                 int col = ScaleRgb(rgb, Math.Min(256, (int)(fade * 255.0)));
                 if (q <= 1 && (i % 3 == 0))
                 {
@@ -1255,7 +1255,7 @@ namespace GlassDesk
                 double fade = Math.Pow(1.0 - waveProg, 1.32) * S(0.0, 0.06, waveProg);
                 double outerRad = r * (0.72 + 1.96 * pe);
                 double band = H * (0.015 + 0.022 * (1.0 - waveProg * 0.55));
-                RenderShockwaveRing(x, y, outerRad, outerRad * 0.94, band, fade * 0.94, liveT, 0x48C2FF, 0xFF8C24, 0.12 + waveProg * 0.35);
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.94, band, fade * 0.96, liveT, 0x10D8FF, 0xFF2A18, 0.12 + waveProg * 0.35);
 
                 if (waveProg < 0.88)
                 {
@@ -1263,7 +1263,7 @@ namespace GlassDesk
                     double pe2 = 1.0 - Math.Pow(1.0 - p2, 1.95);
                     double fade2 = Math.Pow(1.0 - p2, 1.55) * S(0.0, 0.08, p2);
                     double innerRad = r * (0.58 + 1.48 * pe2);
-                    RenderShockwaveRing(x, y, innerRad, innerRad * 0.94, band * 0.68, fade2 * 0.78, -liveT * 1.25, 0xFFE28A, 0x2674FF, 0.0);
+                    RenderShockwaveRing(x, y, innerRad, innerRad * 0.94, band * 0.68, fade2 * 0.82, -liveT * 1.25, 0xFF421A, 0x00C6FF, 0.0);
                 }
 
                 int burstSparks = 96;
@@ -1413,13 +1413,13 @@ namespace GlassDesk
                 double cfade = Math.Pow(1.0 - cp, 1.25) * S(0.0, 0.05, cp);
                 double outerRad = r * (0.52 + 2.80 * cpe);
                 double band = H * (0.020 + 0.028 * (1.0 - cp * 0.5));
-                RenderShockwaveRing(x, y, outerRad, outerRad * 0.92, band, cfade * 1.04, liveT * 1.3, 0x38B6FF, 0xFF8C24, 0.08 + cp * 0.45);
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.92, band, cfade * 1.06, liveT * 1.3, 0x10D8FF, 0xFF2A18, 0.08 + cp * 0.45);
                 if (cp < 0.85)
                 {
                     double cp2 = Math.Min(1.0, cp * 1.18);
                     double cpe2 = 1.0 - Math.Pow(1.0 - cp2, 2.0);
                     double cfade2 = Math.Pow(1.0 - cp2, 1.45) * S(0.0, 0.07, cp2);
-                    RenderShockwaveRing(x, y, r * (0.38 + 2.05 * cpe2), r * (0.38 + 2.05 * cpe2) * 0.92, band * 0.74, cfade2 * 0.94, -liveT * 1.5, 0xFFE28A, 0x2672FF, 0.0);
+                    RenderShockwaveRing(x, y, r * (0.38 + 2.05 * cpe2), r * (0.38 + 2.05 * cpe2) * 0.92, band * 0.74, cfade2 * 0.96, -liveT * 1.5, 0xFF3A18, 0x00C8FF, 0.0);
                 }
                 RenderShockwaveBurstSparks(x, y, r, cp, cfade, liveT, 152, q);
             }
@@ -1460,7 +1460,7 @@ namespace GlassDesk
                     double yy = Lerp(H * 0.314, destY, u) - H * 0.19 * Math.Sin(Math.PI * u);
                     int dx = (int)(xx + (_rnd[j, 1] - 0.5) * H * 0.12 * a);
                     int dy = (int)(yy + (_rnd[j, 2] - 0.5) * H * 0.13 * a);
-                    int col = (j % 3 == 0) ? 0x48C2FF : ((j % 3 == 1) ? 0xFFA438 : 0xFFE89E);
+                    int col = (j % 3 == 0) ? 0x14DAFF : ((j % 3 == 1) ? 0xFF2E18 : 0xFFD464);
                     int scaled = ScaleRgb(col, (int)((1.0 - a) * 255.0 * end));
                     Dot(dx, dy, scaled);
                     if (q == 0 && j % 5 == 0)
@@ -1481,7 +1481,7 @@ namespace GlassDesk
                 {
                     double lrx = H * (0.04 + 0.32 * lpe);
                     double lry = H * (0.015 + 0.075 * lpe);
-                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.92, liveT * 1.4, 0x48C2FF, 0xFF9628, 0.2 + lp * 0.4);
+                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.94, liveT * 1.4, 0x14DAFF, 0xFF2A18, 0.2 + lp * 0.4);
                 }
                 Glow(destX, destY + H * 0.012, H * (0.082 + 0.04 * lpe), H * 0.022, 0xFF9642, 0.68 * S(4.10, 4.38, tau));
             }

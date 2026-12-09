@@ -55,23 +55,13 @@ namespace GlassDesk
         private readonly double[] _seedB = new double[64];
         private readonly double[] _seedC = new double[64];
 
-        // Cached pixel-shaded volumetric Fire Lotus & braided silk-flame border (rebuilt ONLY on size change -> < 0.3ms draw!)
+        // Cached pixel-shaded volumetric Fire Lotus base (rebuilt ONLY on size change); ALL burning flames & wings animate LIVE at 30 FPS!
         private BitmapSource _cachedLotusBmp;
         private double _bmpPadX = 60.0;
         private double _bmpPadTop = 44.0;
         private double _bmpPadBot = 24.0;
         private double _builtCrownW = -1.0;
         private double _builtCrownH = -1.0;
-
-        private BitmapSource _cachedBorderBmp;
-        private double _borderPadL = 46.0;
-        private double _borderPadR = 52.0;
-        private double _borderPadT = 54.0;
-        private double _borderPadB = 26.0;
-        private double _builtBorderW = -1.0;
-        private double _builtBorderH = -1.0;
-        private double _builtBorderR = -1.0;
-        private bool _builtBorderDock = true;
 
         public double CrownWidthDip { get { return _crownW; } }
         public double CrownHeightDip { get { return _crownH; } }
@@ -206,21 +196,6 @@ namespace GlassDesk
             else
             {
                 _hideCrown = true;
-            }
-
-            if (_cachedBorderBmp == null ||
-                Math.Abs(_dockW - _builtBorderW) > 1.0 ||
-                Math.Abs(_dockH - _builtBorderH) > 1.0 ||
-                Math.Abs(_cornerR - _builtBorderR) > 1.0 ||
-                (_isDock != _builtBorderDock))
-            {
-                _builtBorderW = _dockW;
-                _builtBorderH = _dockH;
-                _builtBorderR = _cornerR;
-                _builtBorderDock = _isDock;
-                _cachedBorderBmp = BtthArtisanFlamePainter.BakeBraidedSilkFlameBorder(
-                    _dockW, _dockH, _cornerR, _isDock,
-                    out _borderPadL, out _borderPadR, out _borderPadT, out _borderPadB);
             }
             InvalidateVisual();
         }
@@ -486,53 +461,102 @@ namespace GlassDesk
 
         private void DrawLotusParticles(DrawingContext dc, double t, double holdHeat, double kindleEnv)
         {
-            // Refined floating golden & faint sapphire embers lazily rising above the lotus petals (matching reference elegance!)
-            if (!_holdActive && !_releaseActive)
-            {
-                for (int i = 0; i < 22; i++)
-                {
-                    double a = ((t * (0.42 + 0.38 * _seedA[i]) + _seedB[i]) % 1.0);
-                    double spread = (_seedC[i] - 0.5) * 2.15; // across lotus span
-                    double bx = spread * (_crownW * 0.54);
-                    double by = -_crownH * (0.28 + 0.62 * _seedA[i]);
-                    double rise = (14.0 + 26.0 * _seedB[i]) * a * _dockScale;
-                    double driftX = (5.0 + 6.0 * _seedA[i]) * Math.Sin(t * 1.65 + i * 1.7) * a;
-                    double env = Math.Sin(Math.PI * a) * (1.0 - Math.Max(0.0, (a - 0.72) / 0.28)) * 0.92;
-                    Point ep = new Point(bx + driftX, by - rise);
+            double hw = _crownW * 0.5;
+            double ch = _crownH;
 
-                    // Left outer embers lean electric ice-blue; center & right embers shine warm molten gold!
-                    bool isBlue = (spread < -0.58 && i % 2 == 0);
-                    Color ec = isBlue
-                        ? Color.FromArgb(BtthPalette.ClampByte(env * 235.0), 116, 198, 255)
-                        : Color.FromArgb(BtthPalette.ClampByte(env * 245.0), 255, 194, 88);
-                    double rad = (0.85 + 1.15 * _seedB[i]) * (0.55 + 0.45 * (1.0 - a));
-                    if (rad >= 1.35)
-                    {
-                        RadialGradientBrush eg = new RadialGradientBrush(
-                            Color.FromArgb(BtthPalette.ClampByte(env * 125.0), ec.R, ec.G, ec.B),
-                            Color.FromArgb(0, ec.R, ec.G, ec.B));
-                        eg.Freeze();
-                        dc.DrawEllipse(eg, null, ep, rad * 2.8, rad * 2.8);
-                    }
-                    dc.DrawEllipse(new SolidColorBrush(ec), null, ep, rad, rad);
-                    if (rad >= 1.15)
-                    {
-                        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(env * 215.0), 255, 250, 232)), null, ep, rad * 0.42, rad * 0.42);
-                    }
-                }
+            // 1) LIVE 30 FPS leaping flame tongues dancing upward off EVERY Fire Lotus petal tip (Cyan-Blue left, Crimson-Red right!)
+            for (int i = 0; i < 18; i++)
+            {
+                double h1 = _seedA[i];
+                double h2 = _seedB[i];
+                double life = ((t * (1.35 + 0.85 * h1) + _seedC[i]) % 1.0);
+                double env = Math.Sin(Math.PI * life);
+                if (env < 0.08) continue;
+
+                double u = 0.06 + 0.88 * ((double)i / 17.0);
+                int cIdx = Math.Max(0, Math.Min(ContourSamples - 1, (int)Math.Round(u * (ContourSamples - 1))));
+                Point pt = _contourPts[cIdx];
+                double xNorm = Math.Max(0.0, Math.Min(1.0, u));
+                double sway = Math.Sin(t * (6.8 + h2 * 3.5) + i * 2.1 + life * 4.2) * (5.2 * _dockScale);
+                double fLen = (11.0 + 16.0 * h1) * _dockScale * (0.45 + 0.82 * env);
+                double fHalfW = (3.8 + 3.2 * h2) * _dockScale * (1.0 - life * 0.45);
+                double dx = (u - 0.5) * 0.42;
+                double dy = -0.95;
+                double dLen = Math.Sqrt(dx * dx + dy * dy);
+                BtthDynamicFlameEngine.DrawLivingFlameTongue(
+                    dc,
+                    pt.X, pt.Y - life * (7.5 * _dockScale),
+                    dx / dLen, dy / dLen,
+                    fLen, fHalfW, sway,
+                    xNorm, env * 0.96);
             }
 
-            // Occasional subtle petal-tip shimmer pulse
-            if (kindleEnv > 0.02 && !_holdActive && !_releaseActive)
+            // 2) LIVE writhing signature tall upper-right Crimson-Red/Gold S-flame plume + far-left Cyan-Blue tail!
+            double swR1 = Math.Sin(t * 5.2) * (7.5 * _dockScale);
+            double swR2 = Math.Cos(t * 4.4 + 1.1) * (9.5 * _dockScale);
+            double swL1 = Math.Cos(t * 5.6 + 0.4) * (6.2 * _dockScale);
+            DrawLiveCurvedLotusTendril(dc,
+                new Point(hw * 0.46, -ch * 0.84),
+                new Point(hw * 0.70 + swR1 * 0.5, -ch * 1.06),
+                new Point(hw * 0.86 + swR2, -ch * 1.28),
+                new Point(hw * 0.52 + swR1, -ch * 1.46),
+                6.8 * _dockScale,
+                Color.FromArgb(228, 255, 42, 18), Color.FromArgb(245, 255, 206, 92));
+            DrawLiveCurvedLotusTendril(dc,
+                new Point(-hw * 1.06, -ch * 0.24),
+                new Point(-hw * 1.28, -ch * 0.34 + swL1 * 0.4),
+                new Point(-hw * 1.44 + swL1 * 0.5, -ch * 0.54 + swL1 * 0.6),
+                new Point(-hw * 1.62 + swL1, -ch * 0.76),
+                5.8 * _dockScale,
+                Color.FromArgb(220, 0, 196, 255), Color.FromArgb(245, 210, 254, 255));
+
+            // 3) Abundant 48 glowing multi-size swirling embers & streaking sparks soaring high above the lotus!
+            if (!_holdActive && !_releaseActive)
             {
-                for (int k = 0; k < 6; k++)
+                for (int i = 0; i < 48; i++)
                 {
-                    double u = 0.18 + 0.16 * ((_kindleTipIndex + (k % 2)) % 5);
-                    int cIdx = Math.Max(0, Math.Min(ContourSamples - 1, (int)Math.Round(u * (ContourSamples - 1))));
-                    Point basePt = _contourPts[cIdx];
-                    double spread = (k - 2.5) * 2.2;
-                    dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(kindleEnv * 190.0), 255, 214, 128)), null,
-                        new Point(basePt.X + spread, basePt.Y - kindleEnv * (6.0 + k * 1.4)), 1.2, 1.2);
+                    double h1 = _seedA[i % 64];
+                    double h2 = _seedB[i % 64];
+                    double h3 = _seedC[i % 64];
+                    double a = ((t * (0.58 + 0.68 * h1) + h2) % 1.0);
+                    double env = Math.Sin(Math.PI * a) * (1.0 - Math.Max(0.0, (a - 0.76) / 0.24));
+                    if (env < 0.06) continue;
+
+                    double uNorm = h3;
+                    double spread = (uNorm - 0.5) * 2.45;
+                    double bx = spread * (hw * 1.05);
+                    double by = -ch * (0.18 + 0.72 * h1);
+                    double rise = (22.0 + 48.0 * h2) * a * _dockScale;
+                    double driftX = (8.0 + 9.0 * h1) * Math.Sin(t * 2.6 + i * 1.6 + a * 6.0) * a;
+                    Point ep = new Point(bx + driftX, by - rise);
+
+                    double pa = Math.Max(0.0, a - 0.06);
+                    double pRise = (22.0 + 48.0 * h2) * pa * _dockScale;
+                    double pDrift = (8.0 + 9.0 * h1) * Math.Sin(t * 2.6 + i * 1.6 + pa * 6.0) * pa;
+                    Point tailPt = new Point(bx + pDrift, by - pRise);
+
+                    Color ec = BtthDynamicFlameEngine.SampleDualFlameColor(uNorm, 0.56 + 0.36 * (1.0 - a), BtthPalette.ClampByte(env * 250.0));
+                    double rad = (1.0 + 1.85 * h2) * (0.48 + 0.52 * (1.0 - a)) * Math.Min(1.25, _dockScale);
+
+                    if (rad >= 1.45)
+                    {
+                        RadialGradientBrush eg = new RadialGradientBrush(
+                            Color.FromArgb(BtthPalette.ClampByte(env * 145.0), ec.R, ec.G, ec.B),
+                            Color.FromArgb(0, ec.R, ec.G, ec.B));
+                        eg.Freeze();
+                        dc.DrawEllipse(eg, null, ep, rad * 3.0, rad * 3.0);
+                    }
+                    if (i % 2 == 0)
+                    {
+                        Pen trPen = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(env * 180.0), ec.R, ec.G, ec.B)), Math.Max(0.8, rad * 0.8)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                        dc.DrawLine(trPen, tailPt, ep);
+                    }
+                    dc.DrawEllipse(new SolidColorBrush(ec), null, ep, rad, rad);
+                    if (rad >= 1.3)
+                    {
+                        Color hotC = BtthDynamicFlameEngine.SampleDualFlameColor(uNorm, 0.96, BtthPalette.ClampByte(env * 235.0));
+                        dc.DrawEllipse(new SolidColorBrush(hotC), null, ep, rad * 0.45, rad * 0.45);
+                    }
                 }
             }
 
@@ -548,7 +572,6 @@ namespace GlassDesk
                 else
                 {
                     double k = BtthPolarArt.Smooth(0.12, 0.55, _holdElapsed);
-                    double q = 0.66 - 0.54 * k;
                     double cy = -_crownH * 0.24;
                     for (int i = 0; i < 48; i++)
                     {
@@ -558,9 +581,10 @@ namespace GlassDesk
                         double px = Math.Cos(ang) * r * 1.15;
                         double py = cy + Math.Sin(ang) * r * 0.68;
                         if (py > 2.0) py = 2.0;
-                        double a = (0.35 + 0.55 * k);
-                        double sz = 1.2 + 1.2 * k;
-                        dc.DrawEllipse(new SolidColorBrush(BtthPalette.SampleFlameColor(q, BtthPalette.ClampByte(a * 255.0))), null, new Point(px, py), sz, sz);
+                        double a = (0.45 + 0.55 * k);
+                        double sz = 1.3 + 1.3 * k;
+                        Color c = BtthDynamicFlameEngine.SampleDualFlameColor((Math.Cos(ang) + 1.0) * 0.5, 0.6 + 0.35 * k, BtthPalette.ClampByte(a * 255.0));
+                        dc.DrawEllipse(new SolidColorBrush(c), null, new Point(px, py), sz, sz);
                     }
                 }
             }
@@ -568,8 +592,7 @@ namespace GlassDesk
             {
                 double u = Math.Min(1.0, _releaseElapsed);
                 double ease = 1.0 - Math.Pow(1.0 - u, 3.0);
-                double q = 0.12 + 0.54 * ease;
-                double alpha = 0.93 * (1.0 - u) * (1.0 - u);
+                double alpha = 0.95 * (1.0 - u) * (1.0 - u);
                 double cy = -_crownH * 0.24;
                 for (int i = 0; i < 48; i++)
                 {
@@ -578,59 +601,76 @@ namespace GlassDesk
                     double px = Math.Cos(ang) * r * 1.20;
                     double py = cy + Math.Sin(ang) * r * 0.72;
                     if (py > 1.0) continue;
-                    dc.DrawEllipse(new SolidColorBrush(BtthPalette.SampleFlameColor(q, BtthPalette.ClampByte(alpha * 255.0))), null, new Point(px, py), 1.6 * (1.0 - 0.4 * u), 1.6 * (1.0 - 0.4 * u));
+                    Color c = BtthDynamicFlameEngine.SampleDualFlameColor((Math.Cos(ang) + 1.0) * 0.5, 0.85 - 0.35 * ease, BtthPalette.ClampByte(alpha * 255.0));
+                    dc.DrawEllipse(new SolidColorBrush(c), null, new Point(px, py), 1.8 * (1.0 - 0.4 * u), 1.8 * (1.0 - 0.4 * u));
                 }
             }
         }
 
+        private static void DrawLiveCurvedLotusTendril(DrawingContext dc, Point p0, Point p1, Point p2, Point p3, double baseW, Color bodyCol, Color coreCol)
+        {
+            const int steps = 14;
+            Point[] lPts = new Point[steps + 1];
+            Point[] rPts = new Point[steps + 1];
+            Point[] cPts = new Point[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                double u = (double)i / steps;
+                double mt = 1.0 - u;
+                double mt2 = mt * mt, u2 = u * u;
+                double px = mt2 * mt * p0.X + 3.0 * mt2 * u * p1.X + 3.0 * mt * u2 * p2.X + u2 * u * p3.X;
+                double py = mt2 * mt * p0.Y + 3.0 * mt2 * u * p1.Y + 3.0 * mt * u2 * p2.Y + u2 * u * p3.Y;
+                double tx = 3.0 * mt2 * (p1.X - p0.X) + 6.0 * mt * u * (p2.X - p1.X) + 3.0 * u2 * (p3.X - p2.X);
+                double ty = 3.0 * mt2 * (p1.Y - p0.Y) + 6.0 * mt * u * (p2.Y - p1.Y) + 3.0 * u2 * (p3.Y - p2.Y);
+                double len = Math.Sqrt(tx * tx + ty * ty);
+                double nx = (len > 1e-4) ? (-ty / len) : 0.0;
+                double ny = (len > 1e-4) ? (tx / len) : -1.0;
+                double hw = baseW * 0.5 * Math.Pow(1.0 - u, 0.78);
+                cPts[i] = new Point(px, py);
+                lPts[i] = new Point(px + nx * hw, py + ny * hw);
+                rPts[i] = new Point(px - nx * hw, py - ny * hw);
+            }
+            StreamGeometry sg = new StreamGeometry();
+            using (StreamGeometryContext ctx = sg.Open())
+            {
+                ctx.BeginFigure(lPts[0], true, true);
+                for (int i = 1; i <= steps; i++) ctx.LineTo(lPts[i], true, false);
+                for (int i = steps; i >= 0; i--) ctx.LineTo(rPts[i], true, false);
+            }
+            sg.Freeze();
+            LinearGradientBrush br = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = p0, EndPoint = p3 };
+            br.GradientStops.Add(new GradientStop(bodyCol, 0.0));
+            br.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(bodyCol.A * 2 / 3), bodyCol.R, bodyCol.G, bodyCol.B), 0.55));
+            br.GradientStops.Add(new GradientStop(Color.FromArgb(0, bodyCol.R, bodyCol.G, bodyCol.B), 1.0));
+            br.Freeze();
+            dc.DrawGeometry(br, new Pen(new SolidColorBrush(Color.FromArgb((byte)(bodyCol.A / 3), bodyCol.R, bodyCol.G, bodyCol.B)), baseW * 0.65), sg);
+
+            StreamGeometry spine = new StreamGeometry();
+            using (StreamGeometryContext ctx = spine.Open())
+            {
+                ctx.BeginFigure(cPts[0], false, false);
+                for (int i = 1; i <= steps; i++) ctx.LineTo(cPts[i], true, false);
+            }
+            spine.Freeze();
+            LinearGradientBrush sbr = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = p0, EndPoint = p3 };
+            sbr.GradientStops.Add(new GradientStop(coreCol, 0.0));
+            sbr.GradientStops.Add(new GradientStop(Color.FromArgb(0, coreCol.R, coreCol.G, coreCol.B), 1.0));
+            sbr.Freeze();
+            dc.DrawGeometry(null, new Pen(sbr, Math.Max(1.0, baseW * 0.25)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, spine);
+        }
+
         private void DrawSilkFlameBorder(DrawingContext dc, double t, bool isDock)
         {
-            if (_cachedBorderBmp == null) return;
-            double op = Math.Max(0.45, Math.Min(1.0, _userOpacityScale));
-            double breath = _reducedMotion ? 1.0 : (0.94 + 0.06 * Math.Sin(t * 2.1));
-
-            // 1. Single ultra-fast GPU draw of the cached pixel-shaded braided silk-flame border & asymmetric wings!
-            dc.PushOpacity(op * breath);
-            double bmpW = _dockW + _borderPadL + _borderPadR;
-            double bmpH = _dockH + _borderPadT + _borderPadB;
-            dc.DrawImage(_cachedBorderBmp, new Rect(_ox - _borderPadL, _oy - _borderPadT, bmpW, bmpH));
-            dc.Pop();
-
-            if (_reducedMotion) return;
-
-            // 2. Soft atmospheric pulsing aura on left azure wing & right molten-amber crest (zero harsh vector sticks!)
-            double wUnit = (isDock ? Math.Max(0.75, Math.Min(1.30, _dockH / 76.0)) : 0.78) * 44.0;
-            double lPulse = 0.24 + 0.14 * Math.Sin(t * 2.5);
-            RadialGradientBrush leftAura = new RadialGradientBrush(
-                Color.FromArgb(BtthPalette.ClampByte(lPulse * op * 255.0), 48, 168, 255),
-                Color.FromArgb(0, 24, 98, 245));
-            leftAura.Freeze();
-            dc.DrawEllipse(leftAura, null, new Point(_ox + 0.14 * wUnit, _oy + _dockH * 0.28), 0.72 * wUnit, 0.56 * wUnit);
-
-            double rPulse = 0.26 + 0.14 * Math.Cos(t * 2.3 + 0.6);
-            RadialGradientBrush rightAura = new RadialGradientBrush(
-                Color.FromArgb(BtthPalette.ClampByte(rPulse * op * 255.0), 255, 134, 34),
-                Color.FromArgb(0, 232, 86, 16));
-            rightAura.Freeze();
-            dc.DrawEllipse(rightAura, null, new Point(_ox + _dockW + 0.08 * wUnit, _oy + _dockH * 0.24), 0.78 * wUnit, 0.62 * wUnit);
-
-            // 3. Delicate flowing pinpoint ember glints gliding gently along left-blue & right-amber top ribbons
-            for (int i = 0; i < 12; i++)
-            {
-                bool rightSide = (i % 2 == 1);
-                double u = ((t * (0.20 + 0.12 * _seedA[i]) + _seedB[i]) % 1.0);
-                double fade = Math.Sin(Math.PI * u);
-                double px = rightSide
-                    ? (_ox + _dockW - u * (_dockW * 0.42))
-                    : (_ox + u * (_dockW * 0.42));
-                double py = _oy - 1.2 + Math.Sin(u * 6.5 + t * 2.2 + i) * 2.2 - (1.0 - u) * 2.8;
-                byte sa = BtthPalette.ClampByte(fade * 175.0 * op);
-                Color c = rightSide
-                    ? Color.FromArgb(sa, 255, 182, 72)
-                    : Color.FromArgb(sa, 96, 196, 255);
-                double sr = 0.78 + 0.72 * _seedC[i];
-                dc.DrawEllipse(new SolidColorBrush(c), null, new Point(px, py), sr, sr);
-            }
+            double clearHalfW = (isDock && !_hideCrown) ? (_crownW * 0.34) : 0.0;
+            BtthDynamicFlameEngine.DrawLiveDualFlameBorder(
+                dc,
+                _ox + 0.5, _oy + 0.5, _dockW - 1.0, _dockH - 1.0, _cornerR,
+                t,
+                _userOpacityScale,
+                isDock,
+                _reducedMotion,
+                clearHalfW,
+                isDock ? _dockScale : 1.0);
         }
     }
 }

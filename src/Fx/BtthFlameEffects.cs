@@ -565,53 +565,59 @@ namespace GlassDesk
 
             double t = _reducedMotion ? 0.0 : _elapsed;
 
-            // 1. Soft smoked-glass left-ice-blue -> center-molten-gold -> right-warm-amber ambient wash matching reference!
-            DrawAmbientGlowSpot(dc, _w * (0.10 + 0.03 * Math.Sin(t * 0.42)), _h * 0.42,
-                _w * 0.34, Math.Max(_h * 0.72, 48.0),
-                MediaColor.FromArgb(46, 42, 146, 255)); // Left Ice-Blue Cold Flame wash
-            DrawAmbientGlowSpot(dc, _w * 0.50, _h * 0.12,
-                _w * 0.32, Math.Max(_h * 0.62, 46.0),
-                MediaColor.FromArgb(44, 255, 168, 56)); // Center Lotus Warm Gold wash
-            DrawAmbientGlowSpot(dc, _w * (0.90 + 0.03 * Math.Cos(t * 0.48)), _h * 0.48,
-                _w * 0.34, Math.Max(_h * 0.72, 48.0),
-                MediaColor.FromArgb(46, 255, 128, 36)); // Right Molten-Amber wash
+            // 1. Live pulsing Cyan-Blue Left <-> Crimson-Red Right smoked-glass ambient fire wash!
+            double lp = _reducedMotion ? 1.0 : (0.85 + 0.15 * Math.Sin(t * 2.8));
+            double rp = _reducedMotion ? 1.0 : (0.85 + 0.15 * Math.Cos(t * 3.1));
+            DrawAmbientGlowSpot(dc, _w * (0.12 + 0.04 * Math.Sin(t * 0.72)), _h * 0.44,
+                _w * 0.42, Math.Max(_h * 0.78, 52.0),
+                MediaColor.FromArgb(ClampByte(64.0 * lp), 0, 186, 255)); // Left Cyan-Blue fire wash
+            DrawAmbientGlowSpot(dc, _w * 0.50, _h * 0.14,
+                _w * 0.30, Math.Max(_h * 0.62, 48.0),
+                MediaColor.FromArgb(ClampByte(46.0 * lp), 255, 112, 32)); // Center warm molten wash
+            DrawAmbientGlowSpot(dc, _w * (0.88 + 0.04 * Math.Cos(t * 0.78)), _h * 0.46,
+                _w * 0.42, Math.Max(_h * 0.78, 52.0),
+                MediaColor.FromArgb(ClampByte(68.0 * rp), 246, 38, 22)); // Right Crimson-Red fire wash
 
             if (_reducedMotion) return;
 
-            // 2. Refined subtle rising blue-left / gold-right embers inside smoked glass (clean, never cluttered!)
+            // 2. Abundant lively rising Cyan-Blue (left) & Crimson-Red (right) glowing embers inside smoked glass!
             double area = _w * _h;
-            int count = Math.Max(12, Math.Min(28, (int)(area / 5600.0)));
+            int count = Math.Max(28, Math.Min(56, (int)(area / 2800.0)));
             for (int i = 0; i < count; i++)
             {
-                double spd = 0.08 + 0.11 * Hash01(i, 31);
+                double spd = 0.18 + 0.24 * Hash01(i, 31);
                 double life = (Hash01(i, 37) + t * spd) % 1.0;
                 double fade = Math.Sin(Math.PI * life);
                 if (fade <= 0.05) continue;
 
                 double normX = Hash01(i, 41);
                 double baseX = normX * _w;
-                double sway = Math.Sin(t * (1.0 + Hash01(i, 43) * 1.2) + i * 2.1) * (6.0 + 8.0 * Hash01(i, 47));
+                double sway = Math.Sin(t * (2.2 + Hash01(i, 43) * 2.0) + i * 2.1 + life * 5.0) * (7.0 + 9.0 * Hash01(i, 47));
                 double px = baseX + sway;
-                double py = _h * (1.04 - 1.08 * life);
+                double py = _h * (1.06 - 1.12 * life);
 
-                double r = 0.75 + 1.15 * Hash01(i, 53);
-                MediaColor c;
-                if (normX < 0.34) c = MediaColor.FromArgb(ClampByte(142.0 * fade), 92, 196, 255);
-                else if (normX < 0.56) c = MediaColor.FromArgb(ClampByte(138.0 * fade), 184, 168, 255);
-                else c = MediaColor.FromArgb(ClampByte(148.0 * fade), 255, 186, 82);
+                double r = 0.90 + 1.55 * Hash01(i, 53);
+                MediaColor c = BtthDynamicFlameEngine.SampleDualFlameColor(normX, 0.52 + 0.36 * (1.0 - life), ClampByte(205.0 * fade));
 
-                if (r >= 1.35)
+                if (r >= 1.45)
                 {
                     RadialGradientBrush halo = new RadialGradientBrush(
-                        MediaColor.FromArgb(ClampByte(78.0 * fade), c.R, c.G, c.B),
+                        MediaColor.FromArgb(ClampByte(115.0 * fade), c.R, c.G, c.B),
                         MediaColor.FromArgb(0, c.R, c.G, c.B));
                     halo.Freeze();
-                    dc.DrawEllipse(halo, null, new MediaPoint(px, py), r * 3.0, r * 3.0);
+                    dc.DrawEllipse(halo, null, new MediaPoint(px, py), r * 3.2, r * 3.2);
                 }
 
                 SolidColorBrush coreBr = new SolidColorBrush(c);
                 coreBr.Freeze();
                 dc.DrawEllipse(coreBr, null, new MediaPoint(px, py), r, r);
+                if (i % 3 == 0 && r >= 1.2)
+                {
+                    MediaColor hot = BtthDynamicFlameEngine.SampleDualFlameColor(normX, 0.96, ClampByte(180.0 * fade));
+                    SolidColorBrush hotBr = new SolidColorBrush(hot);
+                    hotBr.Freeze();
+                    dc.DrawEllipse(hotBr, null, new MediaPoint(px, py), r * 0.45, r * 0.45);
+                }
             }
         }
 
