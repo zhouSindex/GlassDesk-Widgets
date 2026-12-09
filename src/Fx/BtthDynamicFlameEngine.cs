@@ -50,6 +50,16 @@ namespace GlassDesk
         }
 
         /// <summary>
+        /// Smooth gentle edge-to-center attenuation curve:
+        /// 1.00 (100% roaring fire) at left/right ends -> smoothly tapers to ~0.38 (38% gentle continuous flames) at center!
+        /// </summary>
+        private static double ComputeEdgeAttenuation(double xNorm)
+        {
+            double distFromCenter = Math.Abs(Clamp01(xNorm) - 0.5) * 2.0; // 0 at center, 1 at left/right ends
+            return 0.36 + 0.64 * Math.Pow(distFromCenter, 1.38);
+        }
+
+        /// <summary>
         /// Evaluates the signature Left Cyan-Blue <-> Right Crimson-Red fire color spectrum across xNorm in [0, 1].
         /// heat in [0, 1]: 0=deep outer flame edge, 0.55=vivid flame body, 1.0=incandescent inner core.
         /// </summary>
@@ -214,11 +224,11 @@ namespace GlassDesk
                     {
                         double u = (double)i / segs;
                         double px = x + cr * 0.45 + (w - cr * 0.90) * u;
-                        double endBoost = 0.55 + 0.85 * Math.Abs(u - 0.5) * 2.0;
+                        double edgeAtten = ComputeEdgeAttenuation(u);
                         double wave = reducedMotion ? 0.0
-                            : (Math.Sin(px * freq - t * speed + s * 2.1) * amp * endBoost
-                               + Math.Cos(px * freq * 1.8 + t * (speed * 0.7) + s) * (amp * 0.35));
-                        double py = y - lift + wave;
+                            : (Math.Sin(px * freq - t * speed + s * 2.1) * amp * (0.42 + 0.92 * edgeAtten)
+                               + Math.Cos(px * freq * 1.8 + t * (speed * 0.7) + s) * (amp * 0.32 * edgeAtten));
+                        double py = y - lift * edgeAtten + wave;
                         if (i == 0) ctx.BeginFigure(new MediaPoint(px, py), false, false);
                         else ctx.LineTo(new MediaPoint(px, py), true, false);
                     }
@@ -500,10 +510,10 @@ namespace GlassDesk
                 }
 
                 double xNorm = Clamp01((px - x) / Math.Max(1.0, w));
-                double endBoost = 0.72 + 0.62 * Math.Abs(xNorm - 0.5) * 2.0;
-
-                // Bottom-center stays sleeker on Dock so the dock looks grounded; top, sides & corners burn vividly!
-                double isBottomMid = (ny > 0.65) ? (1.0 - 0.58 * (1.0 - Math.Abs(xNorm - 0.5) * 2.0)) : 1.0;
+                // Smooth gentle edge-to-center attenuation: 100% roaring fire at left/right sides -> ~36-40% gentle continuous licks at center!
+                double edgeAtten = ComputeEdgeAttenuation(xNorm);
+                // Side vertical walls (FileBox/9-grid) stay full strength since xNorm is 0 or 1; horizontal top/bottom gently taper inward!
+                double isBottomMid = (ny > 0.65) ? (0.45 + 0.55 * Math.Abs(xNorm - 0.5) * 2.0) : 1.0;
 
                 // Natural upward buoyancy blended with slight outward lean + organic swirling drift
                 double dirX = nx * 0.28 + 0.24 * Math.Sin(t * (4.6 + h3 * 2.6) + i * 2.3);
@@ -511,19 +521,19 @@ namespace GlassDesk
                 double dLen = Math.Sqrt(dirX * dirX + dirY * dirY);
                 if (dLen > 0.001) { dirX /= dLen; dirY /= dLen; }
 
-                // Flames genuinely lift off the rim as life progresses -> unmistakable fluid rising fire!
-                double riseOffset = life * (9.0 + 8.0 * h3) * sc * isBottomMid;
-                double flameLen = (14.0 + 18.0 * h1) * sc * (0.48 + 0.85 * env) * endBoost * isBottomMid;
-                double halfW = (5.0 + 4.4 * h2) * sc * (1.0 - life * 0.42) * endBoost;
-                double sway = Math.Sin(t * (6.2 + h1 * 3.4) + i * 2.7 + life * 4.8) * (6.8 * sc);
+                // Flames genuinely lift off the rim, tallest & fiercest at both ends and smoothly tapering toward center!
+                double riseOffset = life * (8.5 + 8.5 * h3) * sc * edgeAtten * isBottomMid;
+                double flameLen = (15.5 + 19.5 * h1) * sc * (0.48 + 0.85 * env) * edgeAtten * isBottomMid;
+                double halfW = (5.4 + 4.4 * h2) * sc * (1.0 - life * 0.42) * (0.52 + 0.62 * edgeAtten);
+                double sway = Math.Sin(t * (6.2 + h1 * 3.4) + i * 2.7 + life * 4.8) * (6.8 * sc) * (0.48 + 0.65 * edgeAtten);
 
                 DrawLivingFlameTongue(
                     dc,
-                    px + nx * (life * 2.2 * sc),
+                    px + nx * (life * 2.2 * sc * edgeAtten),
                     py - riseOffset,
                     dirX, dirY,
                     flameLen, halfW, sway,
-                    xNorm, env * op * isBottomMid);
+                    xNorm, env * op * (0.48 + 0.62 * edgeAtten) * isBottomMid);
             }
         }
 
@@ -647,23 +657,26 @@ namespace GlassDesk
                 double px, py, nx, ny;
                 BtthFlameBorderRenderer.SampleRoundedRectPoint(x, y, w, h, cr, h3, out px, out py, out nx, out ny);
                 double xNorm = Clamp01((px - x) / Math.Max(1.0, w));
+                double edgeAtten = ComputeEdgeAttenuation(xNorm);
+                // Keep 100% particle density at ends and smoothly thin toward ~40% gentle embers in center!
+                if (edgeAtten < 0.62 && h1 > (0.35 + edgeAtten * 0.95)) continue;
 
-                // Turbulent thermal rising plume trajectory
-                double riseH = (22.0 + 44.0 * h4) * sc * Math.Pow(life, 0.88);
-                double outDrift = (4.0 + 16.0 * h1) * sc * life;
-                double swirlX = Math.Sin(life * 7.4 + t * (2.6 + h2 * 2.2) + i * 1.9) * (7.5 + 8.5 * h3) * sc;
+                // Turbulent thermal rising plume trajectory (higher & livelier at ends, gentler in middle!)
+                double riseH = (20.0 + 46.0 * h4) * sc * Math.Pow(life, 0.88) * (0.46 + 0.68 * edgeAtten);
+                double outDrift = (4.0 + 16.0 * h1) * sc * life * (0.45 + 0.65 * edgeAtten);
+                double swirlX = Math.Sin(life * 7.4 + t * (2.6 + h2 * 2.2) + i * 1.9) * (7.5 + 8.5 * h3) * sc * (0.55 + 0.55 * edgeAtten);
                 double ex = px + nx * outDrift + swirlX;
                 double ey = py + ny * (outDrift * 0.25) - riseH;
 
                 double prevLife = Math.Max(0.0, life - 0.055);
-                double prevRise = (22.0 + 44.0 * h4) * sc * Math.Pow(prevLife, 0.88);
-                double prevOut = (4.0 + 16.0 * h1) * sc * prevLife;
-                double prevSwirl = Math.Sin(prevLife * 7.4 + t * (2.6 + h2 * 2.2) + i * 1.9) * (7.5 + 8.5 * h3) * sc;
+                double prevRise = (20.0 + 46.0 * h4) * sc * Math.Pow(prevLife, 0.88) * (0.46 + 0.68 * edgeAtten);
+                double prevOut = (4.0 + 16.0 * h1) * sc * prevLife * (0.45 + 0.65 * edgeAtten);
+                double prevSwirl = Math.Sin(prevLife * 7.4 + t * (2.6 + h2 * 2.2) + i * 1.9) * (7.5 + 8.5 * h3) * sc * (0.55 + 0.55 * edgeAtten);
                 double tx = px + nx * prevOut + prevSwirl;
                 double ty = py + ny * (prevOut * 0.25) - prevRise;
 
-                double rad = (1.05 + 2.15 * h4) * (0.42 + 0.58 * (1.0 - life)) * Math.Min(1.3, sc);
-                MediaColor ec = SampleDualFlameColor(xNorm, 0.52 + 0.36 * (1.0 - life), ClampByte(248.0 * op * fade));
+                double rad = (1.05 + 2.15 * h4) * (0.42 + 0.58 * (1.0 - life)) * (0.62 + 0.48 * edgeAtten) * Math.Min(1.3, sc);
+                MediaColor ec = SampleDualFlameColor(xNorm, 0.52 + 0.36 * (1.0 - life), ClampByte(248.0 * op * fade * (0.55 + 0.50 * edgeAtten)));
 
                 // Glowing halo on mid & large embers
                 if (rad >= 1.55)

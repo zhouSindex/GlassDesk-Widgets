@@ -536,18 +536,18 @@ namespace GlassDeskTests
                     BtthEntranceGate g = new BtthEntranceGate(false);
                     r.RenderFrame(g, 1.01, 0.5, 0.72, false, null);
                     Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "L0 burst exceeded 2480");
-                    // Test Wait shockwave peak (waitElapsed = 0.45 + 0.30 * 2.80 = 1.29s -> t = 4.49s)
-                    r.RenderFrame(g, 4.49, 0.5, 0.72, true, null);
-                    Assert(r.LastActiveParticleCount > 100 && r.LastActiveParticleCount <= BtthStageRenderer.MaxWaitParticles,
-                        "Wait shockwave burst expected (100..MaxWaitParticles], got " + r.LastActiveParticleCount);
-                    Assert(r.QualityTier == 0, "Single L0 Wait shockwave frame must NOT downgrade QualityTier");
-                    // Test Click eruption burst (click at 5.0s, sample at 5.45s)
-                    Assert(g.TryPress(5.0), "Click at 5.0s must commit");
-                    r.RenderFrame(g, 5.45, 0.5, 0.72, true, null);
-                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "Click eruption exceeded L0 cap");
-                    Assert(r.QualityTier < 3, "Click eruption must NEVER jump straight to static L3");
+                    // Test Wait shockwave + void-glass obsidian shatter peak (blastElapsed = 0.50s -> t = 4.77s)
+                    r.RenderFrame(g, 4.77, 0.5, 0.72, true, null);
+                    Assert(r.LastActiveParticleCount > 160 && r.LastActiveParticleCount <= BtthStageRenderer.MaxWaitParticles,
+                        "Wait shockwave + void shatter expected (160..MaxWaitParticles], got " + r.LastActiveParticleCount);
+                    Assert(r.QualityTier == 0, "Wait shockwave + void shatter must stay locked at highest quality L0");
+                    // Test Click detonation of surviving obsidian shards (click at 4.77s, sample at 5.22s)
+                    Assert(g.TryPress(4.77), "Click at 4.77s must commit");
+                    r.RenderFrame(g, 5.22, 0.5, 0.72, true, null);
+                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "Click detonation exceeded L0 cap");
+                    Assert(r.QualityTier == 0, "Click detonation must stay locked at highest quality L0");
                     r.ForceQualityTier(3);
-                    r.RenderFrame(g, 5.45, 0.5, 0.72, false, null);
+                    r.RenderFrame(g, 5.22, 0.5, 0.72, false, null);
                     Assert(r.LastActiveParticleCount == 0, "L3 must render 0 active particles");
                     r.ReleaseBuffers();
 

@@ -594,13 +594,16 @@ namespace GlassDesk
         public const int MaxStageParticlesL0 = 2480;
         public const int MaxStageParticlesL1 = 1576;
         public const int MaxStageParticlesL2 = 768;
-        public const int MaxWaitParticles = 280;
+        public const int MaxWaitParticles = 480;
         public const double WaitShockwavePeriodSec = 2.80;
 
         public readonly int W;
         public readonly int H;
-        private int[] _light;      // Additive RGB24 emission buffer
-        private int[] _outBgra;    // Premultiplied Pbgra32 output buffer
+        private int[] _light;       // Additive RGB24 emission buffer
+        private int[] _outBgra;     // Premultiplied Pbgra32 output buffer
+        private byte[] _shardAlpha; // Solid dark obsidian shard alpha mask (ensures heavy 3D mass over any wallpaper!)
+        private bool _hasShardAlpha;
+        private readonly BtthVoidShatterFx _voidShatter = new BtthVoidShatterFx();
         private readonly double[,] _rnd;
 
         public int QualityTier { get; private set; } // 0=Highest Quality L0, 3=Explicit ReducedFlash L3
@@ -622,6 +625,7 @@ namespace GlassDesk
 
             _light = new int[W * H];
             _outBgra = new int[W * H];
+            _shardAlpha = new byte[W * H];
             _rnd = new double[2600, 5];
             Random rng = new Random(seed);
             for (int i = 0; i < 2600; i++)
@@ -657,6 +661,8 @@ namespace GlassDesk
         {
             _light = null;
             _outBgra = null;
+            _shardAlpha = null;
+            _hasShardAlpha = false;
         }
 
         private static double S(double a, double b, double x) { return BtthPolarArt.Smooth(a, b, x); }
@@ -1078,8 +1084,13 @@ namespace GlassDesk
             double destX = W * Math.Max(0.05, Math.Min(0.95, anchorNormX));
             double destY = H * Math.Max(0.04, Math.Min(0.96, anchorNormY));
 
-            // Clear emission buffer
+            // Clear emission buffer (and dark obsidian shard alpha mask only if written on previous frame!)
             Array.Clear(_light, 0, _light.Length);
+            if (_hasShardAlpha && _shardAlpha != null)
+            {
+                Array.Clear(_shardAlpha, 0, _shardAlpha.Length);
+                _hasShardAlpha = false;
+            }
 
             double darkVeilAlpha;
             if (phase == BtthStagePhase.Docked)
@@ -1146,7 +1157,7 @@ namespace GlassDesk
             }
 
             // ===== Enter (0..3.20s) & Transform/Descend (v=0..4.00s) =====
-            RenderActiveStageScene(tau, t, vSec, waitSpin, drift, clickRecoil, destX, destY, q);
+            RenderActiveStageScene(tau, t, vSec, waitElapsed, waitSpin, drift, clickRecoil, destX, destY, q);
 
             // Stage-end crossfade fadeout during v = 3.90..4.00s so Dock takes over cleanly with single core!
             double dockXfade = gate.GetDockCrossfadeWeight(t);
@@ -1283,12 +1294,27 @@ namespace GlassDesk
                 Glow(x, y, H * 0.88, H * 0.026, 0xFFDC8C, pulseFlash * 0.52);
             }
 
-            // Ambient rising 4-color heterofire embers around rotating Fire Lotus
+            // Ambient rising Cyan-Blue & Crimson-Red heterofire embers around rotating Fire Lotus
             int ambientDust = (q == 0) ? 136 : ((q == 1) ? 84 : 44);
             RenderDust(liveT, x, y, r * 1.48, 0.78 + 0.20 * gatherGlow, true, ambientDust, H * 0.13, q);
+
+            // Cinematic spatial void-glass shatter after every shockwave blast:
+            // Full 360-deg fracture crack web -> 28 tumbling obsidian shards engulfed in pale-gold flames -> burn-dissolve into golden dust!
+            double blastClock = waitElapsed - 0.45 - 0.22 * WaitShockwavePeriodSec;
+            if (blastClock >= 0.0 && _shardAlpha != null)
+            {
+                int blastCycle = (int)Math.Floor(blastClock / WaitShockwavePeriodSec);
+                double blastElapsed = blastClock - blastCycle * WaitShockwavePeriodSec;
+                int shatterDust;
+                if (_voidShatter.RenderWaitVoidShatter(_light, _shardAlpha, W, H, x, y, r, blastCycle, blastElapsed, liveT, out shatterDust))
+                {
+                    _hasShardAlpha = true;
+                }
+                LastActiveParticleCount += shatterDust;
+            }
         }
 
-        private void RenderActiveStageScene(double tau, double liveT, double vSec, double waitSpin, double drift, double recoil, double destX, double destY, int q)
+        private void RenderActiveStageScene(double tau, double liveT, double vSec, double waitElapsedAtClick, double waitSpin, double drift, double recoil, double destX, double destY, int q)
         {
             if (tau < 0.27)
             {
@@ -1472,6 +1498,23 @@ namespace GlassDesk
             }
 
             // Dock landing impact horizontal shockwave ripple (tau = 4.10..4.50)
+            if (vSec > 0.0 && vSec <= 1.24 && _shardAlpha != null)
+            {
+                // Click-to-advance simultaneous shard detonation: surviving Wait shards shudder, then shatter into swirling golden dust!
+                double blastClockAtClick = waitElapsedAtClick - 0.45 - 0.22 * WaitShockwavePeriodSec;
+                if (blastClockAtClick >= 0.0)
+                {
+                    int clickCycle = (int)Math.Floor(blastClockAtClick / WaitShockwavePeriodSec);
+                    double blastAtClick = blastClockAtClick - clickCycle * WaitShockwavePeriodSec;
+                    int detDust;
+                    if (_voidShatter.RenderClickDetonation(_light, _shardAlpha, W, H, x, y, r, clickCycle, blastAtClick, vSec, liveT, out detDust))
+                    {
+                        _hasShardAlpha = true;
+                    }
+                    LastActiveParticleCount += detDust;
+                }
+            }
+
             if (tau > 4.10)
             {
                 double lp = Math.Min(1.0, (tau - 4.10) / 0.36);
@@ -1499,6 +1542,7 @@ namespace GlassDesk
             int veilB = (9 * veilA) >> 8;
             int veilPixel = (veilA << 24) | (veilR << 16) | (veilG << 8) | veilB;
 
+            bool useShardAlpha = _hasShardAlpha && _shardAlpha != null;
             int strips = 4;
             Parallel.For(0, strips, delegate(int st)
             {
@@ -1509,7 +1553,8 @@ namespace GlassDesk
                 for (int i = idxStart; i < idxEnd; i++)
                 {
                     int lit = _light[i];
-                    if (lit == 0)
+                    int sa = useShardAlpha ? _shardAlpha[i] : 0;
+                    if (lit == 0 && sa == 0)
                     {
                         _outBgra[i] = veilPixel;
                         continue;
@@ -1529,6 +1574,7 @@ namespace GlassDesk
                     }
 
                     int outA = (m > veilA) ? m : veilA;
+                    if (sa > outA) outA = sa;
                     int outR = veilR + r; if (outR > outA) outR = outA;
                     int outG = veilG + g; if (outG > outA) outG = outA;
                     int outB = veilB + b; if (outB > outA) outB = outA;
