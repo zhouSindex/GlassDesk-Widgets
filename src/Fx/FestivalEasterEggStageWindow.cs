@@ -29,7 +29,8 @@ namespace GlassDesk
         ChristmasTree,
         SpringDragon,
         StarryDayArmillary,
-        StarryNightGalaxy
+        StarryNightGalaxy,
+        BtthLotus
     }
 
     public enum ShowPhase
@@ -3398,6 +3399,7 @@ namespace GlassDesk
                 fs.CreeperClickConfirmed = true;
                 _creeperArmExpiryUtc = DateTime.MinValue;
             }
+            if (BtthStageWindow.IsAnyActive) return;
             CancelActiveImmediately();
             FestivalEasterEggStageWindow win = new FestivalEasterEggStageWindow(
                 EasterEggShowKind.CreeperBlast, originScreenXDip, originScreenYDip, snapshots, onRestoreIcons);
@@ -3413,6 +3415,7 @@ namespace GlassDesk
             FestivalSettings fs = FestivalEngine.EffectiveSettings;
             if (fs != null && !fs.EasterEggsEnabled) return;
             if (ShellNotificationGuard.IsUserBusyOrFullscreen()) return;
+            if (BtthStageWindow.IsAnyActive) return;
             CancelActiveImmediately();
             FestivalEasterEggStageWindow win = new FestivalEasterEggStageWindow(
                 kind, originScreenXDip, originScreenYDip, null, null);

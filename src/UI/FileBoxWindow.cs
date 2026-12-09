@@ -345,6 +345,8 @@ namespace GlassDesk
         private TextBlock _collapseBtnText;
         private Border _closeBtn;
         private MediaImage _starryHeaderEmblem;
+        private BtthFileBoxDecorElement _btthDecor;
+        private Grid _bodyHost;
         private string _lastStarryTileTag = "";
 
         public void ApplyLanguage()
@@ -367,6 +369,7 @@ namespace GlassDesk
         public void ForceClose()
         {
             _allowClose = true;
+            if (_btthDecor != null) _btthDecor.StopSeamImmediately();
             RenderPerformance.SettingsChanged -= OnPerformanceSettingsChanged;
             if (_edgeMonitorTimer != null)
             {
@@ -630,8 +633,8 @@ namespace GlassDesk
             Grid.SetRow(searchWrap, 1);
             _rootGrid.Children.Add(searchWrap);
 
-            Grid bodyHost = new Grid { Background = MediaBrushes.Transparent };
-            bodyHost.MouseLeftButtonDown += OnHeaderMouseDown;
+            _bodyHost = new Grid { Background = MediaBrushes.Transparent };
+            _bodyHost.MouseLeftButtonDown += OnHeaderMouseDown;
 
             _scrollViewer = new ScrollViewer();
             _scrollViewer.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
@@ -648,7 +651,7 @@ namespace GlassDesk
             _gridPanel.VerticalAlignment = VerticalAlignment.Top;
             _gridPanel.Background = MediaBrushes.Transparent;
             _scrollViewer.Content = _gridPanel;
-            bodyHost.Children.Add(_scrollViewer);
+            _bodyHost.Children.Add(_scrollViewer);
 
             _emptyPanel = new StackPanel
             {
@@ -684,10 +687,10 @@ namespace GlassDesk
             _emptyPanel.Children.Add(_emptyIconLbl);
             _emptyPanel.Children.Add(_emptyLine1Lbl);
             _emptyPanel.Children.Add(_emptyLine2Lbl);
-            bodyHost.Children.Add(_emptyPanel);
+            _bodyHost.Children.Add(_emptyPanel);
 
-            Grid.SetRow(bodyHost, 2);
-            _rootGrid.Children.Add(bodyHost);
+            Grid.SetRow(_bodyHost, 2);
+            _rootGrid.Children.Add(_bodyHost);
 
             _dropOverlay = new Border();
             _dropOverlay.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(230, 255, 255, 255));
@@ -782,6 +785,18 @@ namespace GlassDesk
                 Visibility = Visibility.Collapsed
             };
             outerStack.Children.Add(_laceBorderImg);
+
+            _btthDecor = new BtthFileBoxDecorElement();
+            outerStack.Children.Add(_btthDecor);
+
+            IsVisibleChanged += delegate
+            {
+                if (_btthDecor != null)
+                {
+                    if (IsVisible && FestivalEngine.IsBtthActive()) _btthDecor.TriggerOpenSeam();
+                    else if (!IsVisible) _btthDecor.StopSeamImmediately();
+                }
+            };
 
             outerStack.Children.Add(_rootGrid);
             outerStack.Children.Add(_festivalLayer.InteractiveCanvas);
@@ -1069,6 +1084,7 @@ namespace GlassDesk
         {
             if (!_boxCfg.SidebarMode || !_boxCfg.Visible) return;
             EnsureSidebarRuntimeStarted();
+            if (_btthDecor != null && FestivalEngine.IsBtthActive()) _btthDecor.TriggerOpenSeam();
 
             if (_sidebarHandle != null) _sidebarHandle.HideImmediately();
 
@@ -1114,6 +1130,7 @@ namespace GlassDesk
         public void CollapseSidebar()
         {
             if (!_boxCfg.SidebarMode) return;
+            if (_btthDecor != null) _btthDecor.StopSeamImmediately();
             if (!_sidebarExpanded && !_sidebarAnimating) return;
             _sidebarExpanded = false;
             _openedByFileDrag = false;
@@ -1586,13 +1603,39 @@ namespace GlassDesk
 
             if (_festivalLayer != null && !fastDraft)
             {
+                string fKey = FestivalEngine.GetCurrentActiveKey();
+                // For BTTH Flame Lotus, FileBox uses dedicated BtthFileBoxDecorElement (zero particles in file list!)
                 _festivalLayer.Configure(
-                    FestivalEngine.GetCurrentActiveKey(),
+                    FestivalEngine.IsBtthKey(fKey) ? "none" : fKey,
                     opPct,
                     Width,
                     Height,
                     isFeather ? 44.0 : 10.0,
                     isFeather);
+            }
+            bool isBtth = FestivalEngine.IsBtthActive();
+            if (_btthDecor != null)
+            {
+                FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                bool redM = (fset != null && fset.ReducedFlashMode);
+                _btthDecor.SetThemeState(isBtth, Math.Max(0.40, Math.Min(1.0, 0.45 + 0.55 * (opPct / 100.0))), redM);
+            }
+            if (_bodyHost != null)
+            {
+                if (isBtth)
+                {
+                    // Section 07 WCAG >= 4.5:1 readability floor on content body (#E8F0F8 over #101926) without altering saved user opacity!
+                    double safeA = BtthPalette.ComputeSafeBackingAlpha(
+                        MediaColor.FromRgb(0xE8, 0xF0, 0xF8),
+                        MediaColor.FromRgb(0x10, 0x19, 0x26),
+                        opPct / 100.0,
+                        4.5);
+                    _bodyHost.Background = new SolidColorBrush(MediaColor.FromArgb(BtthPalette.ClampByte(safeA * 255.0), 0x10, 0x19, 0x26));
+                }
+                else
+                {
+                    _bodyHost.Background = MediaBrushes.Transparent;
+                }
             }
             if (!fastDraft) SyncFrameDecor();
             UpdateRenderingLoopState();

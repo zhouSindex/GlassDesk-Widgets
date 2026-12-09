@@ -1,0 +1,1217 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace GlassDesk
+{
+    public enum BtthStagePhase
+    {
+        Enter = 0,
+        Wait = 1,
+        Transform = 2,
+        Docked = 3
+    }
+
+    /// <summary>
+    /// Shared 6-stop异火 flame color LUT, 4-stop Conveyor border LUT, and WCAG contrast utilities
+    /// used consistently across the entrance stage, docked Fire Lotus, Conveyor border, and FileBox.
+    /// </summary>
+    public static class BtthPalette
+    {
+        private static readonly byte[] FlameR = new byte[256];
+        private static readonly byte[] FlameG = new byte[256];
+        private static readonly byte[] FlameB = new byte[256];
+
+        private static readonly byte[] BorderR = new byte[256];
+        private static readonly byte[] BorderG = new byte[256];
+        private static readonly byte[] BorderB = new byte[256];
+
+        // Soft highlight compression LUT for m = max(R,G,B) in [0..1023]:
+        // m <= 208 -> m; m > 208 -> 208 + 47 * (1 - exp(-(m - 208) / 47))
+        // Stored as Q12 multiplier (m'/m * 4096) for branchless pixel writeout.
+        internal static readonly ushort[] CompressRatioQ12 = new ushort[1024];
+
+        static BtthPalette()
+        {
+            // 6 stops: #FFF8DC (0.00), #FFD16A (0.16), #FF7435 (0.39), #99A7FF (0.62), #5875FF (0.84), #9C4245 (1.00)
+            double[] fq = new double[] { 0.00, 0.16, 0.39, 0.62, 0.84, 1.00 };
+            int[] fr = new int[] { 0xFF, 0xFF, 0xFF, 0x99, 0x58, 0x9C };
+            int[] fg = new int[] { 0xF8, 0xD1, 0x74, 0xA7, 0x75, 0x42 };
+            int[] fb = new int[] { 0xDC, 0x6A, 0x35, 0xFF, 0xFF, 0x45 };
+            BuildLut(fq, fr, fg, fb, FlameR, FlameG, FlameB);
+
+            // 4 border stops: #64D9E4 (0.00), #ADA6F7 (0.33), #F6D29A (0.67), #F89E84 (1.00)
+            double[] bq = new double[] { 0.00, 0.33, 0.67, 1.00 };
+            int[] br = new int[] { 0x64, 0xAD, 0xF6, 0xF8 };
+            int[] bg = new int[] { 0xD9, 0xA6, 0xD2, 0x9E };
+            int[] bb = new int[] { 0xE4, 0xF7, 0x9A, 0x84 };
+            BuildLut(bq, br, bg, bb, BorderR, BorderG, BorderB);
+
+            CompressRatioQ12[0] = 4096;
+            for (int m = 1; m < 1024; m++)
+            {
+                if (m <= 208)
+                {
+                    CompressRatioQ12[m] = 4096;
+                }
+                else
+                {
+                    double mp = 208.0 + 47.0 * (1.0 - Math.Exp(-(m - 208.0) / 47.0));
+                    int q12 = (int)Math.Round((mp / m) * 4096.0);
+                    if (q12 < 0) q12 = 0;
+                    if (q12 > 4096) q12 = 4096;
+                    CompressRatioQ12[m] = (ushort)q12;
+                }
+            }
+        }
+
+        private static void BuildLut(double[] qs, int[] rs, int[] gs, int[] bs, byte[] outR, byte[] outG, byte[] outB)
+        {
+            for (int i = 0; i < 256; i++)
+            {
+                double q = i / 255.0;
+                int seg = 0;
+                for (int k = 0; k < qs.Length - 1; k++)
+                {
+                    if (q >= qs[k]) seg = k;
+                }
+                double span = Math.Max(0.0001, qs[seg + 1] - qs[seg]);
+                double u = Math.Max(0.0, Math.Min(1.0, (q - qs[seg]) / span));
+                double v = u * u * (3.0 - 2.0 * u);
+                outR[i] = ClampByte(rs[seg] + (rs[seg + 1] - rs[seg]) * v);
+                outG[i] = ClampByte(gs[seg] + (gs[seg + 1] - gs[seg]) * v);
+                outB[i] = ClampByte(bs[seg] + (bs[seg + 1] - bs[seg]) * v);
+            }
+        }
+
+        internal static byte ClampByte(double v)
+        {
+            if (v <= 0.0) return 0;
+            if (v >= 255.0) return 255;
+            return (byte)Math.Round(v);
+        }
+
+        public static void SampleFlameRgb(double q, out byte r, out byte g, out byte b)
+        {
+            int idx = (int)Math.Round(Math.Max(0.0, Math.Min(1.0, q)) * 255.0);
+            r = FlameR[idx];
+            g = FlameG[idx];
+            b = FlameB[idx];
+        }
+
+        public static int SampleFlameRgb24(double q)
+        {
+            int idx = (int)Math.Round(Math.Max(0.0, Math.Min(1.0, q)) * 255.0);
+            return (FlameR[idx] << 16) | (FlameG[idx] << 8) | FlameB[idx];
+        }
+
+        public static Color SampleFlameColor(double q, byte alpha)
+        {
+            byte r, g, b;
+            SampleFlameRgb(q, out r, out g, out b);
+            return Color.FromArgb(alpha, r, g, b);
+        }
+
+        public static void SampleBorderRgb(double q, out byte r, out byte g, out byte b)
+        {
+            int idx = (int)Math.Round(Math.Max(0.0, Math.Min(1.0, q)) * 255.0);
+            r = BorderR[idx];
+            g = BorderG[idx];
+            b = BorderB[idx];
+        }
+
+        public static Color SampleBorderColor(double q, byte alpha)
+        {
+            byte r, g, b;
+            SampleBorderRgb(q, out r, out g, out b);
+            return Color.FromArgb(alpha, r, g, b);
+        }
+
+        private static double SrgbToLinear(byte ch)
+        {
+            double c = ch / 255.0;
+            return (c <= 0.04045) ? (c / 12.92) : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        public static double RelativeLuminance(Color c)
+        {
+            return 0.2126 * SrgbToLinear(c.R) + 0.7152 * SrgbToLinear(c.G) + 0.0722 * SrgbToLinear(c.B);
+        }
+
+        public static Color BlendOverOpaque(Color fg, Color bg)
+        {
+            double a = fg.A / 255.0;
+            double ia = 1.0 - a;
+            return Color.FromArgb(
+                255,
+                ClampByte(fg.R * a + bg.R * ia),
+                ClampByte(fg.G * a + bg.G * ia),
+                ClampByte(fg.B * a + bg.B * ia));
+        }
+
+        public static double ComputeWcagContrast(Color fg, Color bgOpaque)
+        {
+            double y1 = RelativeLuminance(fg);
+            double y2 = RelativeLuminance(bgOpaque);
+            double hi = Math.Max(y1, y2);
+            double lo = Math.Min(y1, y2);
+            return (hi + 0.05) / (lo + 0.05);
+        }
+
+        /// <summary>
+        /// Computes the minimum dark backing opacity (step 0.05) needed over a worst-case white wallpaper
+        /// so filename text (#E8F0F8) over SurfaceDeep (#101926) strictly achieves CR >= targetContrast (4.5:1).
+        /// </summary>
+        public static double ComputeSafeBackingAlpha(Color textColor, Color backingRgb, double userBaseAlpha, double targetContrast)
+        {
+            double a = Math.Max(0.0, Math.Min(1.0, userBaseAlpha));
+            Color whiteWall = Color.FromRgb(255, 255, 255);
+            while (a < 1.0)
+            {
+                Color comp = BlendOverOpaque(Color.FromArgb(ClampByte(a * 255.0), backingRgb.R, backingRgb.G, backingRgb.B), whiteWall);
+                if (ComputeWcagContrast(textColor, comp) >= targetContrast) return a;
+                a = Math.Min(1.0, a + 0.05);
+            }
+            return 1.0;
+        }
+    }
+
+    /// <summary>
+    /// Strict user-gated 3-act clock for BTTH Flame Lotus entrance:
+    /// - Enter (0..3.20s) -> Wait (t >= 3.20s indefinitely, ZERO timer auto-advance!)
+    /// - Only a fresh Left-Button-Down edge in Wait commits ClickSec and begins Transform &amp; Descent (4.00s).
+    /// - If the left button was already held down during arrival (e.g. from long-press replay),
+    ///   NotifyLeftButtonReleased() must occur before a new press can commit.
+    /// - Esc sets Skipped = true, finishing immediately without playing Transform.
+    /// </summary>
+    public sealed class BtthEntranceGate
+    {
+        public const double ArrivalSec = 3.20;
+        public const double DescentSec = 4.00;
+
+        public double ClickSec { get; private set; }
+        public bool Skipped { get; private set; }
+        public bool RequireReleaseBeforeConfirm { get; private set; }
+
+        public BtthEntranceGate(bool leftButtonAlreadyDown)
+        {
+            ClickSec = -1.0;
+            Skipped = false;
+            RequireReleaseBeforeConfirm = leftButtonAlreadyDown;
+        }
+
+        public void NotifyLeftButtonReleased()
+        {
+            RequireReleaseBeforeConfirm = false;
+        }
+
+        public bool TryPress(double t)
+        {
+            if (Skipped || ClickSec >= 0.0) return false;
+            if (RequireReleaseBeforeConfirm) return false;
+            if (t < ArrivalSec) return false;
+            ClickSec = t;
+            return true;
+        }
+
+        public void Skip()
+        {
+            Skipped = true;
+        }
+
+        public bool IsDone(double t)
+        {
+            if (Skipped) return true;
+            return (ClickSec >= 0.0 && t >= ClickSec + DescentSec);
+        }
+
+        public BtthStagePhase GetPhase(double t)
+        {
+            if (IsDone(t)) return BtthStagePhase.Docked;
+            if (t < ArrivalSec) return BtthStagePhase.Enter;
+            return (ClickSec < 0.0) ? BtthStagePhase.Wait : BtthStagePhase.Transform;
+        }
+
+        /// <summary>
+        /// Material curve parameter tau in [0..4.50]:
+        /// Enter: 1.05 * t / 3.20; Wait: constant 1.05 forever; Transform: 1.05 + 3.45 * v / 4.00; Docked: 4.50.
+        /// </summary>
+        public double GetMaterialTau(double t)
+        {
+            if (IsDone(t)) return 4.50;
+            if (t < ArrivalSec) return 1.05 * Math.Max(0.0, t) / ArrivalSec;
+            if (ClickSec < 0.0) return 1.05;
+            double v = Math.Max(0.0, t - ClickSec);
+            return 1.05 + 3.45 * Math.Min(1.0, v / DescentSec);
+        }
+
+        public double GetDockCrossfadeWeight(double t)
+        {
+            if (Skipped) return 1.0;
+            if (ClickSec < 0.0) return 0.0;
+            double v = t - ClickSec;
+            if (v <= 3.90) return 0.0;
+            if (v >= DescentSec) return 1.0;
+            double u = (v - 3.90) / 0.10;
+            return u * u * (3.0 - 2.0 * u);
+        }
+    }
+
+    /// <summary>
+    /// Procedural polar-space mathematical texture generator (ported directly from LotusArt.cs).
+    /// Zero external images; pre-baked asynchronously on a background thread and shared read-only.
+    /// </summary>
+    internal sealed class BtthPolarArt
+    {
+        public readonly int N;
+        public readonly int[] Pixels;
+
+        public static BtthPolarArt Gold;
+        public static BtthPolarArt Ice;
+        public static BtthPolarArt Rose;
+        public static BtthPolarArt Seal;
+        public static BtthPolarArt Sigil;
+        public static BtthPolarArt Lower;
+        public static BtthPolarArt Blue;
+        public static BtthPolarArt Fire;
+
+        private static readonly object _loadLock = new object();
+        private static volatile bool _loaded = false;
+        private static volatile bool _loading = false;
+
+        public static bool IsReady { get { return _loaded; } }
+
+        private BtthPolarArt(int size)
+        {
+            N = size;
+            Pixels = new int[size * size];
+        }
+
+        public static void EnsureLoadedSync()
+        {
+            if (_loaded) return;
+            lock (_loadLock)
+            {
+                if (_loaded) return;
+                Gold = Make(640, 0, 12);
+                Ice = Make(512, 1, 12);
+                Rose = Make(448, 2, 12);
+                Seal = Make(352, 3, 12);
+                Sigil = Make(768, 4, 16);
+                Lower = Make(640, 5, 12);
+                Blue = Make(448, 6, 12);
+                Fire = Make(480, 7, 16);
+                _loaded = true;
+            }
+        }
+
+        public static void EnsureLoadedAsync(Action onReady)
+        {
+            if (_loaded)
+            {
+                if (onReady != null) onReady();
+                return;
+            }
+            bool shouldStart = false;
+            lock (_loadLock)
+            {
+                if (!_loaded && !_loading)
+                {
+                    _loading = true;
+                    shouldStart = true;
+                }
+            }
+            if (shouldStart)
+            {
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { EnsureLoadedSync(); }
+                    catch (Exception ex) { AppLog.Warn("BtthPolarArt.Load", "Failed to generate procedural lotus art", ex); }
+                    finally
+                    {
+                        _loading = false;
+                        if (onReady != null)
+                        {
+                            try { onReady(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthPolarArt"); }
+                        }
+                    }
+                });
+            }
+            else if (onReady != null)
+            {
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    int spins = 0;
+                    while (!_loaded && spins < 300) { Thread.Sleep(15); spins++; }
+                    try { onReady(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthPolarArt"); }
+                });
+            }
+        }
+
+        internal static int Clamp255(double v) { return v < 0.0 ? 0 : (v >= 255.0 ? 255 : (int)v); }
+        private static int Pack(double r, double g, double b, double a) { return (Clamp255(a) << 24) | (Clamp255(r) << 16) | (Clamp255(g) << 8) | Clamp255(b); }
+        internal static double Clamp01(double u) { return u < 0.0 ? 0.0 : (u > 1.0 ? 1.0 : u); }
+        internal static double Smooth(double a, double b, double t) { double u = Clamp01((t - a) / (b - a)); return u * u * (3.0 - 2.0 * u); }
+        internal static double Gauss(double x, double s) { double v = x / s; return (v >= 4.0 || v <= -4.0) ? 0.0 : Math.Exp(-v * v); }
+
+        private const double PI = Math.PI;
+        private const double TAU = 2.0 * Math.PI;
+
+        private static double Hash(int x, int y)
+        {
+            unchecked
+            {
+                uint a = (uint)(x * 73244475 ^ y * 19349663);
+                a = (a ^ (a >> 16)) * 0x7feb352du;
+                a = (a ^ (a >> 15)) * 0x846ca68bu;
+                return ((a ^ (a >> 16)) & 65535u) / 32768.0 - 1.0;
+            }
+        }
+
+        private static double Noise(double x, double y)
+        {
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(y);
+            double a = x - i, b = y - j;
+            a = a * a * (3.0 - 2.0 * a);
+            b = b * b * (3.0 - 2.0 * b);
+            return (Hash(i, j) * (1.0 - a) + Hash(i + 1, j) * a) * (1.0 - b)
+                 + (Hash(i, j + 1) * (1.0 - a) + Hash(i + 1, j + 1) * a) * b;
+        }
+
+        private static double Cloud(double x, double y, int octaves)
+        {
+            double p = 0.0, w = 1.0;
+            for (int i = 0; i < octaves; i++)
+            {
+                p += Noise(x, y) * w;
+                double xx = x * 1.72 + y * 1.06 + 27.0;
+                y = -x * 1.06 + y * 1.72 + 12.0;
+                x = xx;
+                w *= 0.57;
+            }
+            return p;
+        }
+
+        private static BtthPolarArt Make(int n, int type, int num)
+        {
+            BtthPolarArt tex = new BtthPolarArt(n);
+            Parallel.For(0, n, delegate(int j)
+            {
+                double y = (j + 0.5 - n * 0.5) * 2.14 / n;
+                for (int i = 0; i < n; i++)
+                {
+                    double x = (i + 0.5 - n * 0.5) * 2.14 / n;
+                    double r = Math.Sqrt(x * x + y * y);
+                    if (r > 1.06) continue;
+                    double a = Math.Atan2(y, x);
+                    double t = a * num / TAU;
+                    double idx = Math.Floor(t + 0.5);
+                    double u = (t - idx) * 2.0;
+                    double z = Math.Abs(u);
+                    double f = Cloud(8.0 * x + 4.2 * type, 8.0 * y + 7.0, 5);
+                    double m = Cloud(49.0 * x + 31.0, 47.0 * y + 13.0, 3);
+                    double R = 0.0, V = 0.0, B = 0.0, alpha = 0.0;
+
+                    if (type <= 2)
+                    {
+                        if (r < 0.126 || r > 1.017) continue;
+                        double d = u + 0.072 * Math.Sin(r * 5.0 + idx * 0.9) * Math.Sin(PI * r) + 0.013 * f;
+                        z = Math.Abs(d);
+                        double w = Math.Min(1.17, Math.Pow(Math.Max(0.0001, Math.Sin(PI * Clamp01((r - 0.13) / 0.87))), 0.88) * (1.61 - 0.53 * r) * (0.97 - 0.24 * Smooth(0.77, 1.0, r)));
+                        double b = z / (w + 0.0001);
+                        double e = (z - w) * r;
+                        double mask = Smooth(0.008, -0.006, e) * Smooth(0.13, 0.18, r) * Smooth(1.0, 0.985, r);
+                        if (mask == 0.0 && e > 0.062) continue;
+                        double ph = 0.3 * Math.Sin(5.0 * idx) + 2.7 * r + type;
+                        double p = b + 0.041 * f + 0.022 * m;
+                        double shine = Gauss(Math.Sin(3.4 * PI * p + 1.1 * Math.Sin(4.0 * r) + ph), 0.21) * (0.45 + 0.45 * r) + 0.76 * Gauss(z, 0.036) + Gauss(b - 0.86, 0.045);
+                        double facet = 0.47 + 0.26 * Math.Cos(PI * p * 3.0 + ph) + 0.12 * Math.Cos(25.0 * r + 5.0 * d) + 0.08 * m;
+                        double veins = Gauss(Math.Sin(PI * (5.2 * b + 1.1 * r + 0.086 * f + 0.35 * Math.Sin(6.0 * r + ph))), 0.20);
+                        double edge = Gauss(e, 0.011) + 0.47 * Gauss(e, 0.026);
+                        double rim = Gauss(b - 0.91, 0.021) + 0.37 * Gauss(b - 0.73, 0.015);
+                        double bands = 0.65 * Gauss(r - 0.37 - 0.10 * Math.Cos(d * 3.0), 0.043) + 0.9 * Gauss(r - 0.78 - 0.05 * Math.Sin(idx * 3.0), 0.080);
+                        double light = 0.45 + 0.53 * facet + 0.23 * r + 0.26 * f + 0.21 * Math.Sin(20.0 * r + 2.0 * idx);
+                        double h = shine * 0.63 + veins * 0.51;
+                        double l = 0.52 * rim + 1.03 * edge;
+                        double k = bands + 0.39 * m;
+                        double gl = Gauss(b - 0.48 - 0.16 * Math.Cos(r * 7.0), 0.12) * bands + 0.42 * Gauss(b - 0.77, 0.16);
+                        if (type == 1)
+                        {
+                            R = 55 * light + 74 * k + 88 * h + 161 * l + 67 * gl;
+                            V = 56 * light + 77 * k + 113 * h + 180 * l + 62 * gl;
+                            B = 142 * light + 137 * k + 201 * h + 245 * l + 95 * gl;
+                        }
+                        else if (type == 2)
+                        {
+                            R = 166 * light + 121 * k + 158 * h + 235 * l + 120 * gl;
+                            V = 82 * light + 71 * k + 113 * h + 188 * l + 77 * gl;
+                            B = 54 * light + 92 * k + 91 * h + 121 * l + 83 * gl;
+                        }
+                        else
+                        {
+                            R = 140 * light + 85 * k + 142 * h + 236 * l + 108 * gl;
+                            V = 67 * light + 57 * k + 91 * h + 177 * l + 95 * gl;
+                            B = 25 * light + 43 * k + 44 * h + 90 * l + 87 * gl;
+                        }
+                        double xg = (1.0 - mask) * edge * Smooth(0.15, 0.30, r);
+                        R = R * mask + xg * (type == 1 ? 88.0 : 232.0);
+                        V = V * mask + xg * 167.0;
+                        B = B * mask + xg * (type == 1 ? 255.0 : 65.0);
+                        alpha = 227.0 * mask;
+                    }
+                    else if (type == 3)
+                    {
+                        double q = 0.64 + 0.2 * Math.Cos(a * 12.0) + 0.23 * Math.Sin(r * 43.0 + 2.0 * a) + 0.15 * f;
+                        double glow = 0.0, facet = 0.0;
+                        for (int l = 0; l < 7; l++)
+                        {
+                            double rr = 0.191 + l * 0.121;
+                            double amp = (l == 0) ? 0.023 : ((l % 2 == 0) ? 0.042 : 0.061);
+                            double dd = r - rr - amp * Math.Cos(a * (l < 2 ? 8.0 : 12.0) + l * PI);
+                            glow += 0.72 * Gauss(dd, 0.014) + 0.28 * Gauss(dd, 0.047) + 0.37 * Gauss(dd + 0.026, 0.008);
+                            facet += 0.57 * Gauss(dd - 0.033, 0.012);
+                        }
+                        double g = Gauss(Math.Pow(Math.Abs((r - 0.72) / 0.12), 1.3) + Math.Pow(z * 1.47, 1.3) - 1.0, 0.17) + Gauss(r, 0.18) * 1.75;
+                        double k = Smooth(0.99, 0.87, r);
+                        R = (155 * q + 229 * glow + 113 * facet + 254 * g) * k;
+                        V = (59 * q + 146 * glow + 72 * facet + 228 * g) * k;
+                        B = (16 * q + 68 * glow + 44 * facet + 153 * g) * k;
+                        alpha = 244.0 * k;
+                    }
+                    else if (type == 4 || type == 5)
+                    {
+                        double aa = Math.Cos(a * num);
+                        double h = 1.98 / n;
+                        double ed = r - (0.946 + 0.023 * aa + 0.006 * f);
+                        double rr = r - 0.917 - 0.004 * f - 0.0019 * m;
+                        double p = Gauss(rr, h * 1.5) + 0.69 * Gauss(rr + 0.012, h) + 0.6 * Gauss(r - 0.846, h) + 0.4 * Gauss(r - 0.80, h) + 0.71 * Gauss(r - 0.659, h) + 0.68 * Gauss(r - 0.639, h);
+                        double v1 = Math.Pow(1.0 - z, 1.25), v2 = Math.Pow(z, 1.25);
+                        p += 0.92 * Gauss(r - 0.746 - 0.143 * v1, h) + 0.78 * Gauss(r - 0.737 - 0.13 * v2, h) + 0.81 * Gauss(r - 0.674 - 0.142 * v2, h);
+                        p += 0.91 * Gauss(r - 0.598 - 0.089 * aa, h) + 0.64 * Gauss(r - 0.564 - 0.089 * aa, h) + 0.53 * Gauss(r - 0.535 + 0.055 * aa, h);
+                        p += Gauss(ed, h * 1.4) + 0.63 * Gauss(Math.Sin(a * num * 6.0), 0.24) * Smooth(0.916, 0.906, r) * Smooth(0.876, 0.887, r);
+                        double b = Math.Sqrt((r - 0.77) * (r - 0.77) * 1.96 + (z - 0.5) * (z - 0.5) * 0.01877);
+                        p += 0.95 * Gauss(b - 0.038, h) + 1.2 * Gauss(b, 0.011);
+                        if (type == 5)
+                        {
+                            p += 0.6 * Gauss(r - 0.35 - 0.09 * aa, h) + 0.64 * Gauss(r - 0.32 - 0.09 * aa, h) + 0.82 * Gauss(r - 0.235, h) + 0.54 * Gauss(r - 0.215, h) + 0.6 * Gauss(r - 0.16 - 0.048 * Math.Cos(a * 8.0), h);
+                        }
+                        double fil = Gauss(ed, 0.022 + Math.Abs(0.024 * f + 0.009 * m)) * Math.Max(0.0, 0.44 + 0.48 * f + 0.31 * m) + 0.48 * Gauss(rr, 0.012) * Math.Max(0.0, 1.0 + 0.7 * f);
+                        double ca = Gauss(ed + 0.012, 0.038) * Math.Max(0.0, 0.35 - 0.29 * f + 0.16 * m);
+                        double film = Smooth(0.925, 0.81, r) * Smooth(0.3, 0.48, r) * (0.085 + 0.065 * f);
+                        double energy = p + film + 0.28 * Gauss(rr, 0.030) + 0.13 * Gauss(r - 0.64, 0.04);
+                        R = 249 * energy + 255 * fil + 127 * ca;
+                        V = 166 * energy + 132 * fil + 80 * ca;
+                        B = 71 * energy + 27 * fil + 197 * ca;
+                    }
+                    else
+                    {
+                        double ph = a + 0.036 * f + 0.008 * m + 0.026 * Math.Sin(r * 10.0 + 4.0 * a);
+                        double q = Math.Max(0.0, 0.17 * Math.Cos(15.0 * ph - 2.0 * r) + 0.23 * Math.Sin(39.0 * ph + 2.0 * r) + 0.18 * Math.Cos(76.0 * ph) + 0.28 * f + 0.38);
+                        double val = Smooth(0.14, 0.34, r) * Smooth(1.0, 0.43, r) * q * q;
+                        double rib = Gauss(Math.Sin(29.0 * ph + 6.0 * r), 0.21) * Smooth(1.0, 0.39, r) * Smooth(0.26, 0.38, r) * Math.Max(0.0, 0.69 + 0.37 * f);
+                        if (type == 6) { R = 57 * val + 125 * rib; V = 113 * val + 182 * rib; B = 253 * val + 254 * rib; }
+                        else { R = 254 * val + 255 * rib; V = 119 * val + 212 * rib; B = 24 * val + 122 * rib; }
+                    }
+                    tex.Pixels[j * n + i] = Pack(R, V, B, alpha);
+                }
+            });
+            return tex;
+        }
+    }
+
+    /// <summary>
+    /// Full 4-tier (L0..L3) transparent premultiplied BGRA software renderer for the 3-act
+    /// BTTH Flame Lotus entrance (Enter 3.20s -> Infinite Wait -> Transform &amp; Descend 4.00s).
+    /// </summary>
+    public sealed class BtthStageRenderer
+    {
+        public const int MaxStageParticlesL0 = 2480;
+        public const int MaxStageParticlesL1 = 1576;
+        public const int MaxStageParticlesL2 = 768;
+        public const int MaxWaitParticles = 96;
+
+        public readonly int W;
+        public readonly int H;
+        private int[] _light;      // Additive RGB24 emission buffer
+        private int[] _outBgra;    // Premultiplied Pbgra32 output buffer
+        private int[] _waitCache;  // Cached static Wait-pose lotus RGB24 so infinite wait costs near-zero CPU!
+        private bool _waitCacheReady;
+        private readonly double[,] _rnd;
+
+        public int QualityTier { get; private set; } // 0=L0, 1=L1, 2=L2, 3=L3
+        public int LastActiveParticleCount { get; private set; }
+        public double LastFrameMs { get; private set; }
+        public int OverBudgetFrameCount { get; private set; }
+
+        private int _consecOver55;
+        private int _consecOver80;
+
+        public BtthStageRenderer(int screenPxW, int screenPxH, int initialQuality, int seed)
+        {
+            QualityTier = Math.Max(0, Math.Min(3, initialQuality));
+            int maxW = (QualityTier == 0) ? 960 : ((QualityTier == 1) ? 768 : 576);
+            int maxH = (QualityTier == 0) ? 540 : ((QualityTier == 1) ? 432 : 324);
+            double sw = Math.Max(320, screenPxW);
+            double sh = Math.Max(200, screenPxH);
+            double k = Math.Min(1.0, Math.Min(maxW / sw, maxH / sh));
+            W = Math.Max(320, (int)Math.Round(sw * k));
+            H = Math.Max(180, (int)Math.Round(sh * k));
+
+            _light = new int[W * H];
+            _outBgra = new int[W * H];
+            _rnd = new double[2600, 5];
+            Random rng = new Random(seed);
+            for (int i = 0; i < 2600; i++)
+            {
+                for (int j = 0; j < 5; j++) _rnd[i, j] = rng.NextDouble();
+            }
+        }
+
+        public static int GetStageParticleCapForTier(int tier)
+        {
+            if (tier <= 0) return MaxStageParticlesL0;
+            if (tier == 1) return MaxStageParticlesL1;
+            if (tier == 2) return MaxStageParticlesL2;
+            return 0;
+        }
+
+        public static Point ComputeDescentCurve(double c0x, double c0y, double destX, double destY, double h, double v)
+        {
+            double f = BtthPolarArt.Smooth(2.82, 3.90, v);
+            double sinP = Math.Sin(Math.PI * f);
+            double x = c0x + (destX - c0x) * f + h * 0.115 * sinP;
+            double y = c0y + (destY - c0y) * f - h * 0.19 * sinP;
+            return new Point(x, y);
+        }
+
+        public void ForceQualityTier(int tier)
+        {
+            QualityTier = Math.Max(0, Math.Min(3, tier));
+            _waitCacheReady = false;
+        }
+
+        public void ReleaseBuffers()
+        {
+            _light = null;
+            _outBgra = null;
+            _waitCache = null;
+            _waitCacheReady = false;
+        }
+
+        private static double S(double a, double b, double x) { return BtthPolarArt.Smooth(a, b, x); }
+        private static double G(double x, double w) { return BtthPolarArt.Gauss(x, w); }
+        private static double Frac(double a) { return a - Math.Floor(a); }
+        private static double Lerp(double a, double b, double k) { return a + (b - a) * k; }
+        private const double TAU = 2.0 * Math.PI;
+
+        private static int AddSat(int a, int b)
+        {
+            int rb = (a & 0xFF00FF) + (b & 0xFF00FF);
+            int g = (a & 0x00FF00) + (b & 0x00FF00);
+            int over = rb & 0x1000100;
+            return ((rb | (over - (over >> 8))) & 0xFF00FF) | (g > 0x00FF00 ? 0x00FF00 : g);
+        }
+
+        private static int ScaleRgb(int c, int f)
+        {
+            return ((((c & 0xFF00FF) * f) >> 8) & 0xFF00FF) | (((c & 0x00FF00) * f >> 8) & 0x00FF00);
+        }
+
+        private void Dot(int x, int y, int col)
+        {
+            if ((uint)x < (uint)W && (uint)y < (uint)H)
+            {
+                int idx = y * W + x;
+                _light[idx] = AddSat(_light[idx], col);
+            }
+        }
+
+        private void Line(double ax, double ay, double bx, double by, int col, int wide)
+        {
+            double u = bx - ax, v = by - ay;
+            int n = (int)Math.Max(Math.Abs(u), Math.Abs(v)) + 1;
+            if (n <= 0 || n > W * 4) return;
+            u /= n; v /= n;
+            int half = ScaleRgb(col, 88);
+            for (int i = 0; i < n; i++)
+            {
+                int x = (int)ax, y = (int)ay;
+                Dot(x, y, col);
+                if (wide > 0)
+                {
+                    Dot(x - 1, y, half); Dot(x + 1, y, half);
+                    Dot(x, y - 1, half); Dot(x, y + 1, half);
+                }
+                ax += u; ay += v;
+            }
+        }
+
+        private void Glow(double x, double y, double rx, double ry, int col, double b)
+        {
+            if (b <= 0.002 || rx < 0.5 || ry < 0.5) return;
+            int x0 = Math.Max(0, (int)(x - rx)), x1 = Math.Min(W - 1, (int)(x + rx));
+            int y0 = Math.Max(0, (int)(y - ry)), y1 = Math.Min(H - 1, (int)(y + ry));
+            double invRx = 1.0 / rx, invRy = 1.0 / ry;
+            int area = (x1 - x0 + 1) * (y1 - y0 + 1);
+            // Large low-frequency atmospheric glows use 2x2 stepping + parallel strips (4x faster, visually indistinguishable!)
+            if (area > 32000 && rx > 60.0 && ry > 30.0)
+            {
+                int strips = 4;
+                Parallel.For(0, strips, delegate(int st)
+                {
+                    int ys = y0 + (((y1 - y0 + 1) * st / strips) & ~1);
+                    int ye = (st == strips - 1) ? y1 : (y0 + (((y1 - y0 + 1) * (st + 1) / strips) & ~1) - 1);
+                    for (int j = ys; j <= ye; j += 2)
+                    {
+                        double dy = (j - y) * invRy;
+                        double p = 1.0 - dy * dy;
+                        if (p <= 0.0) continue;
+                        int row0 = j * W;
+                        int row1 = (j + 1 <= y1) ? ((j + 1) * W) : -1;
+                        for (int i = x0; i <= x1; i += 2)
+                        {
+                            double dx = (i - x) * invRx;
+                            double k = p - dx * dx;
+                            if (k > 0.0)
+                            {
+                                int gain = (int)(256.0 * b * k * k * k);
+                                if (gain > 256) gain = 256;
+                                if (gain > 0)
+                                {
+                                    int addC = ScaleRgb(col, gain);
+                                    _light[row0 + i] = AddSat(_light[row0 + i], addC);
+                                    if (i + 1 <= x1) _light[row0 + i + 1] = AddSat(_light[row0 + i + 1], addC);
+                                    if (row1 >= 0)
+                                    {
+                                        _light[row1 + i] = AddSat(_light[row1 + i], addC);
+                                        if (i + 1 <= x1) _light[row1 + i + 1] = AddSat(_light[row1 + i + 1], addC);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                return;
+            }
+            for (int j = y0; j <= y1; j++)
+            {
+                double dy = (j - y) * invRy;
+                double p = 1.0 - dy * dy;
+                if (p <= 0.0) continue;
+                int row = j * W;
+                for (int i = x0; i <= x1; i++)
+                {
+                    double dx = (i - x) * invRx;
+                    double k = p - dx * dx;
+                    if (k > 0.0)
+                    {
+                        int gain = (int)(256.0 * b * k * k * k);
+                        if (gain > 256) gain = 256;
+                        if (gain > 0)
+                        {
+                            int h = row + i;
+                            _light[h] = AddSat(_light[h], ScaleRgb(col, gain));
+                        }
+                    }
+                }
+            }
+        }
+
+        private void Plane(BtthPolarArt art, double cx, double cy, double r, double spin, double tilt, double roll, double depth, double energy, bool solid)
+        {
+            if (art == null || r < 0.65 || energy < 0.004) return;
+            int n = art.N;
+            int[] tex = art.Pixels;
+            double ca = Math.Cos(spin), sa = Math.Sin(spin);
+            double ct = Math.Cos(tilt), st = Math.Sin(tilt);
+            double cb = Math.Cos(roll), sb = Math.Sin(roll);
+            double focal = H * 2.05;
+            double ratio = 1.0 - depth * ct / focal;
+            double ox = cx - depth * st * sb / ratio;
+            double oy = cy + depth * st * cb / ratio;
+            double ix = n / (2.14 * r) * ratio;
+            double sy = st / focal;
+            double ext = r * 1.075 / Math.Max(0.42, ratio - r * Math.Abs(st) / focal);
+            double ey = ext * (Math.Abs(ct * cb) + Math.Abs(sb));
+            int xa = Math.Max(0, (int)(ox - ext - 2.0));
+            int xb = Math.Min(W - 1, (int)(ox + ext + 2.0));
+            int ya = Math.Max(0, (int)(oy - ey - 2.0));
+            int yb = Math.Min(H - 1, (int)(oy + ey + 2.0));
+            if (xa > xb || ya > yb) return;
+
+            int power = Math.Min(256, (int)(energy * 256.0));
+            int half = n << 15, lim = n << 16;
+            double ca16 = ca * 65536.0, sa16 = sa * 65536.0;
+            int area = (xb - xa + 1) * (yb - ya + 1);
+            int tasks = (area > 42000) ? 4 : 1;
+
+            Action<int> work = delegate(int strip)
+            {
+                int begin = ya + (yb + 1 - ya) * strip / tasks;
+                int finish = ya + (yb + 1 - ya) * (strip + 1) / tasks;
+                for (int y = begin; y < finish; y++)
+                {
+                    double yy = y - oy, xx = xa - ox;
+                    double py = yy * cb - xx * sb, px = xx * cb + yy * sb;
+                    for (int x = xa; x <= xb; x += 24)
+                    {
+                        int len = Math.Min(24, xb - x + 1);
+                        double den = ct + py * sy;
+                        double newy = py - len * sb, newx = px + len * cb;
+                        if (den <= 0.025 || ct + newy * sy <= 0.025) { px = newx; py = newy; continue; }
+                        double k = ix / den, uu = px * ct * k, vv = py * k;
+                        double k2 = ix / (ct + newy * sy), uu2 = newx * ct * k2, vv2 = newy * k2;
+                        double sx = ca16 * uu + sa16 * vv, syy = ca16 * vv - sa16 * uu;
+                        int su = (int)sx + half, sv = (int)syy + half;
+                        int du = (int)((ca16 * uu2 + sa16 * vv2 - sx) / len);
+                        int dv = (int)((ca16 * vv2 - sa16 * uu2 - syy) / len);
+                        px = newx; py = newy;
+                        int dst = y * W + x;
+                        for (int j = 0; j < len; j++, su += du, sv += dv, dst++)
+                        {
+                            if ((uint)su >= (uint)lim || (uint)sv >= (uint)lim) continue;
+                            int c = tex[(sv >> 16) * n + (su >> 16)];
+                            if (c == 0) continue;
+                            int under = _light[dst];
+                            if (solid) under = ScaleRgb(under, 256 - (int)(((uint)c >> 24) * power >> 8));
+                            _light[dst] = AddSat(under, (power == 256) ? (c & 0xFFFFFF) : ScaleRgb(c, power));
+                        }
+                    }
+                }
+            };
+            if (tasks == 1) work(0);
+            else Parallel.For(0, tasks, work);
+        }
+
+        private void RenderDust(double liveT, double x, double y, double size, double intensity, bool blueBias, int count, double rise, int q)
+        {
+            if (intensity < 0.01 || count <= 0) return;
+            LastActiveParticleCount += count;
+            for (int i = 0; i < count; i++)
+            {
+                double a = _rnd[i, 0] * TAU + liveT * (_rnd[i, 1] - 0.5) * 0.22;
+                double u = Frac(_rnd[i, 2] + liveT * (0.42 + 0.85 * _rnd[i, 3]));
+                double l = size * (0.39 + 1.34 * u);
+                double vx = Math.Cos(a), vy = Math.Sin(a);
+                double xx = x + vx * l * 1.32, yy = y + vy * l - rise * u;
+                double k = intensity * (0.35 + 0.65 * _rnd[i, 1]) * Math.Sin(Math.PI * u);
+                int colRgb = blueBias && (i % 4 != 0)
+                    ? BtthPalette.SampleFlameRgb24(0.68 + 0.16 * _rnd[i, 4])
+                    : BtthPalette.SampleFlameRgb24(0.12 + 0.35 * _rnd[i, 4]);
+                int c = ScaleRgb(colRgb, (int)(Math.Min(1.0, k) * 256.0));
+                if (i % 7 == 0 && q <= 1)
+                {
+                    double d = (1.0 - u) * (0.004 + 0.042 * _rnd[i, 4]) * H;
+                    Line(xx, yy, xx + vx * d, yy + vy * d, c, 0);
+                }
+                else
+                {
+                    Dot((int)xx, (int)yy, c);
+                }
+                if (i % 53 == 0 && q == 0) Glow(xx, yy, 5.5, 4.5, c, 0.45);
+            }
+        }
+
+        private void RenderAxialBeam(double x, double y, double length, double roll, double p, double liveT, int q)
+        {
+            if (p < 0.01 || length < 2.0) return;
+            double a = -Math.Sin(roll), b = Math.Cos(roll), nx = b, ny = -a;
+            int coreHalf = (q == 0) ? 11 : ((q == 1) ? 8 : 5);
+            for (int j = -coreHalf; j <= coreHalf; j++)
+            {
+                double f = j * H / 1050.0;
+                double wt = G(j, 3.5) * 0.82 + 0.16 * G(j, 9.0);
+                Line(x + nx * f, y + ny * f, x + a * length, y + b * length, ScaleRgb(0xFFB329, (int)(wt * p * 255.0)), (q <= 1) ? 1 : 0);
+            }
+            if (q <= 1)
+            {
+                int strands = (q == 0) ? 11 : 7;
+                int segs = (q == 0) ? 38 : 24;
+                for (int j = 0; j < strands; j++)
+                {
+                    double px = x, py = y;
+                    for (int k = 1; k <= segs; k++)
+                    {
+                        double u = (double)k / segs;
+                        double z = length * u;
+                        double d = (1.0 - u) * H * (0.005 + 0.016 * _rnd[j, 2]) * Math.Sin(14.0 * u + 11.0 * liveT + 3.13 * j);
+                        double xx = x + z * a + d * nx, yy = y + z * b + d * ny;
+                        Line(px, py, xx, yy, ScaleRgb((j % 4 == 0) ? 0xC199FC : 0xFFD568, (int)(p * 144.0)), 0);
+                        px = xx; py = yy;
+                    }
+                }
+            }
+            Glow(x + length * a, y + length * b, H * 0.029, H * 0.040, 0xFFDB74, 0.68 * p);
+        }
+
+        /// <summary>
+        /// Renders one frame into targetBitmap (or internal buffer if targetBitmap is null)
+        /// for exact gate state, monotonic clock t, and live Dock top-center normalized coordinates.
+        /// </summary>
+        public void RenderFrame(BtthEntranceGate gate, double t, double anchorNormX, double anchorNormY, bool allowAutoDowngrade, WriteableBitmap targetBitmap)
+        {
+            if (_light == null || _outBgra == null) return;
+            if (!BtthPolarArt.IsReady) BtthPolarArt.EnsureLoadedSync();
+
+            Stopwatch sw = Stopwatch.StartNew();
+            LastActiveParticleCount = 0;
+
+            int q = QualityTier;
+            BtthStagePhase phase = gate.GetPhase(t);
+            double tau = gate.GetMaterialTau(t);
+            double destX = W * Math.Max(0.05, Math.Min(0.95, anchorNormX));
+            double destY = H * Math.Max(0.04, Math.Min(0.96, anchorNormY));
+
+            // Clear emission buffer
+            Array.Clear(_light, 0, _light.Length);
+
+            double darkVeilAlpha;
+            if (phase == BtthStagePhase.Docked)
+            {
+                darkVeilAlpha = 0.0;
+                CompositeAndCommit(darkVeilAlpha, targetBitmap);
+                sw.Stop();
+                LastFrameMs = sw.Elapsed.TotalMilliseconds;
+                return;
+            }
+
+            if (q == 3)
+            {
+                // L3 Reduced Motion / Reduced Flash: zero particles, zero flashes, zero recoil, gentle static crossfade!
+                double vLocal = (gate.ClickSec >= 0.0) ? Math.Max(0.0, t - gate.ClickSec) : 0.0;
+                darkVeilAlpha = 0.28 * S(0.0, 0.45, t) * (1.0 - S(3.20, 4.00, vLocal));
+                double lotusA = S(0.25, 1.10, t) * (1.0 - S(0.30, 1.40, vLocal));
+                double sigilA = (gate.ClickSec >= 0.0) ? (S(0.40, 1.50, vLocal) * (1.0 - S(3.30, 3.98, vLocal))) : 0.0;
+                if (lotusA > 0.01)
+                {
+                    Plane(BtthPolarArt.Gold, W * 0.50, H * 0.47, H * 0.25, 0.12, 0.0, 0.0, 0.0, lotusA, true);
+                    Plane(BtthPolarArt.Ice, W * 0.50, H * 0.47, H * 0.155, 0.37, 0.0, 0.0, 0.0, lotusA, true);
+                    Plane(BtthPolarArt.Seal, W * 0.50, H * 0.47, H * 0.072, 0.0, 0.0, 0.0, 0.0, lotusA, true);
+                }
+                if (sigilA > 0.01)
+                {
+                    Plane(BtthPolarArt.Sigil, W * 0.50, H * 0.47, H * 0.30, 0.0, 0.22, 0.0, 0.0, sigilA, false);
+                }
+                if (gate.ClickSec >= 0.0 && vLocal > 3.20)
+                {
+                    Glow(destX, destY, H * 0.07, H * 0.02, 0xFF9E49, 0.36 * S(3.20, 3.90, vLocal) * (1.0 - S(3.90, 4.00, vLocal)));
+                }
+                CompositeAndCommit(darkVeilAlpha, targetBitmap);
+                sw.Stop();
+                LastFrameMs = sw.Elapsed.TotalMilliseconds;
+                return;
+            }
+
+            // Compute Wait-phase breathing drift & Transform-phase recoil cleanly separated from tau!
+            double waitElapsed = Math.Max(0.0, ((gate.ClickSec < 0.0) ? t : gate.ClickSec) - BtthEntranceGate.ArrivalSec);
+            double waitDecay = (gate.ClickSec < 0.0) ? 1.0 : (1.0 - S(0.0, 0.48, t - gate.ClickSec));
+            double drift = Math.Sin((waitElapsed % (TAU / 1.75)) * 1.75) * waitDecay;
+            double vSec = (gate.ClickSec >= 0.0) ? Math.Max(0.0, t - gate.ClickSec) : 0.0;
+            double recoil = (gate.ClickSec >= 0.0 && q <= 1)
+                ? (G(vSec - 1.84, 0.14) * Math.Sin((vSec - 1.84) * 69.0) * (q == 0 ? 1.0 : 0.35))
+                : 0.0;
+
+            darkVeilAlpha = 0.91 * S(0.0, 0.36, t) * (1.0 - S(3.45, 4.28, tau));
+
+            // ===== Wait State Fast-Path: Cached Lotus Crown + <= 96 soft embers! =====
+            if (phase == BtthStagePhase.Wait)
+            {
+                if (!_waitCacheReady)
+                {
+                    RenderActiveStageScene(1.05, 0.0, 0.0, 0.0, destX, destY, q, true);
+                    if (_waitCache == null || _waitCache.Length != _light.Length) _waitCache = new int[_light.Length];
+                    Array.Copy(_light, _waitCache, _light.Length);
+                    _waitCacheReady = true;
+                }
+                // Shift cached lotus softly with vertical/horizontal breathing (zero full 3D perspective recompute!)
+                int shiftX = (int)Math.Round(W * 0.006 * drift);
+                int shiftY = (int)Math.Round(H * 0.008 * drift);
+                CopyShifted(_waitCache, _light, shiftX, shiftY);
+                double breatheGlow = 0.16 + 0.06 * Math.Sin(waitElapsed * 1.75);
+                Glow(W * 0.522 + shiftX, H * 0.451 + shiftY, H * 0.14, H * 0.11, 0xFFD16A, breatheGlow);
+                int waitParticles = (q == 0) ? 88 : ((q == 1) ? 64 : 36);
+                RenderDust(t, W * 0.522 + shiftX, H * 0.451 + shiftY, H * 0.38, 0.65, false, waitParticles, H * 0.12, q);
+
+                CompositeAndCommit(darkVeilAlpha, targetBitmap);
+                sw.Stop();
+                LastFrameMs = sw.Elapsed.TotalMilliseconds;
+                return;
+            }
+
+            // ===== Enter (0..3.20s) & Transform/Descend (v=0..4.00s) =====
+            RenderActiveStageScene(tau, t, drift, recoil, destX, destY, q, false);
+
+            // Stage-end crossfade fadeout during v = 3.90..4.00s so Dock takes over cleanly with single core!
+            double dockXfade = gate.GetDockCrossfadeWeight(t);
+            if (dockXfade > 0.001)
+            {
+                int keepQ8 = (int)Math.Round((1.0 - dockXfade) * 256.0);
+                for (int i = 0; i < _light.Length; i++)
+                {
+                    if (_light[i] != 0) _light[i] = ScaleRgb(_light[i], keepQ8);
+                }
+                darkVeilAlpha *= (1.0 - dockXfade);
+            }
+
+            CompositeAndCommit(darkVeilAlpha, targetBitmap);
+            sw.Stop();
+            LastFrameMs = sw.Elapsed.TotalMilliseconds;
+
+            if (allowAutoDowngrade)
+            {
+                EvaluateFrameBudgetAndDowngrade(LastFrameMs);
+            }
+        }
+
+        private void CopyShifted(int[] src, int[] dst, int dx, int dy)
+        {
+            int yStart = Math.Max(0, dy);
+            int yEnd = Math.Min(H, H + dy);
+            int xStart = Math.Max(0, dx);
+            int xEnd = Math.Min(W, W + dx);
+            int copyLen = xEnd - xStart;
+            if (copyLen <= 0) return;
+            for (int y = yStart; y < yEnd; y++)
+            {
+                Buffer.BlockCopy(src, ((y - dy) * W + (xStart - dx)) * 4, dst, (y * W + xStart) * 4, copyLen * 4);
+            }
+        }
+
+        private void RenderActiveStageScene(double tau, double liveT, double drift, double recoil, double destX, double destY, int q, bool staticForWaitCache)
+        {
+            if (tau < 0.27)
+            {
+                double w = S(0.085, 0.27, tau);
+                Glow(W * 0.48, H * 0.51, H * (0.057 + 0.23 * w), H * 0.12, 0xF05218, 0.45 * w);
+                Glow(W * 0.48, H * 0.51, H * 0.32 * w, 2.0, 0xFFB564, w);
+                Glow(W * 0.48, H * 0.51, 7.0, 7.0, 0xFFF7BD, w * 1.4);
+                LastActiveParticleCount += 48;
+                return;
+            }
+
+            double f = S(3.48, 4.42, tau);
+            double cut = S(2.23, 2.54, tau);
+            double pull = 1.0 - Math.Pow(1.0 - S(0.27, 0.97, tau), 2.0);
+            double inward = S(1.05, 1.97, tau);
+
+            double x = W * (0.477 + 0.045 * pull - 0.038 * inward - 0.087 * cut + 0.093 * S(2.61, 3.44, tau));
+            double y = H * (0.518 - 0.067 * pull + 0.046 * inward - 0.295 * cut + 0.112 * S(2.59, 3.45, tau));
+            double r = H * (1.24 - 0.935 * pull + 0.404 * inward - 0.192 * cut - 0.115 * S(2.55, 3.35, tau));
+            x += W * (0.009 * drift + 0.0045 * recoil);
+            y += H * (0.011 * drift - 0.003 * recoil);
+            r *= (1.0 + 0.024 * drift);
+
+            double angle = 0.025 * drift + 0.05 + 0.18 * Math.Sin(tau * 1.5) + 0.32 * S(0.8, 2.1, tau);
+            double tilt = (0.19 * (1.0 - pull) + 0.045 * inward + 1.188 * cut - 0.041 * S(2.54, 3.45, tau)) * (1.0 - f);
+            double roll = (-0.05 + 0.07 * inward - 0.32 * cut + 0.081 * S(2.55, 3.45, tau)) * (1.0 - f);
+
+            if (tau > 3.48)
+            {
+                x = Lerp(x, destX, f) + H * 0.115 * Math.Sin(Math.PI * f);
+                y = Lerp(y, destY, f) - H * 0.19 * Math.Sin(Math.PI * f);
+                r = Lerp(r, H * (28.0 / 900.0), f);
+                angle = Lerp(angle, 0.15, f);
+            }
+
+            double energy = (0.19 + 0.81 * S(0.27, 0.42, tau)) * (1.0 - 0.56 * G(tau - 2.34, 0.093));
+            double front = S(1.06, 1.67, tau);
+            double ring = S(1.62, 2.18, tau) * (1.0 - S(3.38, 3.90, tau));
+            double flare = G(tau - 0.332, 0.066);
+            double bolt = (q == 0) ? G(tau - 2.64, 0.105) : ((q == 1) ? 0.25 * G(tau - 2.64, 0.105) : 0.0);
+            double near = S(2.53, 2.96, tau) * (1.0 - S(3.26, 3.66, tau));
+            double bloom = S(2.33, 2.73, tau) * (1.0 - S(3.20, 3.60, tau));
+            double end = 1.0 - S(3.49, 4.42, tau);
+
+            if (q < 2)
+            {
+                Glow(x, y, Math.Min(W, r * 2.15), Math.Min(H, r * 1.38), (front < 0.5) ? 0x243F9A : 0x823511, 0.58 * end);
+                Glow(x, y, W * 0.62, Math.Max(1.0, H * 0.028), 0x344ACA, 0.58 * end * (1.0 - cut));
+                Plane(BtthPolarArt.Blue, x, y, r * (1.96 + 0.11 * Math.Sin(11.0 * tau)), 0.46 * tau, tilt, roll, -r * 0.04, energy * (1.0 - 0.76 * front) * end, false);
+                Plane(BtthPolarArt.Blue, x, y, r * 1.56, -tau * 0.62, tilt, roll, 0.0, 0.62 * energy * end, false);
+            }
+
+            double gateEnergy = ring * energy;
+            Plane(BtthPolarArt.Sigil, x, y, r * (1.04 + 0.42 * S(1.77, 2.41, tau)), -0.23 * tau, tilt, roll, -0.042 * r, gateEnergy, false);
+            if (q == 0)
+            {
+                Plane(BtthPolarArt.Fire, x, y, r * 1.47, -0.43 * tau, tilt, roll, 0.0, gateEnergy * 0.85, false);
+            }
+
+            double solid = energy * (1.0 - 0.90 * cut) * (1.0 - f);
+            Plane((front < 0.48) ? BtthPolarArt.Rose : BtthPolarArt.Gold, x, y, r, angle, tilt, roll, 0.0, solid, true);
+            Plane(BtthPolarArt.Gold, x, y, r * (0.69 + 0.147 * front), angle + 0.2618 + 0.049 * Math.Sin(3.0 * tau), tilt, roll, 0.029 * r, solid * 0.94, true);
+            Plane(BtthPolarArt.Ice, x, y, r * (0.36 + 0.239 * front), 0.615 - 0.29 * tau, tilt, roll, 0.058 * r, solid * (0.31 + 0.69 * front), true);
+            if (q == 0)
+            {
+                Plane(BtthPolarArt.Ice, x, y, r * (0.31 + 0.16 * front), 0.867 - 0.29 * tau, tilt, roll, 0.074 * r, solid * front * 0.65, true);
+            }
+            if (tau > 1.05)
+            {
+                Plane(BtthPolarArt.Seal, x, y, r * (0.181 + 0.080 * front), 0.22 * tau, tilt, roll, 0.093 * r, energy * front * (1.0 - f), true);
+            }
+            if (tau > 3.38)
+            {
+                Plane(BtthPolarArt.Sigil, x, y, r * 1.19, -0.23 * tau, tilt + 0.65 * f, roll, 0.0, S(3.38, 3.65, tau) * (1.0 - S(4.19, 4.46, tau)), false);
+            }
+
+            if (cut > 0.0)
+            {
+                Plane(BtthPolarArt.Lower, x, y, r * 0.865, 0.35 * tau, tilt, roll, 0.143 * r, gateEnergy * 0.87, false);
+                RenderAxialBeam(x, y, H * (0.07 + 0.51 * S(2.40, 2.95, tau)), roll, bloom, liveT, q);
+                double dz = H * (0.142 + 0.196 * S(2.63, 3.08, tau));
+                Plane(BtthPolarArt.Lower, x, y, r * (0.32 + 0.505 * S(2.53, 2.94, tau)), -0.345 * tau, tilt - 0.035, roll, dz, near, false);
+                if (q == 0)
+                {
+                    Plane(BtthPolarArt.Sigil, x, y, r * 0.84, 0.22 * tau, tilt, roll, dz, near * 0.58, false);
+                }
+                Glow(x - dz * Math.Sin(roll) * Math.Sin(tilt), y + dz * Math.Cos(roll) * Math.Sin(tilt), 0.087 * H, 0.042 * H, 0xFFBA35, 0.92 * near);
+            }
+
+            double rad = Math.Min(0.40 * H, r);
+            if (q < 2)
+            {
+                Glow(x, y, rad * 0.99, rad * 0.61, 0xFF8241, (0.36 + 0.34 * Math.Pow(Math.Cos(tau * 5.0), 2.0)) * energy * end);
+                Glow(x, y, rad * 0.44, rad * 0.44, 0xFFCD8D, 0.68 * (1.0 - 0.71 * front) * end);
+                Glow(x, y, rad * 1.70, 2.0, 0xFFBC81, 0.46 * (1.0 - cut) * end);
+            }
+            Glow(x, y, rad * 0.14, rad * 0.14, 0xFFF3DD, 0.99 * energy);
+
+            if (q < 2)
+            {
+                double fz = flare + 0.58 * bolt;
+                if (fz > 0.005)
+                {
+                    Glow(x, y, H * 0.88, H * 0.66, 0xFFBA61, fz * 0.92);
+                    Glow(x, y, H * 0.42, H * 0.27, 0xFFF4F0, fz * 1.05);
+                    Glow(x, y, H * 1.24, H * 0.042, 0xFFDEB2, fz * 0.88);
+                }
+            }
+
+            if (!staticForWaitCache)
+            {
+                int dustCount = (q == 0) ? 1080 : ((q == 1) ? 680 : 320);
+                RenderDust(liveT, x, y, Math.Min(0.48 * H, r * 1.47), end * energy, front < 0.54, dustCount, 0.143 * H, q);
+
+                // Descent wake particles along exact Hermite curve B(f)
+                if (f > 0.0 && f < 1.0)
+                {
+                    int wakeCount = (q == 0) ? 192 : ((q == 1) ? 128 : 64);
+                    LastActiveParticleCount += wakeCount;
+                    for (int j = 0; j < wakeCount; j++)
+                    {
+                        double a = Frac(1.6 * liveT + _rnd[j, 0]);
+                        double u = Math.Max(0.0, f - 0.23 * a);
+                        double xx = Lerp(W * 0.49, destX, u) + H * 0.115 * Math.Sin(Math.PI * u);
+                        double yy = Lerp(H * 0.314, destY, u) - H * 0.19 * Math.Sin(Math.PI * u);
+                        int dx = (int)(xx + (_rnd[j, 1] - 0.5) * H * 0.11 * a);
+                        int dy = (int)(yy + (_rnd[j, 2] - 0.5) * H * 0.12 * a);
+                        int col = (j % 5 == 0) ? 0x99A7FF : 0xFFCE65;
+                        Dot(dx, dy, ScaleRgb(col, (int)((1.0 - a) * 255.0 * end)));
+                    }
+                }
+            }
+
+            if (tau > 4.16)
+            {
+                Glow(destX, destY + H * 0.014, H * 0.072, H * 0.017, 0xFF8A30, 0.55 * S(4.16, 4.42, tau));
+            }
+        }
+
+        /// <summary>
+        /// Converts emission RGB24 + dark backdrop veil (#020409) into strictly valid premultiplied Pbgra32.
+        /// Applies smooth exponential highlight compression above 208 so bright cores keep delicate detail.
+        /// </summary>
+        private void CompositeAndCommit(double darkVeilAlpha, WriteableBitmap targetBitmap)
+        {
+            int veilA = BtthPolarArt.Clamp255(darkVeilAlpha * 255.0);
+            int veilR = (2 * veilA) >> 8;
+            int veilG = (4 * veilA) >> 8;
+            int veilB = (9 * veilA) >> 8;
+            int veilPixel = (veilA << 24) | (veilR << 16) | (veilG << 8) | veilB;
+
+            int strips = 4;
+            Parallel.For(0, strips, delegate(int st)
+            {
+                int yStart = (H * st) / strips;
+                int yEnd = (H * (st + 1)) / strips;
+                int idxStart = yStart * W;
+                int idxEnd = yEnd * W;
+                for (int i = idxStart; i < idxEnd; i++)
+                {
+                    int lit = _light[i];
+                    if (lit == 0)
+                    {
+                        _outBgra[i] = veilPixel;
+                        continue;
+                    }
+
+                    int r = (lit >> 16) & 255;
+                    int g = (lit >> 8) & 255;
+                    int b = lit & 255;
+                    int m = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+                    if (m > 208)
+                    {
+                        int q12 = BtthPalette.CompressRatioQ12[m];
+                        r = (r * q12) >> 12;
+                        g = (g * q12) >> 12;
+                        b = (b * q12) >> 12;
+                        m = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+                    }
+
+                    int outA = (m > veilA) ? m : veilA;
+                    int outR = veilR + r; if (outR > outA) outR = outA;
+                    int outG = veilG + g; if (outG > outA) outG = outA;
+                    int outB = veilB + b; if (outB > outA) outB = outA;
+                    _outBgra[i] = (outA << 24) | (outR << 16) | (outG << 8) | outB;
+                }
+            });
+
+            if (targetBitmap != null)
+            {
+                targetBitmap.WritePixels(new Int32Rect(0, 0, W, H), _outBgra, W * 4, 0);
+            }
+        }
+
+        private void EvaluateFrameBudgetAndDowngrade(double ms)
+        {
+            if (ms > 6.0) OverBudgetFrameCount++;
+
+            if (ms > 8.0)
+            {
+                _consecOver80++;
+                if (_consecOver80 >= 2 && QualityTier < 3)
+                {
+                    QualityTier = 3;
+                    _waitCacheReady = false;
+                    _consecOver80 = 0;
+                    _consecOver55 = 0;
+                    return;
+                }
+            }
+            else
+            {
+                _consecOver80 = 0;
+            }
+
+            // Graceful sustained multi-frame stall downgrade (never knee-jerk on a single Windows scheduling spike)
+            if (ms > 6.5)
+            {
+                _consecOver55++;
+                if (_consecOver55 >= 4 && QualityTier < 3)
+                {
+                    QualityTier++;
+                    _waitCacheReady = false;
+                    _consecOver55 = 0;
+                }
+            }
+            else
+            {
+                _consecOver55 = 0;
+            }
+        }
+    }
+}

@@ -70,6 +70,11 @@ box_title	File Box
 btn_cancel	Cancel
 btn_close	Close
 btn_settings_tip	Open All Settings
+btth_desc	Click to turn the floating lotus into a sigil and bring it to the center of the dock. Hold the docked lotus to replay.
+btth_hint_arrive	Flame Lotus Awakening · Esc to Skip
+btth_hint_descend	Dual Sigil Descent · Docking to Center
+btth_hint_wait	Left-click to Form Sigil & Dock · Esc to Skip
+btth_menu_replay	Replay Flame Lotus Entrance
 cancel	Cancel
 cancel_restore	Cancel
 cfg_warn_corrupt_locked	config.json was corrupted with no valid backup (quarantined as {0}); auto-save paused to prevent overwrite.
@@ -162,6 +167,7 @@ fest_mode_valentine	Valentine's Day · Rose Petals & Soft Hearts
 fest_naiwa_pack	Naiwa Original Sound Pack (8 Clips)
 fest_naiwa_tip	Click me for random original Naiwa Thunder Laugh (8 clips)!
 fest_naiwa_trigger	Trigger Random Naiwa Laugh (8 Original Clips)
+fest_name_btth	Battle Through the Heavens · Flame Lotus
 fest_name_christmas	Christmas Season
 fest_name_halloween	Halloween
 fest_name_mid_autumn	Mid-Autumn

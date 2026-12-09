@@ -385,6 +385,16 @@ namespace GlassDesk
             return "none";
         }
 
+        public static bool IsBtthKey(string key)
+        {
+            return string.Equals(key, "btth", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsBtthActive()
+        {
+            return IsBtthKey(GetCurrentActiveKey());
+        }
+
         public static string ResolveActiveFestivalKey(FestivalSettings cfg)
         {
             if (cfg == null || !cfg.Enabled) return "none";
@@ -394,6 +404,8 @@ namespace GlassDesk
                 string region = DetectEffectiveRegion(cfg);
                 return DetectAutoFestivalKey(DateTime.Now, region);
             }
+            // Dedicated Theme Store flagship engine key (intentionally excluded from the 10-item Festival dropdown)
+            if (IsBtthKey(mode)) return "btth";
             for (int i = 0; i < AllFestivalKeys.Length; i++)
             {
                 if (string.Equals(mode, AllFestivalKeys[i], StringComparison.OrdinalIgnoreCase))
@@ -427,6 +439,12 @@ namespace GlassDesk
             {
                 bool isDay = starryIsDayOverride.HasValue ? starryIsDayOverride.Value : StarryThemeRenderer.IsCurrentDay();
                 return StarryThemeRenderer.CreatePalette(isDay);
+            }
+            if (IsBtthKey(key))
+            {
+                // BTTH Flame Lotus cold-indigo glass (#1B2839 / #101926) + #728DA2 border + #99A7FF accent + #E8F0F8 / #B7C8D9 text
+                return MakePalette("btth", 16, 25, 38, 27, 40, 57, 114, 141, 162, 153, 167, 255,
+                    MediaColor.FromArgb(250, 232, 240, 248), MediaColor.FromArgb(228, 183, 200, 217));
             }
             if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
             {

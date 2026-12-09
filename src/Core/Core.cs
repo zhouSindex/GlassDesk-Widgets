@@ -1070,6 +1070,10 @@ namespace GlassDesk
         [DataMember]
         public bool CreeperClickConfirmed { get; set; }
 
+        // BTTH Flame Lotus: Remember first-time completed/skipped full-screen entrance
+        [DataMember]
+        public bool BtthIntroSeen { get; set; }
+
         [OnDeserializing]
         private void OnDeserializing(StreamingContext ctx)
         {
@@ -1081,6 +1085,7 @@ namespace GlassDesk
             EasterEggsEnabled = true;
             ReducedFlashMode = false;
             CreeperClickConfirmed = false;
+            BtthIntroSeen = false;
         }
 
         public static FestivalSettings CreateDefault()
@@ -1095,6 +1100,7 @@ namespace GlassDesk
             f.EasterEggsEnabled = true;
             f.ReducedFlashMode = false;
             f.CreeperClickConfirmed = false;
+            f.BtthIntroSeen = false;
             return f;
         }
 
@@ -1109,6 +1115,7 @@ namespace GlassDesk
             c.EasterEggsEnabled = this.EasterEggsEnabled;
             c.ReducedFlashMode = this.ReducedFlashMode;
             c.CreeperClickConfirmed = this.CreeperClickConfirmed;
+            c.BtthIntroSeen = this.BtthIntroSeen;
             return c;
         }
 

@@ -747,6 +747,36 @@ namespace GlassDesk
 
             list.Add(new ThemePackManifest
             {
+                Id = "btth_flame_lotus",
+                NameZh = "斗破苍穹 · 异火莲",
+                NameTw = "鬥破蒼穹 · 異火蓮",
+                NameEn = "Battle Through the Heavens · Flame Lotus",
+                DescZh = "单击悬浮火莲，化阵落在传送带中央。长按常驻火莲可重播彩蛋。",
+                DescTw = "點按懸浮火蓮，化陣落在傳送帶中央。長按常駐火蓮可重播彩蛋。",
+                DescEn = "Click to turn the floating lotus into a sigil and bring it to the center of the dock. Hold the docked lotus to replay.",
+                Author = "GlassDesk Official",
+                Version = "1.0.0",
+                MinAppVersion = "2.0.0",
+                SizeBytes = 4096,
+                PreviewAccentHex = "#FF9952",
+                AnimationLoad = "high",
+                Changes = new List<string> { "color", "material", "border", "decor", "animation" },
+                ColorPreset = "custom",
+                CustomHex = "#1B2839",
+                GlassMaterial = "frosted",
+                CustomOpacity = 38,
+                BorderMode = "normal",
+                BorderLaceStyle = "none",
+                BorderCustomHex = "#728DA2",
+                FeatherBlend = 8,
+                FollowSystemTheme = false,
+                FestivalMode = "btth",
+                StarryPhaseOverride = "auto",
+                DecorScalePercent = 100
+            });
+
+            list.Add(new ThemePackManifest
+            {
                 Id = "starry_daynight_official",
                 NameZh = "星空昼夜 · 官方星盘",
                 NameTw = "星空晝夜 · 官方星盤",
@@ -927,7 +957,7 @@ namespace GlassDesk
                         ThemeCatalogDto dto = DeserializeCatalogBytes(fetched);
                         if (dto != null && dto.Packs != null && dto.Packs.Count > 0)
                         {
-                            List<ThemePackManifest> valid = FilterValidPacks(dto.Packs);
+                            List<ThemePackManifest> valid = MergeMissingBuiltInOfficialPacks(FilterValidPacks(dto.Packs));
                             if (valid.Count > 0)
                             {
                                 try
@@ -952,7 +982,7 @@ namespace GlassDesk
                         ThemeCatalogDto cached = DeserializeCatalogBytes(File.ReadAllBytes(cachePath));
                         if (cached != null && cached.Packs != null)
                         {
-                            List<ThemePackManifest> validCached = FilterValidPacks(cached.Packs);
+                            List<ThemePackManifest> validCached = MergeMissingBuiltInOfficialPacks(FilterValidPacks(cached.Packs));
                             if (validCached.Count > 0)
                             {
                                 if (onCompleted != null) onCompleted(validCached, false, L.T("store_offline_cached_hint"));
@@ -966,6 +996,29 @@ namespace GlassDesk
                 // Offline fallback 2: embedded curated official pack catalog
                 if (onCompleted != null) onCompleted(GetFallbackOfficialCatalog(), false, L.T("store_offline_builtin_hint"));
             });
+        }
+
+        private static List<ThemePackManifest> MergeMissingBuiltInOfficialPacks(List<ThemePackManifest> fetched)
+        {
+            List<ThemePackManifest> result = (fetched != null) ? new List<ThemePackManifest>(fetched) : new List<ThemePackManifest>();
+            HashSet<string> existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < result.Count; i++)
+            {
+                if (result[i] != null && !string.IsNullOrEmpty(result[i].Id)) existing.Add(result[i].Id);
+            }
+            List<ThemePackManifest> builtIns = GetFallbackOfficialCatalog();
+            int insertIdx = 0;
+            for (int i = 0; i < builtIns.Count; i++)
+            {
+                ThemePackManifest bi = builtIns[i];
+                if (bi == null || string.IsNullOrEmpty(bi.Id)) continue;
+                if (!existing.Contains(bi.Id))
+                {
+                    result.Insert(insertIdx++, bi);
+                    existing.Add(bi.Id);
+                }
+            }
+            return result;
         }
 
         private static List<ThemePackManifest> FilterValidPacks(List<ThemePackManifest> raw)

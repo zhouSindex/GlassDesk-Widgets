@@ -148,6 +148,7 @@ namespace GlassDesk
         private Border _dragGrip;
         private Border _nineDotSlotHighlight;
         private StarryHoverOverlayElement _nineDotStarryHover;
+        private BtthHoverRingElement _nineDotBtthHover;
         private Border _nineDotBtn;
         private ScaleTransform _nineDotScale;
         private Grid _nineDotGrid;
@@ -870,6 +871,7 @@ namespace GlassDesk
                 _frameDecor.ForceClose();
                 _frameDecor = null;
             }
+            if (BtthStageWindow.IsAnyActive) BtthStageWindow.CancelActiveImmediately();
             Close();
         }
 
@@ -942,6 +944,12 @@ namespace GlassDesk
                 Margin = new Thickness(4, 6, 8, 8)
             };
             gripOuter.Children.Add(_nineDotStarryHover);
+
+            _nineDotBtthHover = new BtthHoverRingElement
+            {
+                Margin = new Thickness(4, 6, 8, 6)
+            };
+            gripOuter.Children.Add(_nineDotBtthHover);
 
             StackPanel nineStack = new StackPanel
             {
@@ -1775,12 +1783,19 @@ namespace GlassDesk
             if (_nineDotSlotHighlight != null)
             {
                 bool useStarry = _nineDotHovered && FollowsFestival && StarryThemeRenderer.IsStarryActive();
+                bool useBtth = _nineDotHovered && FollowsFestival && FestivalEngine.IsBtthActive();
                 if (_nineDotStarryHover != null)
                 {
                     _nineDotStarryHover.SetState(useStarry, StarryThemeRenderer.IsCurrentDay(), false);
                 }
-                _nineDotSlotHighlight.Background = (_nineDotHovered && !useStarry) ? SlotHoverBg : SlotRestBg;
-                _nineDotSlotHighlight.BorderBrush = (_nineDotHovered && !useStarry) ? SlotHoverBorder : SlotRestBg;
+                if (_nineDotBtthHover != null)
+                {
+                    FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                    bool redM = (fset != null && fset.ReducedFlashMode);
+                    _nineDotBtthHover.SetActive(useBtth, redM);
+                }
+                _nineDotSlotHighlight.Background = (_nineDotHovered && !useStarry && !useBtth) ? SlotHoverBg : SlotRestBg;
+                _nineDotSlotHighlight.BorderBrush = (_nineDotHovered && !useStarry && !useBtth) ? SlotHoverBorder : SlotRestBg;
             }
             if (_nineDotReflTile != null)
             {
@@ -2653,8 +2668,9 @@ namespace GlassDesk
 
             if (!fastDraft)
             {
+                string activeFestKey = FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none";
                 _festivalLayer.Configure(
-                    FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none",
+                    FestivalEngine.IsBtthKey(activeFestKey) ? "none" : activeFestKey,
                     opPct,
                     Width,
                     CurrentDockHeight,
@@ -2693,6 +2709,7 @@ namespace GlassDesk
                 _frameDecor = new FestivalFrameDecorWindow();
                 _frameDecor.SetBlastTargetCallbacks(CaptureVisibleIconsForBlast, RestoreIconsAfterBlast, UpdateRenderingLoopState);
             }
+            _frameDecor.SetBtthHooks(EffectiveScale, delegate { LaunchBtthEntrance(true, null); });
             ThemeSettings activeTheme = ActiveTheme;
             int opPct = ThemeEngine.GetEffectiveOpacityPercent(activeTheme);
             bool isFeather = string.Equals(activeTheme.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
@@ -2703,6 +2720,28 @@ namespace GlassDesk
                 r,
                 IsVisible, Opacity, _dockCfg.PinToDesktop, _hwnd,
                 key, opPct, isFeather);
+        }
+
+        public bool LaunchBtthEntrance(bool fromLongPress, Action<bool> onFinished)
+        {
+            if (!IsVisible) return false;
+            return BtthStageWindow.TryLaunch(
+                this,
+                delegate
+                {
+                    double sx, sy;
+                    NativeMethods.GetVisualDpiScale(this, out sx, out sy);
+                    if (sx <= 0.1) sx = 1.0;
+                    if (sy <= 0.1) sy = 1.0;
+                    // Visible top-center anchor (D/2, 0) in physical screen pixels (handles negative secondary monitors!)
+                    return new MediaPoint((Left + Width * 0.5) * sx, Top * sy);
+                },
+                delegate(double crossfadeAlpha)
+                {
+                    if (_frameDecor != null) _frameDecor.SetBtthCrossfadeAlpha(crossfadeAlpha);
+                },
+                onFinished,
+                fromLongPress);
         }
 
         private List<BlastIconSnapshot> CaptureVisibleIconsForBlast()
@@ -3676,6 +3715,12 @@ namespace GlassDesk
             };
             inner.Children.Add(starryHover);
 
+            BtthHoverRingElement btthHover = new BtthHoverRingElement
+            {
+                Margin = new Thickness(1, 2, 1, 2)
+            };
+            inner.Children.Add(btthHover);
+
             StackPanel sp = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -3900,14 +3945,26 @@ namespace GlassDesk
                 AnimateScale(scale, active ? 1.18 : 1.0, active ? 150 : 180);
                 if (active)
                 {
-                    if (FollowsFestival && StarryThemeRenderer.IsStarryActive() && !slotFocused)
+                    if (FollowsFestival && FestivalEngine.IsBtthActive())
                     {
+                        starryHover.SetState(false, false, false);
+                        FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                        bool redM = (fset != null && fset.ReducedFlashMode);
+                        btthHover.SetActive(true, redM);
+                        highlight.Background = SlotRestBg;
+                        highlight.BorderBrush = slotFocused ? CreateFrozenBrush(240, 255, 215, 160) : SlotRestBg;
+                        highlight.BorderThickness = new Thickness(slotFocused ? 1.4 : 1.0);
+                    }
+                    else if (FollowsFestival && StarryThemeRenderer.IsStarryActive() && !slotFocused)
+                    {
+                        btthHover.SetActive(false, false);
                         highlight.Background = SlotRestBg;
                         highlight.BorderBrush = SlotRestBg;
                         starryHover.SetState(true, StarryThemeRenderer.IsCurrentDay(), false);
                     }
                     else
                     {
+                        btthHover.SetActive(false, false);
                         starryHover.SetState(false, false, false);
                         highlight.Background = SlotHoverBg;
                         highlight.BorderBrush = slotFocused ? CreateFrozenBrush(240, 184, 146, 255) : SlotHoverBorder;
@@ -3916,6 +3973,7 @@ namespace GlassDesk
                 }
                 else
                 {
+                    btthHover.SetActive(false, false);
                     starryHover.SetState(false, false, false);
                     highlight.Background = SlotRestBg;
                     highlight.BorderBrush = SlotRestBg;
@@ -5148,6 +5206,13 @@ namespace GlassDesk
                 dirMenu.Items.Add(dirLeft);
                 dirMenu.Items.Add(dirRight);
                 menu.Items.Add(dirMenu);
+            }
+
+            if (FollowsFestival && FestivalEngine.IsBtthActive())
+            {
+                MenuItem btthReplayMi = new MenuItem { Header = L.T("btth_menu_replay") };
+                btthReplayMi.Click += delegate { LaunchBtthEntrance(false, null); };
+                menu.Items.Add(btthReplayMi);
             }
 
             MenuItem orderMenu = new MenuItem { Header = L.T("menu_manage_order") };

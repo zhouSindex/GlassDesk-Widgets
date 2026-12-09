@@ -70,6 +70,11 @@ box_title	文件收纳箱
 btn_cancel	取消
 btn_close	关闭
 btn_settings_tip	打开全部设置中心
+btth_desc	单击悬浮火莲，化阵落在传送带中央。长按常驻火莲可重播彩蛋。
+btth_hint_arrive	异火初生 · Esc 跳过
+btth_hint_descend	双阵贯光 · 归位至传送带中央
+btth_hint_wait	单击画面将其化阵归位 · Esc 跳过
+btth_menu_replay	重播异火莲登场
 cancel	取消
 cancel_restore	取消还原
 cfg_warn_corrupt_locked	主配置文件受损且暂无可用备份，原文件已隔离为 {0}；为防覆盖，已暂停自动保存。
@@ -162,6 +167,7 @@ fest_mode_valentine	情人节 · 玫瑰花瓣与柔光爱心
 fest_naiwa_pack	🔊 奶蛙原声音效包（8 段试听）
 fest_naiwa_tip	点我随机触发 8 段原声「雷霆奶蛙大笑」⚡
 fest_naiwa_trigger	⚡ 戳一下奶蛙（随机 8 段原声盲盒）
+fest_name_btth	斗破苍穹 · 异火莲
 fest_name_christmas	圣诞季
 fest_name_halloween	万圣节
 fest_name_mid_autumn	中秋节

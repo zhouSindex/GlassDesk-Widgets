@@ -1207,6 +1207,35 @@ namespace GlassDesk
             WhatsNewWindow.ShowCurrentVersion(Config);
         }
 
+        public void TryTriggerBtthFirstIntroIfNeeded()
+        {
+            if (Config == null || Config.Festival == null) return;
+            if (Config.Festival.BtthIntroSeen) return;
+            if (!Config.Festival.EasterEggsEnabled) return;
+            string activeKey = FestivalEngine.ResolveActiveFestivalKey(Config.Festival);
+            if (!FestivalEngine.IsBtthKey(activeKey)) return;
+
+            ConveyorWindow target = null;
+            for (int i = 0; i < _dockWins.Count; i++)
+            {
+                if (_dockWins[i] != null && _dockWins[i].IsVisible)
+                {
+                    target = _dockWins[i];
+                    break;
+                }
+            }
+            if (target == null) return;
+
+            target.LaunchBtthEntrance(false, delegate(bool completedOrSkipped)
+            {
+                if (completedOrSkipped && Config != null && Config.Festival != null && !Config.Festival.BtthIntroSeen)
+                {
+                    Config.Festival.BtthIntroSeen = true;
+                    AppDataStore.Save(Config);
+                }
+            });
+        }
+
         public void OpenRecoveryManagerDialog()
         {
             RecoveryManagerWindow rw = new RecoveryManagerWindow(Config);
@@ -2601,6 +2630,7 @@ namespace GlassDesk
                 _settingsWin = null;
             }
             WhatsNewWindow.CloseIfOpen();
+            BtthStageWindow.CancelActiveImmediately();
             for (int i = 0; i < _dockWins.Count; i++)
             {
                 _dockWins[i].DismissAllIconsPopup(false);

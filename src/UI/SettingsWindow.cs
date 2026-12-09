@@ -1022,6 +1022,7 @@ namespace GlassDesk
             }
             _draft.ApplyToLive(_host);
             _sysSnap.CaptureFrom(_host.Config, _draftStartupEnabled);
+            _host.TryTriggerBtthFirstIntroIfNeeded();
         }
 
         public void RevertAllChanges()

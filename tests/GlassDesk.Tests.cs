@@ -478,6 +478,104 @@ namespace GlassDeskTests
                     Assert(parsed[0].Title == "传送带自由缩放" && !parsed[0].Desc.Contains("**"), "markdown markers not stripped cleanly");
                     Assert(parsed[1].Title == "任务栏三档切换" && !parsed[1].Desc.Contains("`"), "backticks not stripped cleanly");
                 });
+
+                // ==================== GROUP G: BTTH FLAME LOTUS THEME ====================
+                Run("G1_BtthEntranceGate24hWaitHeldReleaseAndEscSkip", delegate
+                {
+                    // 1) Press before arrival (3.19s) MUST be ignored, and 24h Wait MUST stay strictly at tau=1.05!
+                    BtthEntranceGate g = new BtthEntranceGate(false);
+                    Assert(!g.TryPress(3.19), "early press at 3.19s must be ignored");
+                    Assert(g.ClickSec < 0.0 && Math.Abs(g.GetMaterialTau(86400.0) - 1.05) < 0.0001, "24h Wait must hold strictly at tau=1.05");
+                    Assert(g.GetPhase(86400.0) == BtthStagePhase.Wait, "24h Wait must remain in Wait phase");
+
+                    // 2) First valid press at 86400s commits once; double-click at 86401s is ignored; exact 4.00s descent!
+                    Assert(g.TryPress(86400.0), "valid press in Wait must succeed");
+                    Assert(!g.TryPress(86401.0), "second press during Transform must be ignored");
+                    Assert(Math.Abs(g.ClickSec - 86400.0) < 0.0001, "ClickSec must lock to first valid press");
+                    Assert(!g.IsDone(86403.99), "must not finish at +3.99s");
+                    Assert(g.IsDone(86404.00) && g.GetPhase(86404.00) == BtthStagePhase.Docked, "must finish cleanly at +4.00s");
+                    Assert(g.GetDockCrossfadeWeight(86403.85) == 0.0, "docked lotus must stay hidden until v=3.90s");
+                    double xfMid = g.GetDockCrossfadeWeight(86403.95);
+                    Assert(xfMid > 0.45 && xfMid < 0.55, "crossfade midpoint expected ~0.5, got " + xfMid);
+                    Assert(g.GetDockCrossfadeWeight(86404.00) == 1.0, "crossfade must reach 1.0 at v=4.00s");
+
+                    // 3) Mouse already held from long-press replay MUST observe release before accepting a new press!
+                    BtthEntranceGate gHeld = new BtthEntranceGate(true);
+                    Assert(!gHeld.TryPress(5.0), "held mouse must not confirm Wait without release");
+                    gHeld.NotifyLeftButtonReleased();
+                    Assert(gHeld.TryPress(5.1), "fresh press after release must confirm Wait");
+
+                    // 4) Esc skip finishes immediately without playing Transform!
+                    BtthEntranceGate gEsc = new BtthEntranceGate(false);
+                    gEsc.Skip();
+                    Assert(gEsc.IsDone(0.5) && gEsc.ClickSec < 0.0 && gEsc.GetDockCrossfadeWeight(0.5) == 1.0, "Esc skip must dock immediately without ClickSec");
+                });
+
+                Run("G2_BtthPaletteL0L3BudgetsHermiteAndAdaptiveCrown", delegate
+                {
+                    // 1) 6-stop异火 LUT endpoints & midpoints
+                    byte r0, g0, b0, r1, g1, b1;
+                    BtthPalette.SampleFlameRgb(0.0, out r0, out g0, out b0);
+                    BtthPalette.SampleFlameRgb(1.0, out r1, out g1, out b1);
+                    Assert(r0 == 0xFF && g0 == 0xF8 && b0 == 0xDC, "q=0.00 must be #FFF8DC");
+                    Assert(r1 == 0x9C && g1 == 0x42 && b1 == 0x45, "q=1.00 must be #9C4245");
+
+                    // 2) Hermite descent curve lands on exact destination anchor at v=3.90s (error <= 0.01 px)
+                    Point dest = new Point(960.0, 760.0);
+                    Point landed = BtthStageRenderer.ComputeDescentCurve(900.0, 420.0, dest.X, dest.Y, 1080.0, 3.90);
+                    Assert(Math.Abs(landed.X - dest.X) < 0.01 && Math.Abs(landed.Y - dest.Y) < 0.01, "Hermite curve endpoint drift");
+
+                    // 3) Stage renderer budgets across L0..L3 + Wait <= 96
+                    BtthStageRenderer r = new BtthStageRenderer(1920, 1080, 0, 2026);
+                    BtthEntranceGate g = new BtthEntranceGate(false);
+                    r.RenderFrame(g, 1.01, 0.5, 0.72, false, null);
+                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "L0 burst exceeded 2480");
+                    r.RenderFrame(g, 10.0, 0.5, 0.72, false, null);
+                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxWaitParticles, "Wait exceeded 96 particles: " + r.LastActiveParticleCount);
+                    r.ForceQualityTier(3);
+                    r.RenderFrame(g, 10.0, 0.5, 0.72, false, null);
+                    Assert(r.LastActiveParticleCount == 0, "L3 must render 0 active particles");
+                    r.ReleaseBuffers();
+
+                    // 4) Adaptive docked crown sizing & tight top headroom graceful step-down
+                    double cw, ch, hp; bool hid;
+                    BtthDockedDecorElement.ComputeAdaptiveCrownSize(720, 1.0, 1.0, 140, out cw, out ch, out hp, out hid);
+                    Assert(!hid && cw >= 120 && ch >= 50, "normal dock headroom should show full crown");
+                    BtthDockedDecorElement.ComputeAdaptiveCrownSize(720, 1.0, 1.0, 46, out cw, out ch, out hp, out hid);
+                    Assert(!hid && ch <= 44, "tight 46 DIP headroom must step down cleanly, got h=" + ch);
+                    BtthDockedDecorElement.ComputeAdaptiveCrownSize(720, 1.0, 1.0, 18, out cw, out ch, out hp, out hid);
+                    Assert(hid, "18 DIP headroom must safely hide crown without moving Dock");
+                });
+
+                Run("G3_BtthStoreIsolationFileBoxWcagAndIntroPersistence", delegate
+                {
+                    // 1) btth MUST NOT appear in the 10-item Festival dropdown list!
+                    for (int i = 0; i < FestivalEngine.AllFestivalKeys.Length; i++)
+                    {
+                        Assert(!FestivalEngine.IsBtthKey(FestivalEngine.AllFestivalKeys[i]), "btth must NOT pollute AllFestivalKeys dropdown!");
+                    }
+                    // 2) btth_flame_lotus MUST exist in official Theme Store catalog and resolve palette cleanly
+                    List<ThemePackManifest> packs = ThemeStoreManager.GetFallbackOfficialCatalog();
+                    ThemePackManifest btthPack = null;
+                    for (int i = 0; i < packs.Count; i++)
+                    {
+                        if (string.Equals(packs[i].Id, "btth_flame_lotus", StringComparison.OrdinalIgnoreCase)) { btthPack = packs[i]; break; }
+                    }
+                    Assert(btthPack != null && btthPack.FestivalMode == "btth", "btth_flame_lotus store pack missing");
+                    FestivalSettings fs = ThemeStoreManager.BuildFestivalSettingsFromPack(btthPack, FestivalSettings.CreateDefault());
+                    Assert(FestivalEngine.ResolveActiveFestivalKey(fs) == "btth", "btth store pack failed to resolve active key");
+                    Assert(FestivalEngine.GetPalette("btth") != null, "btth palette missing");
+                    Assert(!fs.BtthIntroSeen, "staging pack must NOT pre-mark BtthIntroSeen");
+
+                    // 3) FileBox WCAG >= 4.5:1 backing calculation even over worst-case pure white wallpaper!
+                    Color textCol = Color.FromRgb(0xE8, 0xF0, 0xF8);
+                    Color backCol = Color.FromRgb(0x10, 0x19, 0x26);
+                    double safeA = BtthPalette.ComputeSafeBackingAlpha(textCol, backCol, 0.20, 4.5);
+                    byte aByte = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(safeA * 255.0)));
+                    Color worstComp = BtthPalette.BlendOverOpaque(Color.FromArgb(aByte, backCol.R, backCol.G, backCol.B), Color.FromRgb(255, 255, 255));
+                    double cr = BtthPalette.ComputeWcagContrast(textCol, worstComp);
+                    Assert(cr >= 4.5, "FileBox worst-case white-wallpaper contrast must be >= 4.5, got " + cr);
+                });
             }
             finally
             {

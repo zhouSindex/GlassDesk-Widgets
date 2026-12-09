@@ -522,6 +522,16 @@ namespace GlassDesk
         private string _activeKey = "none";
         private bool _starryIsDay = false;
         private StarryDecorHostElement _starryDecorHost;
+        private BtthDockedDecorElement _btthDecorHost;
+        private Action _onBtthReplayRequested;
+        private double _btthDockScale = 1.0;
+        private double _btthHeadroomDip = 120.0;
+        private double _btthCrossfadeAlpha = 1.0;
+        private bool _btthHoldActive = false;
+        private bool _btthHoldFired = false;
+        private double _btthHoldElapsed = 0.0;
+        private MediaPoint _btthHoldStartPt;
+        private UIElement _btthHoldEl;
         private double _starryClickBoost = 0.0;
         private double _starryFrameAccum = 0.0;
         private double _hostW = 0;
@@ -569,6 +579,18 @@ namespace GlassDesk
             _wakeHostLoop = wakeHostLoop;
         }
 
+        public void SetBtthHooks(double dockScale, Action onReplayRequested)
+        {
+            _btthDockScale = Math.Max(0.60, Math.Min(1.50, dockScale));
+            _onBtthReplayRequested = onReplayRequested;
+        }
+
+        public void SetBtthCrossfadeAlpha(double alpha)
+        {
+            _btthCrossfadeAlpha = Math.Max(0.0, Math.Min(1.0, alpha));
+            if (_btthDecorHost != null) _btthDecorHost.SetCrossfadeAlpha(_btthCrossfadeAlpha);
+        }
+
         private List<AnimProp> _animProps = new List<AnimProp>();
         private List<FestivalBurstParticle> _burstParticles = new List<FestivalBurstParticle>();
 
@@ -582,7 +604,14 @@ namespace GlassDesk
         private int _naiwaPoseToggle = 0;
 
         public IntPtr Handle { get { return _hwnd; } }
-        public bool HasActiveBurst { get { return _burstParticles.Count > 0 || _starryClickBoost > 0.01 || _holdActive || _creeperFuseActive; } }
+        public bool HasActiveBurst
+        {
+            get
+            {
+                return _burstParticles.Count > 0 || _starryClickBoost > 0.01 || _holdActive || _creeperFuseActive
+                    || _btthHoldActive || (_btthDecorHost != null && _btthDecorHost.IsHoldOrReleaseActive);
+            }
+        }
 
         public FestivalFrameDecorWindow()
         {
@@ -775,10 +804,12 @@ namespace GlassDesk
 
             double nextTopScale = Math.Round(ComputeSafeTopScale(hostLeft, hostTop, hostW) * 20.0) / 20.0;
             double nextUserScale = FestivalEngine.GetDecorScaleFactor();
+            double nextHeadroom = ComputeExactTopHeadroomDip(hostLeft, hostTop, hostW);
             bool curStarryDay = StarryThemeRenderer.IsCurrentDay();
             bool needRebuild =
                 !string.Equals(key, _activeKey, StringComparison.OrdinalIgnoreCase) ||
                 (StarryThemeRenderer.IsStarryKey(key) && curStarryDay != _starryIsDay) ||
+                (FestivalEngine.IsBtthKey(key) && Math.Abs(nextHeadroom - _btthHeadroomDip) > 2.0) ||
                 Math.Abs(hostW - _hostW) > 3.0 ||
                 Math.Abs(hostH - _hostH) > 3.0 ||
                 Math.Abs(hostCornerRadius - _hostCorner) > 3.0 ||
@@ -789,6 +820,7 @@ namespace GlassDesk
 
             _activeKey = key;
             _starryIsDay = curStarryDay;
+            _btthHeadroomDip = nextHeadroom;
             _hostW = hostW;
             _hostH = hostH;
             _hostCorner = hostCornerRadius;
@@ -995,12 +1027,28 @@ namespace GlassDesk
                 }
             }
 
+            if (_btthDecorHost != null)
+            {
+                _btthDecorHost.Step(dt);
+            }
+
             FestivalEasterEggBurst.TickPool(_burstCanvas, _burstParticles, dt);
+        }
+
+        private double ComputeExactTopHeadroomDip(double hostLeft, double hostTop, double hostW)
+        {
+            try
+            {
+                Rect wa = DisplayPositionHelper.GetWorkAreaForRectDip(hostLeft, hostTop, Math.Max(60.0, hostW), 92.0, this);
+                return Math.Max(0.0, hostTop - wa.Top);
+            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); return 120.0; }
         }
 
         private void ClearScene()
         {
             CancelHoldCharge(false);
+            CancelBtthHoldCharge(false);
             CancelCreeperFuse();
             _canvas.Children.Clear();
             _burstCanvas.Children.Clear();
@@ -1011,8 +1059,25 @@ namespace GlassDesk
             _naiwaPeekScale = null;
             _naiwaBoltCrown = null;
             _starryDecorHost = null;
+            _btthDecorHost = null;
             _starryClickBoost = 0.0;
             _starryFrameAccum = 0.0;
+        }
+
+        private void CancelBtthHoldCharge(bool releaseFired)
+        {
+            if (_btthHoldEl != null && _btthHoldEl.IsMouseCaptured)
+            {
+                try { _btthHoldEl.ReleaseMouseCapture(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+            }
+            _btthHoldActive = false;
+            _btthHoldElapsed = 0.0;
+            _btthHoldEl = null;
+            if (!releaseFired && _btthDecorHost != null)
+            {
+                _btthDecorHost.CancelHoldCharge();
+            }
+            StopHeroActionTimerIfIdle();
         }
 
         private void EnsureHeroActionTimerRunning()
@@ -1032,7 +1097,7 @@ namespace GlassDesk
 
         private void StopHeroActionTimerIfIdle()
         {
-            if (!_holdActive && !_creeperFuseActive && _heroActionTimer != null && _heroActionTimer.IsEnabled)
+            if (!_holdActive && !_creeperFuseActive && !_btthHoldActive && _heroActionTimer != null && _heroActionTimer.IsEnabled)
             {
                 _heroActionTimer.Stop();
             }
@@ -1073,6 +1138,23 @@ namespace GlassDesk
                     FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, _activeKey, cx, cy, tag, false);
                     if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
                     FestivalEasterEggStageWindow.LaunchParticleShow(kind, Left + cx, Top + cy);
+                }
+            }
+
+            if (_btthHoldActive)
+            {
+                _btthHoldElapsed += dt;
+                if (_btthDecorHost != null) _btthDecorHost.UpdateHoldCharge(_btthHoldElapsed);
+                if (_btthHoldElapsed >= HoldTriggerSeconds && !_btthHoldFired)
+                {
+                    _btthHoldFired = true;
+                    CancelBtthHoldCharge(true);
+                    if (_btthDecorHost != null) _btthDecorHost.TriggerHoldRelease();
+                    if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
+                    if (_onBtthReplayRequested != null)
+                    {
+                        try { _onBtthReplayRequested(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+                    }
                 }
             }
 
@@ -1445,11 +1527,97 @@ namespace GlassDesk
                 BuildMinecraftFrameProps(ox, oy, w, h, inset);
             else if (StarryThemeRenderer.IsStarryKey(key))
                 BuildStarryFrameProps(ox, oy, w, h, cornerRadius);
+            else if (FestivalEngine.IsBtthKey(key))
+                BuildBtthFrameProps(ox, oy, w, h, cornerRadius);
 
-            if (h > 220.0 && !StarryThemeRenderer.IsStarryKey(key))
+            if (h > 220.0 && !StarryThemeRenderer.IsStarryKey(key) && !FestivalEngine.IsBtthKey(key))
             {
                 BuildTallSideProps(key, ox, oy, w, h);
             }
+        }
+
+        private void BuildBtthFrameProps(double ox, double oy, double w, double h, double cornerRadius)
+        {
+            bool isBox = h > 210.0;
+            if (isBox) return; // FileBox renders its own clipped title-bar & corner flame motifs directly!
+
+            // Warm procedural polar art asynchronously in the background so entrance & replay start instantly!
+            BtthPolarArt.EnsureLoadedAsync(null);
+
+            FestivalSettings fs = FestivalEngine.EffectiveSettings;
+            bool reducedMotion = (fs != null && fs.ReducedFlashMode);
+            try { if (!SystemParameters.ClientAreaAnimation) reducedMotion = true; }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+
+            double opScale = Math.Max(0.35, Math.Min(1.0, 0.45 + 0.55 * (_opacityPercent / 100.0)));
+            BtthDockedDecorElement host = new BtthDockedDecorElement();
+            host.Configure(ox, oy, w, h, cornerRadius, _btthDockScale, _userScale, _btthHeadroomDip, opScale, true, reducedMotion);
+            host.SetCrossfadeAlpha(_btthCrossfadeAlpha);
+            Canvas.SetLeft(host, 0);
+            Canvas.SetTop(host, 0);
+            _canvas.Children.Add(host);
+            _btthDecorHost = host;
+
+            if (host.IsCrownHidden || host.CrownWidthDip < 24.0 || host.CrownHeightDip < 16.0) return;
+
+            // Elliptical long-press hit target strictly over the lotus heart (.34w x .52h, strictly above oy - 2 DIP!)
+            double hitW = Math.Max(36.0, host.CrownWidthDip * 0.68);
+            double hitH = Math.Max(24.0, Math.Min(host.CrownHeightDip * 0.92, host.CrownHeightDip - 2.0));
+            double hitCx = ox + w * 0.5;
+            double hitCy = oy - hitH * 0.5 - 2.0;
+
+            Ellipse hitTarget = new Ellipse
+            {
+                Width = hitW,
+                Height = hitH,
+                Fill = new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0)),
+                Cursor = Cursors.Hand,
+                ToolTip = L.T("btth_desc")
+            };
+            Canvas.SetLeft(hitTarget, hitCx - hitW * 0.5);
+            Canvas.SetTop(hitTarget, hitCy - hitH * 0.5);
+
+            hitTarget.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                if (_btthDecorHost == null || BtthStageWindow.IsAnyActive || FestivalEasterEggStageWindow.IsAnyActive) return;
+                FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                if (fset != null && !fset.EasterEggsEnabled) return;
+                MediaPoint pt = ev.GetPosition(_canvas);
+                if (!_btthDecorHost.HitTestLotusHeart(pt)) return;
+
+                _btthHoldActive = true;
+                _btthHoldFired = false;
+                _btthHoldElapsed = 0.0;
+                _btthHoldStartPt = pt;
+                _btthHoldEl = hitTarget;
+                try { hitTarget.CaptureMouse(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+                _btthDecorHost.BeginHoldCharge();
+                EnsureHeroActionTimerRunning();
+            };
+            hitTarget.MouseMove += delegate(object s, MouseEventArgs ev)
+            {
+                if (!_btthHoldActive || _btthHoldEl != hitTarget) return;
+                MediaPoint pt = ev.GetPosition(_canvas);
+                double dx = pt.X - _btthHoldStartPt.X;
+                double dy = pt.Y - _btthHoldStartPt.Y;
+                // Section 06: cancel immediately if pointer moves > 6 DIP or enters icon hitzone below oy!
+                if ((dx * dx + dy * dy) > 36.0 || pt.Y > oy - 2.0)
+                {
+                    CancelBtthHoldCharge(false);
+                }
+            };
+            hitTarget.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                bool fired = _btthHoldFired;
+                CancelBtthHoldCharge(fired);
+            };
+            hitTarget.LostMouseCapture += delegate
+            {
+                if (_btthHoldActive && _btthHoldEl == hitTarget) CancelBtthHoldCharge(false);
+            };
+            _canvas.Children.Add(hitTarget);
         }
 
         private void BuildStarryFrameProps(double ox, double oy, double w, double h, double cornerRadius)
