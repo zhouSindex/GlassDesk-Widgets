@@ -564,60 +564,54 @@ namespace GlassDesk
             if (_w < 20.0 || _h < 20.0) return;
 
             double t = _reducedMotion ? 0.0 : _elapsed;
-            double phase = t * 0.09;
 
-            // 1. Soft breathing 4-color heterofire translucent nebula wash inside the glass panel
-            DrawAmbientGlowSpot(dc, _w * (0.18 + 0.05 * Math.Sin(t * 0.42)), _h * 0.25,
-                _w * 0.46, Math.Max(_h * 0.65, 54.0),
-                BtthPalette.SampleHeterofireColor(phase + 0.00, 44)); // Jade-Cyan mist
-            DrawAmbientGlowSpot(dc, _w * (0.54 + 0.06 * Math.Cos(t * 0.35)), _h * 0.78,
-                _w * 0.48, Math.Max(_h * 0.62, 54.0),
-                BtthPalette.SampleHeterofireColor(phase + 0.44, 42)); // Amethyst-Rose mist
-            DrawAmbientGlowSpot(dc, _w * (0.84 + 0.04 * Math.Sin(t * 0.51 + 1.4)), _h * 0.30,
-                _w * 0.42, Math.Max(_h * 0.65, 50.0),
-                BtthPalette.SampleHeterofireColor(phase + 0.76, 40)); // Blazing Gold mist
+            // 1. Soft smoked-glass left-ice-blue -> center-molten-gold -> right-warm-amber ambient wash matching reference!
+            DrawAmbientGlowSpot(dc, _w * (0.10 + 0.03 * Math.Sin(t * 0.42)), _h * 0.42,
+                _w * 0.34, Math.Max(_h * 0.72, 48.0),
+                MediaColor.FromArgb(46, 42, 146, 255)); // Left Ice-Blue Cold Flame wash
+            DrawAmbientGlowSpot(dc, _w * 0.50, _h * 0.12,
+                _w * 0.32, Math.Max(_h * 0.62, 46.0),
+                MediaColor.FromArgb(44, 255, 168, 56)); // Center Lotus Warm Gold wash
+            DrawAmbientGlowSpot(dc, _w * (0.90 + 0.03 * Math.Cos(t * 0.48)), _h * 0.48,
+                _w * 0.34, Math.Max(_h * 0.72, 48.0),
+                MediaColor.FromArgb(46, 255, 128, 36)); // Right Molten-Amber wash
 
             if (_reducedMotion) return;
 
-            // 2. Delicate rising translucent heterofire embers & wisps inside the glass body
+            // 2. Refined subtle rising blue-left / gold-right embers inside smoked glass (clean, never cluttered!)
             double area = _w * _h;
-            int count = Math.Max(18, Math.Min(46, (int)(area / 3600.0)));
+            int count = Math.Max(12, Math.Min(28, (int)(area / 5600.0)));
             for (int i = 0; i < count; i++)
             {
-                double spd = 0.09 + 0.14 * Hash01(i, 31);
+                double spd = 0.08 + 0.11 * Hash01(i, 31);
                 double life = (Hash01(i, 37) + t * spd) % 1.0;
                 double fade = Math.Sin(Math.PI * life);
-                if (fade <= 0.04) continue;
+                if (fade <= 0.05) continue;
 
-                double baseX = Hash01(i, 41) * _w;
-                double sway = Math.Sin(t * (1.1 + Hash01(i, 43) * 1.4) + i * 2.1) * (10.0 + 12.0 * Hash01(i, 47));
+                double normX = Hash01(i, 41);
+                double baseX = normX * _w;
+                double sway = Math.Sin(t * (1.0 + Hash01(i, 43) * 1.2) + i * 2.1) * (6.0 + 8.0 * Hash01(i, 47));
                 double px = baseX + sway;
-                double py = _h * (1.06 - 1.12 * life);
+                double py = _h * (1.04 - 1.08 * life);
 
-                double r = 0.85 + 1.75 * Hash01(i, 53);
-                double q = phase + Hash01(i, 59) + life * 0.22;
-                MediaColor c = BtthPalette.SampleHeterofireColor(q, ClampByte(155.0 * fade));
+                double r = 0.75 + 1.15 * Hash01(i, 53);
+                MediaColor c;
+                if (normX < 0.34) c = MediaColor.FromArgb(ClampByte(142.0 * fade), 92, 196, 255);
+                else if (normX < 0.56) c = MediaColor.FromArgb(ClampByte(138.0 * fade), 184, 168, 255);
+                else c = MediaColor.FromArgb(ClampByte(148.0 * fade), 255, 186, 82);
 
-                if (r >= 1.55)
+                if (r >= 1.35)
                 {
                     RadialGradientBrush halo = new RadialGradientBrush(
-                        MediaColor.FromArgb(ClampByte(88.0 * fade), c.R, c.G, c.B),
+                        MediaColor.FromArgb(ClampByte(78.0 * fade), c.R, c.G, c.B),
                         MediaColor.FromArgb(0, c.R, c.G, c.B));
                     halo.Freeze();
-                    dc.DrawEllipse(halo, null, new MediaPoint(px, py), r * 3.4, r * 3.4);
+                    dc.DrawEllipse(halo, null, new MediaPoint(px, py), r * 3.0, r * 3.0);
                 }
 
                 SolidColorBrush coreBr = new SolidColorBrush(c);
                 coreBr.Freeze();
                 dc.DrawEllipse(coreBr, null, new MediaPoint(px, py), r, r);
-
-                if (i % 5 == 0 && fade > 0.35)
-                {
-                    // Gentle translucent vertical flame-wisp shimmer
-                    SolidColorBrush wispBr = new SolidColorBrush(MediaColor.FromArgb(ClampByte(95.0 * fade), 255, 248, 224));
-                    wispBr.Freeze();
-                    dc.DrawEllipse(wispBr, null, new MediaPoint(px, py - r * 0.2), r * 0.48, r * 0.48);
-                }
             }
         }
 

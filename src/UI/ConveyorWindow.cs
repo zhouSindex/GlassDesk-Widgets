@@ -3721,8 +3721,9 @@ namespace GlassDesk
 
             BtthHoverRingElement btthHover = new BtthHoverRingElement
             {
-                Margin = new Thickness(2, 4, 2, 8)
+                Margin = new Thickness(2, 4, 2, 4)
             };
+            Panel.SetZIndex(btthHover, 2);
             inner.Children.Add(btthHover);
 
             StackPanel sp = new StackPanel

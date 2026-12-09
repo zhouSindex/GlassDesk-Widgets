@@ -7,13 +7,12 @@ using System.Windows.Threading;
 namespace GlassDesk
 {
     /// <summary>
-    /// Sleek pure-flame hover &amp; keyboard-focus halo ring for the BTTH Flame Lotus theme,
-    /// mounted uniformly across Conveyor icon slots, 9-dot Launchpad button, AllIconsPopupWindow tiles,
-    /// and FileBoxWindow file/folder cards:
-    /// - Zero idle presence and zero idle CPU when not hovered/focused
-    /// - Multi-pass flowing 4-color fused heterofire rounded flame frame (clean, zero cluttered brackets/wings)
-    /// - Bottom-center glowing miniature 3-petal heterofire lotus + 4-point star glint
-    /// - Delicate rising heterofire micro-embers + crisp click-burst ember flash!
+    /// Reference-faithful golden elliptical orbit halo &amp; glowing flame droplet hover effect
+    /// (matching the hovered Edge icon in the BTTH reference artwork):
+    /// - Strictly zero idle presence and zero idle CPU when not hovered/focused
+    /// - Delicate perspective-tilted golden elliptical orbit ring cradling the icon base
+    /// - Glowing molten-gold teardrop ember droplet directly beneath the ring + soft glass bounce
+    /// - Subtle orbiting starlight glint + crisp click-burst sparks (ice-blue &amp; molten-gold).
     /// </summary>
     public sealed class BtthHoverRingElement : FrameworkElement
     {
@@ -23,7 +22,6 @@ namespace GlassDesk
         private double _alpha = 0.0;
         private bool _reducedMotion = false;
 
-        // Crisp 0.42s click spark burst (works independently even if cursor leaves right after click)
         private bool _burstActive = false;
         private double _burstSec = 0.0;
 
@@ -53,7 +51,7 @@ namespace GlassDesk
                 Visibility = Visibility.Visible;
                 if (_reducedMotion)
                 {
-                    _enterSec = 0.26;
+                    _enterSec = 0.24;
                     _alpha = 1.0;
                     if (!_burstActive) StopTimer();
                     InvalidateVisual();
@@ -90,7 +88,7 @@ namespace GlassDesk
             if (_timer == null)
             {
                 _timer = new DispatcherTimer(DispatcherPriority.Render);
-                _timer.Interval = TimeSpan.FromMilliseconds(32); // Smooth 30 Hz while hovered/bursting
+                _timer.Interval = TimeSpan.FromMilliseconds(32);
                 _timer.Tick += OnTick;
             }
             if (_sw == null) _sw = Stopwatch.StartNew();
@@ -117,7 +115,7 @@ namespace GlassDesk
             if (_burstActive)
             {
                 _burstSec += dt;
-                if (_burstSec >= 0.42)
+                if (_burstSec >= 0.38)
                 {
                     _burstActive = false;
                     _burstSec = 0.0;
@@ -126,7 +124,7 @@ namespace GlassDesk
 
             if (_targetActive)
             {
-                _enterSec = Math.Min(0.28, _enterSec + dt);
+                _enterSec = Math.Min(0.24, _enterSec + dt);
                 _alpha = Math.Min(1.0, _alpha + dt / 0.11);
                 InvalidateVisual();
                 if (_reducedMotion && !_burstActive) StopTimer();
@@ -170,132 +168,177 @@ namespace GlassDesk
             double h = ActualHeight;
             if (w < 20.0 || h < 20.0) return;
 
-            double cr = Math.Max(9.0, Math.Min(13.0, Math.Min(w, h) * 0.22));
-            Rect r = new Rect(0.0, 0.0, w, h);
+            double cx = w * 0.5;
             double t = _reducedMotion ? 0.0 : _elapsed;
-            double phase = t * 0.22;
 
             if (_alpha > 0.005)
             {
-                double enterEase = BtthPolarArt.Smooth(0.0, 0.24, _enterSec);
-                double pulse = _reducedMotion ? 1.0 : (0.90 + 0.10 * Math.Sin(t * 3.4));
+                double enter = BtthPolarArt.Smooth(0.0, 0.20, _enterSec);
+                double pulse = _reducedMotion ? 1.0 : (0.92 + 0.08 * Math.Sin(t * 3.0));
+
+                // Exact placement matching hovered Edge icon in reference image:
+                // Horizontal perspective-tilted golden orbit ring right around bottom of icon + glowing flame droplet underneath!
+                double orbitY = h * 0.68;
+                double rx = Math.Min(w * 0.43, Math.Max(18.0, w * 0.38)) * (0.72 + 0.28 * enter);
+                double ry = Math.Min(h * 0.12, Math.Max(5.0, rx * 0.25));
+
                 dc.PushOpacity(_alpha);
 
-                // 1. Soft 4-color heterofire radial ambient glow illuminating behind the hovered tile
-                RadialGradientBrush backGlow = new RadialGradientBrush
+                // 1. Whisper-soft warm-gold ambient reflection on smoked glass beneath the hovered icon
+                RadialGradientBrush backLift = new RadialGradientBrush
                 {
-                    Center = new Point(0.5, 0.56),
-                    GradientOrigin = new Point(0.5, 0.78),
-                    RadiusX = 0.80,
-                    RadiusY = 0.80
+                    Center = new Point(0.5, 0.55),
+                    GradientOrigin = new Point(0.5, 0.65),
+                    RadiusX = 0.68,
+                    RadiusY = 0.65
                 };
-                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.78, 108), 0.00));
-                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.36, 48), 0.58));
-                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.04, 18), 1.00));
-                backGlow.Freeze();
-                dc.DrawRoundedRectangle(backGlow, null, r, cr, cr);
+                backLift.GradientStops.Add(new GradientStop(Color.FromArgb(46, 255, 198, 92), 0.00));
+                backLift.GradientStops.Add(new GradientStop(Color.FromArgb(18, 255, 132, 42), 0.55));
+                backLift.GradientStops.Add(new GradientStop(Color.FromArgb(0, 64, 152, 255), 1.00));
+                backLift.Freeze();
+                dc.DrawEllipse(backLift, null, new Point(cx, orbitY + 1.5), rx * 1.18, ry * 2.4);
 
-                // 2. Multi-pass sleek flowing 4-color fused heterofire rounded flame frame (zero brackets/wings!)
-                LinearGradientBrush outerGrad = BuildFlowGrad(phase, ClampByte(86.0 * pulse), 0.0, 0.0, 1.0, 1.0);
-                LinearGradientBrush midGrad = BuildFlowGrad(phase + 0.12, ClampByte(176.0 * pulse), 1.0, 0.0, 0.0, 1.0);
-                LinearGradientBrush coreGrad = BuildFlowGrad(phase + 0.24, 246, 0.0, 1.0, 1.0, 0.0);
+                // 2. Perspective-tilted golden elliptical orbit ring (rear half subtly softer, front half crisp luminous gold!)
+                LinearGradientBrush ringHaloGrad = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0.5, 0.0),
+                    EndPoint = new Point(0.5, 1.0)
+                };
+                ringHaloGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(32.0 * pulse), 255, 198, 104), 0.00));
+                ringHaloGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(92.0 * pulse), 255, 168, 62), 0.65));
+                ringHaloGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(126.0 * pulse), 255, 214, 118), 1.00));
+                ringHaloGrad.Freeze();
 
-                dc.DrawRoundedRectangle(null, MakePen(outerGrad, 5.8), r, cr, cr);
-                dc.DrawRoundedRectangle(null, MakePen(midGrad, 2.7), r, cr, cr);
-                dc.DrawRoundedRectangle(null, MakePen(coreGrad, 1.35), r, cr, cr);
+                LinearGradientBrush ringCoreGrad = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0.5, 0.0),
+                    EndPoint = new Point(0.5, 1.0)
+                };
+                ringCoreGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(78.0 * pulse), 255, 224, 162), 0.00));
+                ringCoreGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(218.0 * pulse), 255, 214, 128), 0.55));
+                ringCoreGrad.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(252.0 * pulse), 255, 244, 204), 1.00));
+                ringCoreGrad.Freeze();
 
-                // Delicate recessed warm-white crystal bevel
-                Rect rIn = new Rect(2.4, 2.4, Math.Max(4.0, w - 4.8), Math.Max(4.0, h - 4.8));
-                double crIn = Math.Max(6.0, cr - 2.2);
-                SolidColorBrush bevelBr = new SolidColorBrush(Color.FromArgb(105, 255, 244, 218));
-                bevelBr.Freeze();
-                dc.DrawRoundedRectangle(null, MakePen(bevelBr, 0.65), rIn, crIn, crIn);
+                dc.DrawEllipse(null, MakePen(ringHaloGrad, 3.4), new Point(cx, orbitY), rx, ry);
+                dc.DrawEllipse(null, MakePen(ringCoreGrad, 1.05), new Point(cx, orbitY), rx, ry);
 
-                // 3. Bottom-center miniature blazing 异火莲心星芒 (mini 3-petal heterofire lotus + 4-point star glint!)
-                double cx = w * 0.5;
-                double by = h + 0.2;
-                double starScale = (0.55 + 0.45 * enterEase) * pulse;
-                double miniR = Math.Max(5.2, Math.Min(8.8, Math.Min(w, h) * 0.115)) * starScale;
+                // Subtle secondary outer hairline gold shimmer hugging front-bottom edge
+                LinearGradientBrush outerFine = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0.0, 0.5),
+                    EndPoint = new Point(1.0, 0.5)
+                };
+                outerFine.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 186, 84), 0.00));
+                outerFine.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(110.0 * pulse), 255, 218, 134), 0.50));
+                outerFine.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 186, 84), 1.00));
+                outerFine.Freeze();
+                dc.DrawEllipse(null, MakePen(outerFine, 0.65), new Point(cx, orbitY + 0.6), rx * 1.09, ry * 1.15);
 
-                BtthFlameBorderRenderer.DrawMiniCornerLotusEmblem(dc, cx, by - 1.2, miniR, phase + 0.05, 0.96);
-
-                double glintR = Math.Max(6.5, Math.Min(12.5, Math.Min(w, h) * 0.145)) * starScale;
-                Color rimStarC = BtthPalette.SampleHeterofireColor(phase + 0.74, 228);
-                StarryThemeRenderer.DrawFourPointStar(dc, cx, by - 0.5, glintR * 0.76, glintR * 1.02, 0.22,
-                    Color.FromArgb(255, 255, 252, 236), rimStarC, 0.0, true);
-
-                // 4. Rising delicate heterofire micro-embers along bottom & side rim while hovered
+                // Delicate tiny orbiting golden starlight bead gliding gently along the ring
                 if (!_reducedMotion)
                 {
-                    for (int i = 0; i < 8; i++)
+                    double ang = t * 1.9 + 0.85;
+                    double bx = cx + Math.Cos(ang) * rx;
+                    double by = orbitY + Math.Sin(ang) * ry;
+                    double frontWeight = 0.45 + 0.55 * ((Math.Sin(ang) + 1.0) * 0.5);
+                    RadialGradientBrush beadHalo = new RadialGradientBrush(
+                        Color.FromArgb(ClampByte(175.0 * frontWeight), 255, 224, 132),
+                        Color.FromArgb(0, 255, 152, 48));
+                    beadHalo.Freeze();
+                    dc.DrawEllipse(beadHalo, null, new Point(bx, by), 4.2, 4.2);
+                    SolidColorBrush beadCore = new SolidColorBrush(Color.FromArgb(ClampByte(245.0 * frontWeight), 255, 252, 232));
+                    beadCore.Freeze();
+                    dc.DrawEllipse(beadCore, null, new Point(bx, by), 1.35, 1.35);
+                }
+
+                // 3. Signature glowing molten-gold flame droplet directly beneath front-center of the orbit ring!
+                double dropX = cx;
+                double dropY = Math.Min(h - 3.5, orbitY + ry + 4.8);
+                double dropScale = (0.55 + 0.45 * enter) * pulse;
+                double dropR = 3.2 * dropScale;
+
+                // Soft radiant orange-gold aura around the flame droplet
+                RadialGradientBrush dropGlow = new RadialGradientBrush
+                {
+                    Center = new Point(0.5, 0.5),
+                    GradientOrigin = new Point(0.5, 0.5),
+                    RadiusX = 0.5,
+                    RadiusY = 0.5
+                };
+                dropGlow.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(210.0 * pulse), 255, 198, 86), 0.00));
+                dropGlow.GradientStops.Add(new GradientStop(Color.FromArgb(ClampByte(115.0 * pulse), 255, 124, 34), 0.45));
+                dropGlow.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 96, 20), 1.00));
+                dropGlow.Freeze();
+                dc.DrawEllipse(dropGlow, null, new Point(dropX, dropY), dropR * 3.6, dropR * 2.8);
+
+                // Sculpted miniature teardrop flame silhouette
+                StreamGeometry dropGeo = new StreamGeometry();
+                using (StreamGeometryContext ctx = dropGeo.Open())
+                {
+                    ctx.BeginFigure(new Point(dropX, dropY - dropR * 1.45), true, true);
+                    ctx.QuadraticBezierTo(new Point(dropX + dropR * 1.05, dropY + dropR * 0.25), new Point(dropX, dropY + dropR * 1.05), true, false);
+                    ctx.QuadraticBezierTo(new Point(dropX - dropR * 1.05, dropY + dropR * 0.25), new Point(dropX, dropY - dropR * 1.45), true, false);
+                }
+                dropGeo.Freeze();
+                LinearGradientBrush dropFill = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0.5, 0.0),
+                    EndPoint = new Point(0.5, 1.0)
+                };
+                dropFill.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 248, 212), 0.00));
+                dropFill.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 186, 68), 0.58));
+                dropFill.GradientStops.Add(new GradientStop(Color.FromArgb(240, 255, 118, 32), 1.00));
+                dropFill.Freeze();
+                dc.DrawGeometry(dropFill, null, dropGeo);
+
+                // Blazing pinpoint white-gold heart inside droplet
+                SolidColorBrush hotPt = new SolidColorBrush(Color.FromArgb(250, 255, 254, 238));
+                hotPt.Freeze();
+                dc.DrawEllipse(hotPt, null, new Point(dropX, dropY + dropR * 0.12), Math.Max(0.9, dropR * 0.42), Math.Max(0.9, dropR * 0.42));
+
+                // 4. Tiny tasteful rising golden micro-embers (4 crisp wisps)
+                if (!_reducedMotion)
+                {
+                    for (int i = 0; i < 4; i++)
                     {
-                        double spd = 0.72 + 0.55 * SparkSeedsA[i];
-                        double life = (SparkSeedsB[i] + t * spd) % 1.0;
+                        double life = (SparkSeedsB[i] + t * (0.65 + 0.35 * SparkSeedsA[i])) % 1.0;
                         double fade = Math.Sin(Math.PI * life);
-                        if (fade <= 0.05) continue;
-
-                        double lane = (SparkSeedsA[i] - 0.5) * 2.0; // -1..1 across bottom/sides
-                        double sx = cx + lane * (w * 0.46) + Math.Sin(t * 3.4 + i * 2.1) * 3.2;
-                        double sy = by - life * (h * 0.46 + 8.0 * SparkSeedsB[i]) - Math.Abs(lane) * 4.5;
-                        double sr = (0.85 + 0.95 * SparkSeedsB[i]) * (0.55 + 0.45 * (1.0 - life));
-                        Color ec = BtthPalette.SampleHeterofireColor(phase + SparkSeedsA[i] + life * 0.35, ClampByte(235.0 * fade));
-
-                        if (sr >= 1.25)
-                        {
-                            RadialGradientBrush halo = new RadialGradientBrush(
-                                Color.FromArgb(ClampByte(120.0 * fade), ec.R, ec.G, ec.B),
-                                Color.FromArgb(0, ec.R, ec.G, ec.B));
-                            halo.Freeze();
-                            dc.DrawEllipse(halo, null, new Point(sx, sy), sr * 2.6, sr * 2.6);
-                        }
-                        SolidColorBrush eb = new SolidColorBrush(ec);
+                        if (fade <= 0.08) continue;
+                        double sx = cx + (SparkSeedsA[i] - 0.5) * rx * 1.45 + Math.Sin(t * 2.8 + i * 2.0) * 2.2;
+                        double sy = orbitY - life * (h * 0.36);
+                        SolidColorBrush eb = new SolidColorBrush(Color.FromArgb(ClampByte(205.0 * fade), 255, 208, 112));
                         eb.Freeze();
-                        dc.DrawEllipse(eb, null, new Point(sx, sy), sr, sr);
+                        dc.DrawEllipse(eb, null, new Point(sx, sy), 0.95, 0.95);
                     }
                 }
 
                 dc.Pop();
             }
 
-            // 5. Crisp click-burst 4-color heterofire spark flash!
+            // 5. Crisp click-burst molten-gold & ice-blue sparks!
             if (_burstActive && !_reducedMotion)
             {
-                double u = Math.Max(0.0, Math.Min(1.0, _burstSec / 0.42));
+                double u = Math.Max(0.0, Math.Min(1.0, _burstSec / 0.38));
                 double ease = 1.0 - Math.Pow(1.0 - u, 2.3);
-                double fade = (1.0 - u) * (1.0 - u * 0.5);
-                double cx = w * 0.5;
-                double cy = h * 0.52;
-                double maxDist = Math.Max(w, h) * 0.58;
+                double fade = (1.0 - u) * (1.0 - u * 0.45);
+                double cy = h * 0.62;
+                double maxDist = Math.Max(w, h) * 0.52;
 
-                for (int i = 0; i < 12; i++)
+                for (int i = 0; i < 10; i++)
                 {
-                    double ang = (i / 12.0) * Math.PI * 2.0 + SparkSeedsA[i] * 0.5;
-                    double dist = (6.0 + maxDist * (0.55 + 0.45 * SparkSeedsB[i])) * ease;
+                    double ang = (i / 10.0) * Math.PI * 2.0 + SparkSeedsA[i] * 0.4;
+                    double dist = (5.0 + maxDist * (0.52 + 0.48 * SparkSeedsB[i])) * ease;
                     double px = cx + Math.Cos(ang) * dist;
-                    double py = cy + Math.Sin(ang) * dist - 8.0 * ease;
-                    double sr = (1.2 + 1.4 * SparkSeedsB[i]) * (1.0 - 0.45 * u);
-                    Color bc = BtthPalette.SampleHeterofireColor(phase + i / 12.0 + u * 0.3, ClampByte(245.0 * fade));
+                    double py = cy + Math.Sin(ang) * dist * 0.72 - 7.0 * ease;
+                    double sr = (1.05 + 1.15 * SparkSeedsB[i]) * (1.0 - 0.45 * u);
+                    Color bc = (i % 3 == 0)
+                        ? Color.FromArgb(ClampByte(235.0 * fade), 108, 208, 255)
+                        : Color.FromArgb(ClampByte(245.0 * fade), 255, 198, 92);
                     SolidColorBrush br = new SolidColorBrush(bc);
                     br.Freeze();
                     dc.DrawEllipse(br, null, new Point(px, py), sr, sr);
                 }
             }
-        }
-
-        private static LinearGradientBrush BuildFlowGrad(double phase, byte alpha, double x0, double y0, double x1, double y1)
-        {
-            LinearGradientBrush br = new LinearGradientBrush
-            {
-                StartPoint = new Point(x0, y0),
-                EndPoint = new Point(x1, y1)
-            };
-            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.00, alpha), 0.00));
-            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.26, alpha), 0.28));
-            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.52, alpha), 0.56));
-            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.78, alpha), 0.82));
-            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.96, alpha), 1.00));
-            br.Freeze();
-            return br;
         }
     }
 }

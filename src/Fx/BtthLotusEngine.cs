@@ -477,27 +477,37 @@ namespace GlassDesk
                         double gl = Gauss(b - 0.48 - 0.16 * Math.Cos(r * 7.0), 0.12) * bands + 0.42 * Gauss(b - 0.77, 0.16);
                         if (type == 1)
                         {
-                            R = 55 * light + 74 * k + 88 * h + 161 * l + 67 * gl;
-                            V = 56 * light + 77 * k + 113 * h + 180 * l + 62 * gl;
-                            B = 142 * light + 137 * k + 201 * h + 245 * l + 95 * gl;
+                            // Inner ice-cold heterofire petals: deep velvety cobalt -> electric sapphire -> luminous cyan-white veins
+                            R = 26 * light + 48 * k + 72 * h + 138 * l + 44 * gl;
+                            V = 64 * light + 94 * k + 132 * h + 196 * l + 72 * gl;
+                            B = 152 * light + 158 * k + 218 * h + 252 * l + 108 * gl;
                         }
                         else if (type == 2)
                         {
-                            R = 166 * light + 121 * k + 158 * h + 235 * l + 120 * gl;
-                            V = 82 * light + 71 * k + 113 * h + 188 * l + 77 * gl;
-                            B = 54 * light + 92 * k + 91 * h + 121 * l + 83 * gl;
+                            // Signature outer BTTH lotus petals: molten amber-gold base transitioning into deep sapphire-violet flame tips!
+                            double tipBlue = Smooth(0.48, 0.94, r);
+                            double rWarm = 162 * light + 114 * k + 156 * h + 236 * l + 106 * gl;
+                            double gWarm = 76 * light + 62 * k + 108 * h + 178 * l + 72 * gl;
+                            double bWarm = 22 * light + 36 * k + 46 * h + 74 * l + 38 * gl;
+                            double rCool = 36 * light + 52 * k + 82 * h + 148 * l + 56 * gl;
+                            double gCool = 58 * light + 74 * k + 118 * h + 186 * l + 68 * gl;
+                            double bCool = 154 * light + 150 * k + 214 * h + 252 * l + 112 * gl;
+                            R = rWarm * (1.0 - tipBlue) + rCool * tipBlue;
+                            V = gWarm * (1.0 - tipBlue) + gCool * tipBlue;
+                            B = bWarm * (1.0 - tipBlue) + bCool * tipBlue;
                         }
                         else
                         {
-                            R = 140 * light + 85 * k + 142 * h + 236 * l + 108 * gl;
-                            V = 67 * light + 57 * k + 91 * h + 177 * l + 95 * gl;
-                            B = 25 * light + 43 * k + 44 * h + 90 * l + 87 * gl;
+                            // Inner molten imperial-flame golden petals: deep burnt-sienna crevices -> blazing orange-gold -> white-gold veins!
+                            R = 166 * light + 102 * k + 158 * h + 244 * l + 118 * gl;
+                            V = 74 * light + 58 * k + 102 * h + 182 * l + 94 * gl;
+                            B = 14 * light + 26 * k + 34 * h + 76 * l + 52 * gl;
                         }
                         double xg = (1.0 - mask) * edge * Smooth(0.15, 0.30, r);
-                        R = R * mask + xg * (type == 1 ? 88.0 : 232.0);
-                        V = V * mask + xg * 167.0;
-                        B = B * mask + xg * (type == 1 ? 255.0 : 65.0);
-                        alpha = 227.0 * mask;
+                        R = R * mask + xg * (type == 1 ? 64.0 : (type == 2 ? 96.0 : 244.0));
+                        V = V * mask + xg * (type == 1 ? 178.0 : (type == 2 ? 156.0 : 162.0));
+                        B = B * mask + xg * (type == 1 ? 255.0 : (type == 2 ? 255.0 : 54.0));
+                        alpha = 238.0 * mask;
                     }
                     else if (type == 3)
                     {
@@ -545,12 +555,28 @@ namespace GlassDesk
                     }
                     else
                     {
-                        double ph = a + 0.036 * f + 0.008 * m + 0.026 * Math.Sin(r * 10.0 + 4.0 * a);
-                        double q = Math.Max(0.0, 0.17 * Math.Cos(15.0 * ph - 2.0 * r) + 0.23 * Math.Sin(39.0 * ph + 2.0 * r) + 0.18 * Math.Cos(76.0 * ph) + 0.28 * f + 0.38);
-                        double val = Smooth(0.14, 0.34, r) * Smooth(1.0, 0.43, r) * q * q;
-                        double rib = Gauss(Math.Sin(29.0 * ph + 6.0 * r), 0.21) * Smooth(1.0, 0.39, r) * Smooth(0.26, 0.38, r) * Math.Max(0.0, 0.69 + 0.37 * f);
-                        if (type == 6) { R = 57 * val + 125 * rib; V = 113 * val + 182 * rib; B = 253 * val + 254 * rib; }
-                        else { R = 254 * val + 255 * rib; V = 119 * val + 212 * rib; B = 24 * val + 122 * rib; }
+                        // Silky domain-warped swirling flame ribbons (replaces jagged lightning static with authentic liquid fire!)
+                        double swirl = a + 1.55 * r + 0.24 * f + 0.06 * m;
+                        double w1 = 0.5 + 0.5 * Math.Sin(9.0 * swirl - 2.6 * r + 1.4 * f);
+                        double w2 = 0.5 + 0.5 * Math.Cos(17.0 * swirl + 1.8 * r - 1.1 * f);
+                        double plume = Math.Pow(Math.Max(0.0, 0.58 * w1 + 0.42 * w2 + 0.26 * f), 2.1);
+                        double env = Smooth(0.16, 0.36, r) * Smooth(1.00, 0.42, r);
+                        double val = env * plume * 1.12;
+                        double silk = Gauss(Math.Sin(13.0 * swirl + 2.2 * r), 0.19) * env * Smooth(0.24, 0.40, r) * Math.Max(0.0, 0.72 + 0.38 * f);
+                        if (type == 6)
+                        {
+                            // Electric sapphire-ice cold flame ribbons
+                            R = 32 * val + 92 * silk;
+                            V = 112 * val + 196 * silk;
+                            B = 248 * val + 255 * silk;
+                        }
+                        else
+                        {
+                            // Roaring molten tangerine-gold imperial flame tongues
+                            R = 252 * val + 255 * silk;
+                            V = 118 * val + 208 * silk;
+                            B = 20 * val + 92 * silk;
+                        }
                     }
                     tex.Pixels[j * n + i] = Pack(R, V, B, alpha);
                 }
@@ -577,18 +603,17 @@ namespace GlassDesk
         private int[] _outBgra;    // Premultiplied Pbgra32 output buffer
         private readonly double[,] _rnd;
 
-        public int QualityTier { get; private set; } // 0=L0, 1=L1, 2=L2, 3=L3
+        public int QualityTier { get; private set; } // 0=Highest Quality L0, 3=Explicit ReducedFlash L3
         public int LastActiveParticleCount { get; private set; }
         public double LastFrameMs { get; private set; }
         public int OverBudgetFrameCount { get; private set; }
 
-        private int _consecSlowFrames;
-
         public BtthStageRenderer(int screenPxW, int screenPxH, int initialQuality, int seed)
         {
-            QualityTier = Math.Max(0, Math.Min(3, initialQuality));
-            int maxW = (QualityTier == 0) ? 960 : ((QualityTier == 1) ? 768 : 576);
-            int maxH = (QualityTier == 0) ? 540 : ((QualityTier == 1) ? 432 : 324);
+            // Keep ONLY highest visual quality (0 = full L0); only explicit ReducedFlashMode (3) enters static L3!
+            QualityTier = (initialQuality >= 3) ? 3 : 0;
+            int maxW = (QualityTier == 3) ? 640 : 1152;
+            int maxH = (QualityTier == 3) ? 360 : 648;
             double sw = Math.Max(320, screenPxW);
             double sh = Math.Max(200, screenPxH);
             double k = Math.Min(1.0, Math.Min(maxW / sw, maxH / sh));
@@ -624,7 +649,8 @@ namespace GlassDesk
 
         public void ForceQualityTier(int tier)
         {
-            QualityTier = Math.Max(0, Math.Min(3, tier));
+            // Highest quality only (0), except explicit accessibility L3 (3)
+            QualityTier = (tier >= 3) ? 3 : 0;
         }
 
         public void ReleaseBuffers()
@@ -831,8 +857,8 @@ namespace GlassDesk
                 double xx = x + vx * l * 1.32, yy = y + vy * l - rise * u;
                 double k = intensity * (0.35 + 0.65 * _rnd[i, 1]) * Math.Sin(Math.PI * u);
                 int colRgb = blueBias
-                    ? ((i % 3 == 0) ? BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + liveT * 0.14) : BtthPalette.SampleFlameRgb24(0.58 + 0.24 * _rnd[i, 4]))
-                    : ((i % 4 == 0) ? BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + 0.35) : BtthPalette.SampleFlameRgb24(0.10 + 0.36 * _rnd[i, 4]));
+                    ? ((i % 3 == 0) ? 0x3CB8FF : ((i % 3 == 1) ? 0x7A9EFF : 0xFFAE42))
+                    : ((i % 4 == 0) ? 0x4AC4FF : BtthPalette.SampleFlameRgb24(0.08 + 0.34 * _rnd[i, 4]));
                 int c = ScaleRgb(colRgb, (int)(Math.Min(1.0, k) * 256.0));
                 if (i % 7 == 0 && q <= 1)
                 {
@@ -940,17 +966,33 @@ namespace GlassDesk
                         if (energy < 0.015) continue;
 
                         double ang = Math.Atan2(dy, dx);
-                        double ripple = 0.74 + 0.26 * Math.Sin(ang * 10.0 + phase * 3.1) * Math.Cos(ang * 4.0 - phase * 1.9);
-                        double eCrest = crest * intensity * ripple;
-                        double eTrail = trail * intensity * (0.78 + 0.22 * Math.Sin(ang * 6.0 - phase * 2.4));
+                        // Silky multi-harmonic flame plasma filaments riding along the shockwave ring!
+                        double fWave = 0.62
+                            + 0.26 * Math.Sin(ang * 12.0 + phase * 3.4 - dist * 16.0)
+                            + 0.18 * Math.Cos(ang * 7.0 - phase * 2.5 + dist * 11.0);
+                        double eCrest = crest * intensity * Math.Max(0.20, fWave);
+                        double eTrail = trail * intensity * (0.64 + 0.36 * Math.Sin(ang * 9.0 - phase * 2.9 + dist * 9.0));
 
                         int hIdx = row + i;
                         int addPx = 0;
                         if (eCrest > 0.01)
                         {
-                            int cRgb = (hueShift > 0.001)
-                                ? BtthPalette.SampleHeterofireRgb24(hueShift + ang / TAU * 2.0 + phase * 0.14)
-                                : crestRgb;
+                            // Ice-Blue Cold Flame <-> Molten Gold Imperial Flame azimuthal flame interplay (zero pastel rainbow!)
+                            int cRgb;
+                            if (hueShift > 0.001)
+                            {
+                                double mix = 0.5 + 0.5 * Math.Sin(ang * 2.0 + phase * 1.1 + hueShift * TAU);
+                                int rA = (crestRgb >> 16) & 255, gA = (crestRgb >> 8) & 255, bA = crestRgb & 255;
+                                int rB = (trailRgb >> 16) & 255, gB = (trailRgb >> 8) & 255, bB = trailRgb & 255;
+                                int rr = (int)(rA + (rB - rA) * mix);
+                                int gg = (int)(gA + (gB - gA) * mix);
+                                int bb = (int)(bA + (bB - bA) * mix);
+                                cRgb = (rr << 16) | (gg << 8) | bb;
+                            }
+                            else
+                            {
+                                cRgb = crestRgb;
+                            }
                             addPx = AddSat(addPx, ScaleRgb(cRgb, Math.Min(256, (int)(eCrest * 256.0))));
                         }
                         if (eTrail > 0.01)
@@ -979,7 +1021,7 @@ namespace GlassDesk
                 double y0 = cy + sa * r * tailU;
                 double x1 = cx + ca * r * headU;
                 double y1 = cy + sa * r * headU;
-                int rgb = BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + liveT * 0.22);
+                int rgb = (i % 3 == 0) ? 0x3EB8FF : ((i % 3 == 1) ? 0xFFAE3E : 0xFFE89E);
                 int col = ScaleRgb(rgb, Math.Min(256, (int)(intensity * (0.45 + 0.55 * _rnd[i, 1]) * 235.0)));
                 Line(x0, y0, x1, y1, col, 0);
             }
@@ -998,7 +1040,7 @@ namespace GlassDesk
                 double px = cx + ca * rad;
                 double py = cy + sa * rad;
                 double fade = intensity * (1.0 - 0.82 * waveProgress) * (0.50 + 0.50 * _rnd[i, 1]);
-                int rgb = BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + waveProgress * 0.35);
+                int rgb = (i % 3 == 0) ? 0x48C2FF : ((i % 3 == 1) ? 0xFF9A2E : 0xFFE698);
                 int col = ScaleRgb(rgb, Math.Min(256, (int)(fade * 255.0)));
                 if (q <= 1 && (i % 3 == 0))
                 {
@@ -1206,42 +1248,39 @@ namespace GlassDesk
                 RenderGatherStreaks(x, y, r * 1.45, gatherProg, 0.45 + 0.55 * gatherGlow, liveT, gatherCount);
             }
 
-            // Expanding dual heterofire shockwave rings + burst sparks!
+            // Expanding dual ice-blue & molten-gold silk-flame shockwave rings + burst sparks!
             if (waveProg >= 0.0)
             {
                 double pe = 1.0 - Math.Pow(1.0 - waveProg, 2.25);
                 double fade = Math.Pow(1.0 - waveProg, 1.32) * S(0.0, 0.06, waveProg);
-                double outerRad = r * (0.46 + 1.98 * pe);
-                double band = H * (0.016 + 0.024 * (1.0 - waveProg * 0.55));
-                RenderShockwaveRing(x, y, outerRad, outerRad * 0.94, band, fade * 0.96, liveT, 0x3CE8D6, 0xB578FF, 0.08 + waveProg * 0.45);
+                double outerRad = r * (0.72 + 1.96 * pe);
+                double band = H * (0.015 + 0.022 * (1.0 - waveProg * 0.55));
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.94, band, fade * 0.94, liveT, 0x48C2FF, 0xFF8C24, 0.12 + waveProg * 0.35);
 
-                if (q <= 1 && waveProg < 0.88)
+                if (waveProg < 0.88)
                 {
                     double p2 = Math.Min(1.0, waveProg * 1.14);
                     double pe2 = 1.0 - Math.Pow(1.0 - p2, 1.95);
                     double fade2 = Math.Pow(1.0 - p2, 1.55) * S(0.0, 0.08, p2);
-                    double innerRad = r * (0.34 + 1.42 * pe2);
-                    RenderShockwaveRing(x, y, innerRad, innerRad * 0.94, band * 0.72, fade2 * 0.82, -liveT * 1.25, 0xFFE89E, 0xFF73C6, 0.0);
+                    double innerRad = r * (0.58 + 1.48 * pe2);
+                    RenderShockwaveRing(x, y, innerRad, innerRad * 0.94, band * 0.68, fade2 * 0.78, -liveT * 1.25, 0xFFE28A, 0x2674FF, 0.0);
                 }
 
-                int burstSparks = (q == 0) ? 92 : ((q == 1) ? 56 : 28);
+                int burstSparks = 96;
                 RenderShockwaveBurstSparks(x, y, r, waveProg, fade, liveT, burstSparks, q);
             }
 
-            // Living warm-gold core & periodic blast flare
+            // Controlled deep-contrast warm-gold core (NEVER bleaches out sculpted outer petal details!)
             double rad = Math.Min(0.40 * H, r);
-            if (q < 2)
+            double corePulse = 0.28 + 0.16 * Math.Pow(Math.Cos(liveT * 2.4), 2.0) + 0.36 * gatherGlow + 0.42 * pulseFlash;
+            Glow(x, y, rad * 0.76, rad * 0.54, 0xFF7B22, Math.Min(0.88, corePulse));
+            Glow(x, y, rad * 0.34, rad * 0.34, 0xFFCA6E, 0.56 + 0.30 * gatherGlow + 0.30 * pulseFlash);
+            Glow(x, y, rad * 1.80, 2.0, 0x48C2FF, 0.36 + 0.42 * pulseFlash);
+            Glow(x, y, rad * (0.12 + 0.04 * pulseFlash), rad * (0.12 + 0.04 * pulseFlash), 0xFFF7E2, 0.96 + 0.32 * pulseFlash);
+            if (pulseFlash > 0.02)
             {
-                double corePulse = 0.42 + 0.24 * Math.Pow(Math.Cos(liveT * 2.4), 2.0) + 0.48 * gatherGlow + 0.55 * pulseFlash;
-                Glow(x, y, rad * 0.96, rad * 0.62, 0xFF8241, Math.Min(1.15, corePulse));
-                Glow(x, y, rad * 0.46, rad * 0.46, 0xFFCD8D, 0.68 + 0.35 * gatherGlow + 0.35 * pulseFlash);
-                Glow(x, y, rad * 1.72, 2.2, 0x64E8E0, 0.44 + 0.46 * pulseFlash);
-            }
-            Glow(x, y, rad * (0.14 + 0.05 * pulseFlash), rad * (0.14 + 0.05 * pulseFlash), 0xFFF7E2, 0.98 + 0.40 * pulseFlash);
-            if (pulseFlash > 0.02 && q < 2)
-            {
-                Glow(x, y, H * 0.62, H * 0.46, 0x62E6E2, pulseFlash * 0.42);
-                Glow(x, y, H * 0.92, H * 0.032, 0xFFE6A4, pulseFlash * 0.62);
+                Glow(x, y, H * 0.56, H * 0.42, 0x38A6FF, pulseFlash * 0.28);
+                Glow(x, y, H * 0.88, H * 0.026, 0xFFDC8C, pulseFlash * 0.52);
             }
 
             // Ambient rising 4-color heterofire embers around rotating Fire Lotus
@@ -1372,17 +1411,17 @@ namespace GlassDesk
                 double cp = (vSec - 0.22) / 0.93;
                 double cpe = 1.0 - Math.Pow(1.0 - cp, 2.35);
                 double cfade = Math.Pow(1.0 - cp, 1.25) * S(0.0, 0.05, cp);
-                double outerRad = r * (0.38 + 2.85 * cpe);
-                double band = H * (0.022 + 0.030 * (1.0 - cp * 0.5));
-                RenderShockwaveRing(x, y, outerRad, outerRad * 0.92, band, cfade * 1.05, liveT * 1.3, 0x3CE8D6, 0xB578FF, 0.05 + cp * 0.65);
-                if (q <= 1 && cp < 0.85)
+                double outerRad = r * (0.52 + 2.80 * cpe);
+                double band = H * (0.020 + 0.028 * (1.0 - cp * 0.5));
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.92, band, cfade * 1.04, liveT * 1.3, 0x38B6FF, 0xFF8C24, 0.08 + cp * 0.45);
+                if (cp < 0.85)
                 {
                     double cp2 = Math.Min(1.0, cp * 1.18);
                     double cpe2 = 1.0 - Math.Pow(1.0 - cp2, 2.0);
                     double cfade2 = Math.Pow(1.0 - cp2, 1.45) * S(0.0, 0.07, cp2);
-                    RenderShockwaveRing(x, y, r * (0.28 + 2.05 * cpe2), r * (0.28 + 2.05 * cpe2) * 0.92, band * 0.78, cfade2 * 0.96, -liveT * 1.5, 0xFFE89E, 0xFF73C6, 0.0);
+                    RenderShockwaveRing(x, y, r * (0.38 + 2.05 * cpe2), r * (0.38 + 2.05 * cpe2) * 0.92, band * 0.74, cfade2 * 0.94, -liveT * 1.5, 0xFFE28A, 0x2672FF, 0.0);
                 }
-                RenderShockwaveBurstSparks(x, y, r, cp, cfade, liveT, (q == 0) ? 148 : ((q == 1) ? 88 : 42), q);
+                RenderShockwaveBurstSparks(x, y, r, cp, cfade, liveT, 152, q);
             }
 
             double rad = Math.Min(0.40 * H, r);
@@ -1421,7 +1460,7 @@ namespace GlassDesk
                     double yy = Lerp(H * 0.314, destY, u) - H * 0.19 * Math.Sin(Math.PI * u);
                     int dx = (int)(xx + (_rnd[j, 1] - 0.5) * H * 0.12 * a);
                     int dy = (int)(yy + (_rnd[j, 2] - 0.5) * H * 0.13 * a);
-                    int col = BtthPalette.SampleHeterofireRgb24(_rnd[j, 4] + a * 0.45);
+                    int col = (j % 3 == 0) ? 0x48C2FF : ((j % 3 == 1) ? 0xFFA438 : 0xFFE89E);
                     int scaled = ScaleRgb(col, (int)((1.0 - a) * 255.0 * end));
                     Dot(dx, dy, scaled);
                     if (q == 0 && j % 5 == 0)
@@ -1442,7 +1481,7 @@ namespace GlassDesk
                 {
                     double lrx = H * (0.04 + 0.32 * lpe);
                     double lry = H * (0.015 + 0.075 * lpe);
-                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.92, liveT * 1.4, 0x3CE8D6, 0xFF9B3D, 0.2 + lp * 0.5);
+                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.92, liveT * 1.4, 0x48C2FF, 0xFF9628, 0.2 + lp * 0.4);
                 }
                 Glow(destX, destY + H * 0.012, H * (0.082 + 0.04 * lpe), H * 0.022, 0xFF9642, 0.68 * S(4.10, 4.38, tau));
             }
@@ -1505,23 +1544,8 @@ namespace GlassDesk
 
         private void EvaluateFrameBudgetAndDowngrade(double ms)
         {
+            // Highest-quality-only mode: record telemetry without ever auto-downgrading visual fidelity!
             if (ms > 16.6) OverBudgetFrameCount++;
-
-            // Only step down one tier (L0 -> L1 -> L2) on sustained real frame-drop stalls (> 28ms for 8 consecutive frames).
-            // Never jump straight into static L3 unless ReducedFlashMode / OS reduced motion is explicitly active!
-            if (ms > 28.0)
-            {
-                _consecSlowFrames++;
-                if (_consecSlowFrames >= 8 && QualityTier < 2)
-                {
-                    QualityTier++;
-                    _consecSlowFrames = 0;
-                }
-            }
-            else
-            {
-                _consecSlowFrames = 0;
-            }
         }
     }
 }

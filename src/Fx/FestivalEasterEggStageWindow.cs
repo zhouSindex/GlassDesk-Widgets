@@ -3527,15 +3527,14 @@ namespace GlassDesk
                 _vignetteBg = new Border { Background = vig, Opacity = 0.0, IsHitTestVisible = false };
                 _root.Children.Add(_vignetteBg);
 
-                // Adaptive high-FPS buffer (~960px wide, proportional height) stretched linearly for optical Gaussian bloom
-                int bw = (int)Math.Round(Math.Min(960.0, Math.Max(640.0, _screenW * 0.56)));
-                int bh = Math.Max(360, (int)Math.Round(bw * (_screenH / _screenW)));
+                // Lock ALL live Easter Egg shows to highest visual quality (L0) with zero battery/auto downgrade!
+                int bw = (int)Math.Round(Math.Min(1152.0, Math.Max(768.0, _screenW * 0.64)));
+                int bh = Math.Max(432, (int)Math.Round(bw * (_screenH / _screenW)));
                 FestivalSettings festEff = FestivalEngine.EffectiveSettings;
                 bool reducedFlash = (festEff != null && festEff.ReducedFlashMode);
-                int initQual = RenderPerformance.IsOnBatteryPower ? 1 : 0;
                 _particleWb = new WriteableBitmap(bw, bh, 96, 96, PixelFormats.Pbgra32, null);
                 _particleEngine = new ParticleShowEngine(_kind, bw, bh, _originLocalX / _screenW, _originLocalY / _screenH,
-                    Environment.TickCount, reducedFlash, false, initQual);
+                    Environment.TickCount, reducedFlash, true, 0);
                 _particleEngine.InteractiveMode = true;
                 _particleImg = new MediaImage
                 {
