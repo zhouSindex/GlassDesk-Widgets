@@ -755,7 +755,7 @@ namespace GlassDesk
                 DescTw = "點按懸浮火蓮，化陣落在傳送帶中央。長按常駐火蓮可重播彩蛋。",
                 DescEn = "Click to turn the floating lotus into a sigil and bring it to the center of the dock. Hold the docked lotus to replay.",
                 Author = "GlassDesk Official",
-                Version = "1.0.0",
+                Version = "2.1.0",
                 MinAppVersion = "2.0.0",
                 SizeBytes = 4096,
                 PreviewAccentHex = "#FF9952",

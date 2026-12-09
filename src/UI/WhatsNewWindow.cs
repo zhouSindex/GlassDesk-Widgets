@@ -132,6 +132,17 @@ namespace GlassDesk
             return list;
         }
 
+        private static List<WhatsNewBullet> GetBuiltInV210Bullets()
+        {
+            return new List<WhatsNewBullet>
+            {
+                new WhatsNewBullet { Badge = "✦", Title = L.T("wn_v210_1_t"), Desc = L.T("wn_v210_1_d") },
+                new WhatsNewBullet { Badge = "❖", Title = L.T("wn_v210_2_t"), Desc = L.T("wn_v210_2_d") },
+                new WhatsNewBullet { Badge = "★", Title = L.T("wn_v210_3_t"), Desc = L.T("wn_v210_3_d") },
+                new WhatsNewBullet { Badge = "◈", Title = L.T("wn_v210_4_t"), Desc = L.T("wn_v210_4_d") }
+            };
+        }
+
         private static List<WhatsNewBullet> GetBuiltInV200Bullets()
         {
             return new List<WhatsNewBullet>
@@ -141,16 +152,6 @@ namespace GlassDesk
                 new WhatsNewBullet { Badge = "◉", Title = L.T("wn_v200_3_t"), Desc = L.T("wn_v200_3_d") },
                 new WhatsNewBullet { Badge = "✦", Title = L.T("wn_v200_4_t"), Desc = L.T("wn_v200_4_d") },
                 new WhatsNewBullet { Badge = "♥", Title = L.T("wn_v200_5_t"), Desc = L.T("wn_v200_5_d") }
-            };
-        }
-
-        private static List<WhatsNewBullet> GetBuiltInV170Bullets()
-        {
-            return new List<WhatsNewBullet>
-            {
-                new WhatsNewBullet { Badge = "☀", Title = L.T("wn_v170_1_t"), Desc = L.T("wn_v170_1_d") },
-                new WhatsNewBullet { Badge = "★", Title = L.T("wn_v170_2_t"), Desc = L.T("wn_v170_2_d") },
-                new WhatsNewBullet { Badge = "◈", Title = L.T("wn_v170_3_t"), Desc = L.T("wn_v170_3_d") }
             };
         }
 
@@ -284,7 +285,7 @@ namespace GlassDesk
                 StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
                 _tab200 = BuildVersionTab(L.F("wn_tab_current", AppInfo.ShortVersion), true, out _tab200Txt, delegate { SelectVersionTab(0); });
                 _tab200.Margin = new Thickness(0, 0, 8, 0);
-                _tab170 = BuildVersionTab(L.T("wn_tab_prev_170"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
+                _tab170 = BuildVersionTab(L.T("wn_tab_prev_200"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
                 tabs.Children.Add(_tab200);
                 tabs.Children.Add(_tab170);
                 hdrLeft.Children.Add(tabs);
@@ -428,7 +429,7 @@ namespace GlassDesk
                 _tab170Txt.Foreground = !cur ? _pal.OnAccent : _pal.TextSub;
                 _tab170Txt.FontWeight = !cur ? FontWeights.SemiBold : FontWeights.Normal;
             }
-            PopulateBullets(cur ? GetBuiltInV200Bullets() : GetBuiltInV170Bullets());
+            PopulateBullets(cur ? GetBuiltInV210Bullets() : GetBuiltInV200Bullets());
         }
 
         private void PopulateBullets(List<WhatsNewBullet> bullets)
@@ -579,7 +580,7 @@ namespace GlassDesk
             WhatsNewWindow win = new WhatsNewWindow(
                 AppInfo.ShortVersion,
                 L.T("wn_subtitle_current"),
-                GetBuiltInV200Bullets(),
+                GetBuiltInV210Bullets(),
                 false);
             _openCurrentWin = win;
             win.Closed += delegate

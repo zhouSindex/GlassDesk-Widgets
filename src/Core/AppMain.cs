@@ -187,17 +187,19 @@ namespace GlassDesk
                     }
                     else
                     {
-                        if (Config.Dock != null) Config.Dock.AutoCollectAndRestoreDesktop = false;
-                        Config.Initialized = true;
+                        QuickFirstRunWizardWindow.ApplySkippedDefaultPreset(Config);
                         AppDataStore.Save(Config);
+                        FestivalEngine.ActiveSettings = Config.Festival;
+                        RenderPerformance.ApplySettings(Config.Performance);
                     }
                 }
                 else
                 {
-                    // Cancelled first-run wizard: keep desktop completely untouched & launch portable offline cleanly
-                    if (Config.Dock != null) Config.Dock.AutoCollectAndRestoreDesktop = false;
-                    Config.Initialized = true;
+                    // Cancelled / skipped first-run wizard: apply curated BTTH Flame Lotus default preset cleanly without touching desktop icons
+                    QuickFirstRunWizardWindow.ApplySkippedDefaultPreset(Config);
                     AppDataStore.Save(Config);
+                    FestivalEngine.ActiveSettings = Config.Festival;
+                    RenderPerformance.ApplySettings(Config.Performance);
                 }
             }
             else if (Config.Dock.AutoCollectAndRestoreDesktop)
@@ -351,6 +353,15 @@ namespace GlassDesk
             {
                 // B2: Only mark update healthy & remove .bak AFTER config, widgets, and tray are fully up!
                 AutoUpdater.MarkUpdateHealthyAndCleanupBackup(Config);
+            }
+            if (!isSilentAutostart && Config != null && Config.Festival != null
+                && !Config.Festival.BtthIntroSeen && Config.Festival.EasterEggsEnabled
+                && FestivalEngine.IsBtthKey(FestivalEngine.ResolveActiveFestivalKey(Config.Festival)))
+            {
+                AppScheduler.ScheduleOnce("btth_first_intro", TimeSpan.FromMilliseconds(650), delegate
+                {
+                    TryTriggerBtthFirstIntroIfNeeded();
+                });
             }
             ScheduleSupportPromptEvaluation(isFirstInstallDone, isRepairDone, isUpdateRestart, isSilentAutostart);
         }

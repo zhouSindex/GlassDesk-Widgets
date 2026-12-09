@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_utc": "2026-12-09T03:30:00Z",
+  "updated_utc": "2026-12-09T05:30:00Z",
   "packs": [
     {
       "id": "btth_flame_lotus",
@@ -11,7 +11,7 @@
       "desc_tw": "點按懸浮火蓮，化陣落在傳送帶中央。長按常駐火蓮可重播彩蛋。",
       "desc_en": "Click to turn the floating lotus into a sigil and bring it to the center of the dock. Hold the docked lotus to replay.",
       "author": "GlassDesk Official",
-      "version": "1.0.0",
+      "version": "2.1.0",
       "min_app_version": "2.0.0",
       "size_bytes": 4096,
       "sha256": "",

@@ -25,10 +25,13 @@ namespace GlassDesk
         private readonly UiPalette _pal;
         private int _step = 0; // 0 = Style, 1 = Shortcuts, 2 = Taskbar Sync
 
-        private string _selectedStyle = "liquid"; // "liquid" | "frosted" | "starry"
+        private string _selectedStyle = "liquid"; // "liquid" | "frosted" | "starry" | "skip_preset"
         private string _shortcutMode = "keep";    // "keep" | "move" | "none"
         private bool _autoCollectFuture = false;
         private bool _syncTaskbar = false;        // Default OFF per explicit-consent policy
+        private bool _styleSkipped = false;
+        private bool _shortcutsSkipped = false;
+        private bool _taskbarSkipped = false;
 
         private Border[] _stepDots;
         private TextBlock _stepTitleText;
@@ -144,8 +147,20 @@ namespace GlassDesk
             _skipBtn.Margin = new Thickness(0, 0, DesignTokens.Space2, 0);
             _skipBtn.Click += delegate
             {
-                if (_step == 1) _shortcutMode = "none";
-                if (_step == 2) _syncTaskbar = false;
+                if (_step == 0)
+                {
+                    _styleSkipped = true;
+                    _selectedStyle = "skip_preset";
+                }
+                else if (_step == 1)
+                {
+                    _shortcutsSkipped = true;
+                    _shortcutMode = "none";
+                }
+                else if (_step == 2)
+                {
+                    _taskbarSkipped = true;
+                }
                 AdvanceOrFinish();
             };
             rightBtns.Children.Add(_skipBtn);
@@ -281,7 +296,7 @@ namespace GlassDesk
                     FocusVisualStyle = null
                 };
                 AutomationProperties.SetName(rb, title);
-                rb.Checked += delegate { _selectedStyle = key; RenderStep(); };
+                rb.Checked += delegate { _styleSkipped = false; _selectedStyle = key; RenderStep(); };
                 grid.Children.Add(rb);
             }
             _bodyHost.Children.Add(grid);
@@ -361,7 +376,7 @@ namespace GlassDesk
                     FocusVisualStyle = null
                 };
                 AutomationProperties.SetName(rb, mt);
-                rb.Checked += delegate { _shortcutMode = mk; RenderStep(); };
+                rb.Checked += delegate { _shortcutsSkipped = false; _shortcutMode = mk; RenderStep(); };
                 _bodyHost.Children.Add(rb);
             }
 
@@ -423,8 +438,8 @@ namespace GlassDesk
                     }
                 }
             };
-            tbChk.Checked += delegate { _syncTaskbar = true; };
-            tbChk.Unchecked += delegate { _syncTaskbar = false; };
+            tbChk.Checked += delegate { _taskbarSkipped = false; _syncTaskbar = true; };
+            tbChk.Unchecked += delegate { _taskbarSkipped = false; _syncTaskbar = false; };
             card.Child = tbChk;
             _bodyHost.Children.Add(card);
 
@@ -456,10 +471,113 @@ namespace GlassDesk
                 RenderStep();
                 return;
             }
-            ApplyChoicesToConfig(_cfg, _selectedStyle, _shortcutMode, _autoCollectFuture, _syncTaskbar);
+            if (_styleSkipped && _shortcutsSkipped && _taskbarSkipped)
+            {
+                ApplySkippedDefaultPreset(_cfg);
+                AppDataStore.Save(_cfg);
+            }
+            else
+            {
+                ApplyChoicesToConfig(_cfg, _selectedStyle, _shortcutMode, _autoCollectFuture, _taskbarSkipped ? (bool?)null : (bool?)_syncTaskbar);
+            }
             CompletedSuccessfully = true;
             DialogResult = true;
             Close();
+        }
+
+        /// <summary>
+        /// Applies the curated flagship default preset (BTTH Flame Lotus + dark obsidian glass,
+        /// frosted 29% paged Conveyor with water reflection at 75% scale bottom-center,
+        /// right-side liquid 82% FileBox, auto-hide Windows taskbar, High 120 FPS performance)
+        /// whenever a first-time user skips or closes the welcome setup wizard.
+        /// Never injects personal shortcuts, personal exclusions, or user-specific paths.
+        /// </summary>
+        public static void ApplySkippedDefaultPreset(GlassDeskConfig cfg)
+        {
+            if (cfg == null) return;
+            if (cfg.GlobalTheme == null) cfg.GlobalTheme = ThemeSettings.CreateDefault();
+            if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
+            if (cfg.Dock == null) cfg.Dock = DockSettings.CreateDefault();
+            if (cfg.Docks == null || cfg.Docks.Count == 0) cfg.Docks = new List<DockSettings> { cfg.Dock };
+            if (cfg.FileBox == null) cfg.FileBox = FileBoxSettings.CreateDefault();
+            if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
+
+            ThemeSettings gt = cfg.GlobalTheme;
+            gt.ActiveStorePackId = "btth_flame_lotus";
+            gt.ColorPreset = "obsidian_dark";
+            gt.CustomHex = "#1B2839";
+            gt.BorderCustomHex = "#728DA2";
+            gt.BorderLaceStyle = "none";
+            gt.BorderMode = "normal";
+            gt.CustomOpacity = 82;
+            gt.FeatherBlend = 8;
+            gt.FollowSystemTheme = false;
+            gt.FrostLevel = "custom";
+            gt.GlassMaterial = "liquid";
+            gt.SyncAll = true;
+            gt.SyncTaskbar = true;
+
+            DockSettings d = cfg.Dock;
+            d.UseCustomStyle = true;
+            d.LocalTheme = gt.Clone();
+            d.LocalTheme.GlassMaterial = "frosted";
+            d.LocalTheme.CustomOpacity = 29;
+            d.CornerRadius = 25.0;
+            d.HideAppNames = true;
+            d.StaticPagedMode = true;
+            d.LoopScrolling = false;
+            d.WaterReflection = true;
+            d.ReflectionQuality = "medium";
+            d.AutoScaleToScreen = false;
+            d.ScalePercent = 75;
+            d.Width = 1185;
+            d.Speed = 48.0;
+            d.Direction = 1;
+            d.PinToDesktop = true;
+            d.Locked = false;
+            d.ShowNameBadge = false;
+            d.DrawerMode = false;
+            d.Visible = true;
+            d.WatchdogRestoreOnKill = true;
+            d.AutoCollectAndRestoreDesktop = false;
+            d.Left = -99999;
+            d.Top = -99999;
+            d.RelWorkX = 0.50;
+            d.RelWorkY = 0.916;
+
+            cfg.FileBox.Visible = true;
+            cfg.FileBox.SidebarMode = true;
+            cfg.FileBox.SidebarSide = "right";
+            cfg.FileBox.SortMode = "name_asc";
+            cfg.FileBox.DropActionDefault = "ask";
+            cfg.FileBox.PinToDesktop = true;
+            cfg.FileBox.Locked = false;
+            cfg.FileBox.LocalTheme = gt.Clone();
+
+            cfg.Festival.Enabled = true;
+            cfg.Festival.Mode = "btth";
+            cfg.Festival.DecorScalePercent = 100;
+            cfg.Festival.EasterEggsEnabled = true;
+            cfg.Festival.ReducedFlashMode = false;
+            cfg.Festival.RegionOverride = "auto";
+            cfg.Festival.StarryPhaseOverride = "auto";
+            cfg.Festival.BtthIntroSeen = false;
+
+            cfg.PerformancePreset = "high";
+            cfg.Performance.Preset = "high";
+            cfg.Performance.CustomBasePreset = "high";
+            cfg.Performance.TargetFps = 120;
+            cfg.Performance.AudioVolumePercent = 100;
+            cfg.Performance.AvoidFullscreenFocus = true;
+            cfg.Performance.BatteryAutoLowPower = true;
+            cfg.Performance.PauseOnLockScreen = true;
+            cfg.Performance.SmoothMode = false;
+            cfg.Performance.SoundMuted = false;
+
+            cfg.SystemTaskbarMode = SystemTaskbarManager.ModeAutoHide;
+            cfg.WindowGenieAnimationEnabled = true;
+            cfg.StartExpandedOnBoot = true;
+            cfg.Initialized = true;
         }
 
         /// <summary>
@@ -472,13 +590,27 @@ namespace GlassDesk
             bool autoCollectFuture,
             bool syncTaskbar)
         {
+            ApplyChoicesToConfig(cfg, style, shortcutMode, autoCollectFuture, (bool?)syncTaskbar);
+        }
+
+        public static void ApplyChoicesToConfig(
+            GlassDeskConfig cfg,
+            string style,
+            string shortcutMode,
+            bool autoCollectFuture,
+            bool? syncTaskbar)
+        {
             if (cfg == null) return;
             if (cfg.GlobalTheme == null) cfg.GlobalTheme = ThemeSettings.CreateDefault();
             if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
             if (cfg.Dock == null) cfg.Dock = DockSettings.CreateDefault();
             if (cfg.Docks == null || cfg.Docks.Count == 0) cfg.Docks = new List<DockSettings> { cfg.Dock };
 
-            if (string.Equals(style, "frosted", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(style, "skip_preset", StringComparison.OrdinalIgnoreCase))
+            {
+                ApplySkippedDefaultPreset(cfg);
+            }
+            else if (string.Equals(style, "frosted", StringComparison.OrdinalIgnoreCase))
             {
                 cfg.GlobalTheme.GlassMaterial = "frosted";
                 cfg.GlobalTheme.CustomOpacity = 38;
@@ -497,7 +629,12 @@ namespace GlassDesk
                 cfg.Festival.Enabled = false;
             }
 
-            cfg.GlobalTheme.SyncTaskbar = syncTaskbar;
+            if (syncTaskbar.HasValue)
+            {
+                cfg.GlobalTheme.SyncTaskbar = syncTaskbar.Value;
+                if (cfg.Dock.LocalTheme != null) cfg.Dock.LocalTheme.SyncTaskbar = syncTaskbar.Value;
+                if (cfg.FileBox != null && cfg.FileBox.LocalTheme != null) cfg.FileBox.LocalTheme.SyncTaskbar = syncTaskbar.Value;
+            }
             cfg.Dock.AutoCollectAndRestoreDesktop = autoCollectFuture;
 
             // Optional desktop shortcut import (keep or move)

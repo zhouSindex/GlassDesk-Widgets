@@ -1623,8 +1623,24 @@ namespace GlassDesk
             Rect workArea = NativeMethods.GetPrimaryWorkAreaDip(this);
             if (_dockCfg.Left < -90000 || _dockCfg.Top < -90000)
             {
-                Left = Math.Round(workArea.Left + (workArea.Width - Width) / 2.0);
-                Top = workArea.Top + 34.0;
+                double maxW = Math.Max(420.0, workArea.Width - 48.0);
+                if (Width > maxW)
+                {
+                    Width = Math.Round(maxW);
+                    _dockCfg.Width = Width;
+                }
+                if (_dockCfg.RelWorkX >= 0.0 && _dockCfg.RelWorkY >= 0.0)
+                {
+                    double rx, ry;
+                    DisplayPositionHelper.RestoreFromRelative(_dockCfg.RelWorkX, _dockCfg.RelWorkY, Width, Height, workArea, out rx, out ry);
+                    Left = Math.Round(rx);
+                    Top = Math.Round(ry);
+                }
+                else
+                {
+                    Left = Math.Round(workArea.Left + (workArea.Width - Width) / 2.0);
+                    Top = workArea.Top + 34.0;
+                }
             }
             else
             {
