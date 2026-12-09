@@ -122,9 +122,14 @@ namespace GlassDesk
             double h = ActualHeight;
             if (w < 120.0 || h < 120.0) return;
 
-            // 1) Delicate upper-left golden flame motif: (2,46)->(2,30)->(11,26)->(18,26)->(22,23)->(29,23) mirrored right!
-            byte topA = BtthPalette.ClampByte(0.58 * _opacityScale * 255.0);
-            Pen goldCornerPen = new Pen(new SolidColorBrush(Color.FromArgb(topA, 255, 215, 160)), 1.05) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            // 1) Delicate upper-left & mirrored upper-right 4-color heterofire flame trim along title strip
+            LinearGradientBrush topTrimGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+            byte trimA = BtthPalette.ClampByte(0.76 * _opacityScale * 255.0);
+            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.02, trimA), 0.00));
+            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.38, trimA), 0.50));
+            topTrimGrad.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(0.76, trimA), 1.00));
+            topTrimGrad.Freeze();
+            Pen goldCornerPen = new Pen(topTrimGrad, 1.25) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
             StreamGeometry upperGeo = new StreamGeometry();
             using (StreamGeometryContext ctx = upperGeo.Open())
             {
@@ -201,35 +206,39 @@ namespace GlassDesk
                 dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(0.85 * _opacityScale * 255.0), 255, 240, 190)), null, new Point(ex, ey + 2.2), 1.8, 1.8);
             }
 
-            // 4) 0.36s opening fire seam strictly along y=15..25 (never enters file list at y >= 34!)
+            // 4) 0.36s opening heterofire seam strictly along y=15..25 (4-color glowing ignition sparks!)
             if (_seamRunning && !_reducedMotion)
             {
                 double t = _seamSec;
                 double u = Math.Max(0.0, Math.Min(1.0, t / 0.36));
                 if (t < 0.08)
                 {
-                    double a = (t / 0.08) * 0.45;
-                    Pen warm = new Pen(new SolidColorBrush(BtthPalette.SampleFlameColor(0.22, BtthPalette.ClampByte(a * 255.0))), 2.0);
-                    dc.DrawLine(warm, new Point(22.0, 24.0), new Point(54.0, 24.0));
+                    double a = (t / 0.08) * 0.68;
+                    Pen warm = new Pen(new SolidColorBrush(BtthPalette.SampleHeterofireColor(0.06, BtthPalette.ClampByte(a * 255.0))), 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                    dc.DrawLine(warm, new Point(22.0, 24.0), new Point(62.0, 24.0));
                 }
                 else
                 {
                     double fadeOut = (t < 0.24) ? 1.0 : (1.0 - BtthPolarArt.Smooth(0.24, 0.36, t));
-                    double cx = Math.Min(w - 36.0, 35.0 + 155.0 * u);
-                    double halfSpan = 29.0 * Math.Sin(Math.PI * Math.Min(1.0, u));
-                    double qLine = (t < 0.24) ? (0.22 + 0.25 * u) : 0.72;
-                    Pen seamPen = new Pen(new SolidColorBrush(BtthPalette.SampleFlameColor(qLine, BtthPalette.ClampByte(0.56 * fadeOut * 255.0))), 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-                    dc.DrawLine(seamPen, new Point(Math.Max(14.0, cx - halfSpan), 24.0), new Point(Math.Min(w - 14.0, cx + halfSpan), 24.0));
+                    double cx = Math.Min(w - 36.0, 35.0 + 165.0 * u);
+                    double halfSpan = 34.0 * Math.Sin(Math.PI * Math.Min(1.0, u));
+                    Pen seamGlow = new Pen(new SolidColorBrush(BtthPalette.SampleHeterofireColor(u * 0.85, BtthPalette.ClampByte(0.45 * fadeOut * 255.0))), 4.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                    Pen seamPen = new Pen(new SolidColorBrush(BtthPalette.SampleHeterofireColor(u * 0.85 + 0.14, BtthPalette.ClampByte(0.88 * fadeOut * 255.0))), 1.8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                    Point p0 = new Point(Math.Max(14.0, cx - halfSpan), 24.0);
+                    Point p1 = new Point(Math.Min(w - 14.0, cx + halfSpan), 24.0);
+                    dc.DrawLine(seamGlow, p0, p1);
+                    dc.DrawLine(seamPen, p0, p1);
 
-                    // Up to 12 upward seam sparks strictly inside y=15..25
+                    // Up to 12 upward 4-color heterofire seam sparks strictly inside y=13..25
                     for (int i = 0; i < MaxSeamParticlesProcessWide; i++)
                     {
-                        double age = Math.Max(0.0, Math.Min(1.0, (t - 0.06 - _seedA[i] * 0.10) / 0.22));
+                        double age = Math.Max(0.0, Math.Min(1.0, (t - 0.05 - _seedA[i] * 0.10) / 0.23));
                         if (age <= 0.0 || age >= 1.0) continue;
-                        double sx = Math.Min(w - 20.0, Math.Max(18.0, 28.0 + 140.0 * u + 52.0 * (_seedB[i] - 0.5)));
-                        double sy = 25.0 - 9.0 * age;
-                        byte sa = BtthPalette.ClampByte(Math.Sin(Math.PI * age) * Math.Sin(Math.PI * age) * 0.48 * fadeOut * 255.0);
-                        dc.DrawEllipse(new SolidColorBrush(BtthPalette.SampleFlameColor(0.22 + 0.49 * age, sa)), null, new Point(sx, sy), 1.1, 1.1);
+                        double sx = Math.Min(w - 20.0, Math.Max(18.0, 28.0 + 150.0 * u + 58.0 * (_seedB[i] - 0.5)));
+                        double sy = 25.0 - 11.5 * age;
+                        byte sa = BtthPalette.ClampByte(Math.Sin(Math.PI * age) * 0.85 * fadeOut * 255.0);
+                        Color sc = BtthPalette.SampleHeterofireColor(_seedB[i] + age * 0.4, sa);
+                        dc.DrawEllipse(new SolidColorBrush(sc), null, new Point(sx, sy), 1.45, 1.45);
                     }
                 }
             }

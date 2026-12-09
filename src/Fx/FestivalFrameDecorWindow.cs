@@ -190,6 +190,21 @@ namespace GlassDesk
                 glyphs = new string[] { "■", "◆", "●", "✦" };
                 gravity = 160.0;
             }
+            else if (k == "btth")
+            {
+                colors = new MediaColor[]
+                {
+                    MediaColor.FromRgb(60, 232, 214),
+                    MediaColor.FromRgb(102, 191, 255),
+                    MediaColor.FromRgb(181, 120, 255),
+                    MediaColor.FromRgb(255, 115, 198),
+                    MediaColor.FromRgb(255, 155, 61),
+                    MediaColor.FromRgb(255, 232, 158)
+                };
+                words = new string[] { "异火!", "佛怒火莲", "青莲地心火", "帝炎 ✦" };
+                glyphs = new string[] { "✦", "◆", "●", "✧" };
+                gravity = -48.0; // Embers rise naturally!
+            }
             else if (k == "starry")
             {
                 bool isDay = StarryThemeRenderer.IsCurrentDay();
@@ -527,6 +542,7 @@ namespace GlassDesk
         private double _btthDockScale = 1.0;
         private double _btthHeadroomDip = 120.0;
         private double _btthCrossfadeAlpha = 1.0;
+        private bool _forcePanelMode = false;
         private bool _btthHoldActive = false;
         private bool _btthHoldFired = false;
         private double _btthHoldElapsed = 0.0;
@@ -589,6 +605,11 @@ namespace GlassDesk
         {
             _btthCrossfadeAlpha = Math.Max(0.0, Math.Min(1.0, alpha));
             if (_btthDecorHost != null) _btthDecorHost.SetCrossfadeAlpha(_btthCrossfadeAlpha);
+        }
+
+        public void SetForcePanelMode(bool forcePanel)
+        {
+            _forcePanelMode = forcePanel;
         }
 
         private List<AnimProp> _animProps = new List<AnimProp>();
@@ -1538,11 +1559,10 @@ namespace GlassDesk
 
         private void BuildBtthFrameProps(double ox, double oy, double w, double h, double cornerRadius)
         {
-            bool isBox = h > 210.0;
-            if (isBox) return; // FileBox renders its own clipped title-bar & corner flame motifs directly!
+            bool isDockPanel = !_forcePanelMode && h <= 210.0;
 
             // Warm procedural polar art asynchronously in the background so entrance & replay start instantly!
-            BtthPolarArt.EnsureLoadedAsync(null);
+            if (isDockPanel) BtthPolarArt.EnsureLoadedAsync(null);
 
             FestivalSettings fs = FestivalEngine.EffectiveSettings;
             bool reducedMotion = (fs != null && fs.ReducedFlashMode);
@@ -1551,13 +1571,14 @@ namespace GlassDesk
 
             double opScale = Math.Max(0.35, Math.Min(1.0, 0.45 + 0.55 * (_opacityPercent / 100.0)));
             BtthDockedDecorElement host = new BtthDockedDecorElement();
-            host.Configure(ox, oy, w, h, cornerRadius, _btthDockScale, _userScale, _btthHeadroomDip, opScale, true, reducedMotion);
+            host.Configure(ox, oy, w, h, cornerRadius, _btthDockScale, _userScale, _btthHeadroomDip, opScale, isDockPanel, reducedMotion);
             host.SetCrossfadeAlpha(_btthCrossfadeAlpha);
             Canvas.SetLeft(host, 0);
             Canvas.SetTop(host, 0);
             _canvas.Children.Add(host);
             _btthDecorHost = host;
 
+            if (!isDockPanel) return;
             if (host.IsCrownHidden || host.CrownWidthDip < 24.0 || host.CrownHeightDip < 16.0) return;
 
             // Elliptical long-press hit target strictly over the lotus heart (.34w x .52h, strictly above oy - 2 DIP!)

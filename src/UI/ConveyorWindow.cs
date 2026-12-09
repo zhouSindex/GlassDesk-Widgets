@@ -1811,6 +1811,10 @@ namespace GlassDesk
 
         public void ToggleAllIconsPopup()
         {
+            if (FollowsFestival && FestivalEngine.IsBtthActive() && _nineDotBtthHover != null)
+            {
+                _nineDotBtthHover.TriggerClickBurst();
+            }
             if (_allIconsPopup != null && _allIconsPopup.IsPopupOpenOrOpening)
             {
                 _allIconsPopup.Dismiss(true);
@@ -2670,7 +2674,7 @@ namespace GlassDesk
             {
                 string activeFestKey = FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none";
                 _festivalLayer.Configure(
-                    FestivalEngine.IsBtthKey(activeFestKey) ? "none" : activeFestKey,
+                    activeFestKey,
                     opPct,
                     Width,
                     CurrentDockHeight,
@@ -3717,7 +3721,7 @@ namespace GlassDesk
 
             BtthHoverRingElement btthHover = new BtthHoverRingElement
             {
-                Margin = new Thickness(1, 2, 1, 2)
+                Margin = new Thickness(2, 4, 2, 8)
             };
             inner.Children.Add(btthHover);
 
@@ -4013,6 +4017,7 @@ namespace GlassDesk
             {
                 if (ev.Key == Key.Enter || ev.Key == Key.Space)
                 {
+                    if (FollowsFestival && FestivalEngine.IsBtthActive()) btthHover.TriggerClickBurst();
                     LaunchItem(item, slot);
                     ev.Handled = true;
                 }
@@ -4139,6 +4144,7 @@ namespace GlassDesk
                 }
                 else if (wasCaptured)
                 {
+                    if (FollowsFestival && FestivalEngine.IsBtthActive()) btthHover.TriggerClickBurst();
                     LaunchItem(item, slot);
                 }
                 ev.Handled = true;

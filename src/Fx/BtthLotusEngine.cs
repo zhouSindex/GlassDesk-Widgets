@@ -30,6 +30,12 @@ namespace GlassDesk
         private static readonly byte[] BorderG = new byte[256];
         private static readonly byte[] BorderB = new byte[256];
 
+        // 4-color fused Heterofire cyclic LUT (BTTH 佛怒火莲):
+        // Jade-Cyan (青莲地心火) -> Ice-Blue (骨灵冷火) -> Amethyst (陨落心炎) -> Rose-Lotus (净莲妖火) -> Blazing Gold (帝炎) -> Jade-Cyan
+        private static readonly byte[] HeteroR = new byte[256];
+        private static readonly byte[] HeteroG = new byte[256];
+        private static readonly byte[] HeteroB = new byte[256];
+
         // Soft highlight compression LUT for m = max(R,G,B) in [0..1023]:
         // m <= 208 -> m; m > 208 -> 208 + 47 * (1 - exp(-(m - 208) / 47))
         // Stored as Q12 multiplier (m'/m * 4096) for branchless pixel writeout.
@@ -50,6 +56,13 @@ namespace GlassDesk
             int[] bg = new int[] { 0xD9, 0xA6, 0xD2, 0x9E };
             int[] bb = new int[] { 0xE4, 0xF7, 0x9A, 0x84 };
             BuildLut(bq, br, bg, bb, BorderR, BorderG, BorderB);
+
+            // Seamless cyclic 4-color heterofire spectrum (wraps cleanly at 0.0 == 1.0)
+            double[] hq = new double[] { 0.00, 0.18, 0.38, 0.56, 0.74, 0.88, 1.00 };
+            int[] hr = new int[] { 0x3C, 0x66, 0xB5, 0xFF, 0xFF, 0xFF, 0x3C };
+            int[] hg = new int[] { 0xE8, 0xBF, 0x78, 0x73, 0x9B, 0xE8, 0xE8 };
+            int[] hb = new int[] { 0xD6, 0xFF, 0xFF, 0xC6, 0x3D, 0x9E, 0xD6 };
+            BuildLut(hq, hr, hg, hb, HeteroR, HeteroG, HeteroB);
 
             CompressRatioQ12[0] = 4096;
             for (int m = 1; m < 1024; m++)
@@ -128,6 +141,29 @@ namespace GlassDesk
         {
             byte r, g, b;
             SampleBorderRgb(q, out r, out g, out b);
+            return Color.FromArgb(alpha, r, g, b);
+        }
+
+        public static void SampleHeterofireRgb(double q, out byte r, out byte g, out byte b)
+        {
+            double w = q - Math.Floor(q);
+            int idx = (int)Math.Round(w * 255.0) & 255;
+            r = HeteroR[idx];
+            g = HeteroG[idx];
+            b = HeteroB[idx];
+        }
+
+        public static int SampleHeterofireRgb24(double q)
+        {
+            double w = q - Math.Floor(q);
+            int idx = (int)Math.Round(w * 255.0) & 255;
+            return (HeteroR[idx] << 16) | (HeteroG[idx] << 8) | HeteroB[idx];
+        }
+
+        public static Color SampleHeterofireColor(double q, byte alpha)
+        {
+            byte r, g, b;
+            SampleHeterofireRgb(q, out r, out g, out b);
             return Color.FromArgb(alpha, r, g, b);
         }
 
@@ -532,14 +568,13 @@ namespace GlassDesk
         public const int MaxStageParticlesL0 = 2480;
         public const int MaxStageParticlesL1 = 1576;
         public const int MaxStageParticlesL2 = 768;
-        public const int MaxWaitParticles = 96;
+        public const int MaxWaitParticles = 280;
+        public const double WaitShockwavePeriodSec = 2.80;
 
         public readonly int W;
         public readonly int H;
         private int[] _light;      // Additive RGB24 emission buffer
         private int[] _outBgra;    // Premultiplied Pbgra32 output buffer
-        private int[] _waitCache;  // Cached static Wait-pose lotus RGB24 so infinite wait costs near-zero CPU!
-        private bool _waitCacheReady;
         private readonly double[,] _rnd;
 
         public int QualityTier { get; private set; } // 0=L0, 1=L1, 2=L2, 3=L3
@@ -547,8 +582,7 @@ namespace GlassDesk
         public double LastFrameMs { get; private set; }
         public int OverBudgetFrameCount { get; private set; }
 
-        private int _consecOver55;
-        private int _consecOver80;
+        private int _consecSlowFrames;
 
         public BtthStageRenderer(int screenPxW, int screenPxH, int initialQuality, int seed)
         {
@@ -591,15 +625,12 @@ namespace GlassDesk
         public void ForceQualityTier(int tier)
         {
             QualityTier = Math.Max(0, Math.Min(3, tier));
-            _waitCacheReady = false;
         }
 
         public void ReleaseBuffers()
         {
             _light = null;
             _outBgra = null;
-            _waitCache = null;
-            _waitCacheReady = false;
         }
 
         private static double S(double a, double b, double x) { return BtthPolarArt.Smooth(a, b, x); }
@@ -799,9 +830,9 @@ namespace GlassDesk
                 double vx = Math.Cos(a), vy = Math.Sin(a);
                 double xx = x + vx * l * 1.32, yy = y + vy * l - rise * u;
                 double k = intensity * (0.35 + 0.65 * _rnd[i, 1]) * Math.Sin(Math.PI * u);
-                int colRgb = blueBias && (i % 4 != 0)
-                    ? BtthPalette.SampleFlameRgb24(0.68 + 0.16 * _rnd[i, 4])
-                    : BtthPalette.SampleFlameRgb24(0.12 + 0.35 * _rnd[i, 4]);
+                int colRgb = blueBias
+                    ? ((i % 3 == 0) ? BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + liveT * 0.14) : BtthPalette.SampleFlameRgb24(0.58 + 0.24 * _rnd[i, 4]))
+                    : ((i % 4 == 0) ? BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + 0.35) : BtthPalette.SampleFlameRgb24(0.10 + 0.36 * _rnd[i, 4]));
                 int c = ScaleRgb(colRgb, (int)(Math.Min(1.0, k) * 256.0));
                 if (i % 7 == 0 && q <= 1)
                 {
@@ -846,6 +877,145 @@ namespace GlassDesk
                 }
             }
             Glow(x + length * a, y + length * b, H * 0.029, H * 0.040, 0xFFDB74, 0.68 * p);
+        }
+
+        private void RenderShockwaveRing(
+            double cx, double cy, double rx, double ry, double bandHalf,
+            double intensity, double phase, int crestRgb, int trailRgb, double hueShift)
+        {
+            if (intensity <= 0.006 || rx < 4.0 || ry < 4.0 || bandHalf < 1.0) return;
+            double outerRx = rx + bandHalf * 1.15;
+            double outerRy = ry + bandHalf * 1.15;
+            double innerRx = Math.Max(0.0, rx - bandHalf * 2.35);
+            double innerRy = Math.Max(0.0, ry - bandHalf * 2.35);
+
+            int x0 = Math.Max(0, (int)(cx - outerRx - 1.0));
+            int x1 = Math.Min(W - 1, (int)(cx + outerRx + 1.0));
+            int y0 = Math.Max(0, (int)(cy - outerRy - 1.0));
+            int y1 = Math.Min(H - 1, (int)(cy + outerRy + 1.0));
+            if (x0 > x1 || y0 > y1) return;
+
+            double invRx = 1.0 / rx;
+            double invRy = 1.0 / ry;
+            double normOuter = (rx + bandHalf * 1.15) * invRx;
+            double normInner = Math.Max(0.0, (rx - bandHalf * 2.35) * invRx);
+            double normOuterSq = normOuter * normOuter;
+            double normInnerSq = normInner * normInner;
+            double invSharp = rx / Math.Max(1.8, bandHalf * 0.42);
+            double invTrail = rx / Math.Max(3.5, bandHalf * 1.65);
+
+            int strips = ((y1 - y0) > 80) ? 4 : 1;
+            Action<int> work = delegate(int st)
+            {
+                int ys = y0 + (y1 - y0 + 1) * st / strips;
+                int ye = y0 + (y1 - y0 + 1) * (st + 1) / strips;
+                for (int j = ys; j < ye; j++)
+                {
+                    double dy = (j - cy) * invRy;
+                    double dy2 = dy * dy;
+                    if (dy2 > normOuterSq) continue;
+                    int row = j * W;
+                    double dxMax = Math.Sqrt(normOuterSq - dy2) * rx;
+                    int lx0 = Math.Max(x0, (int)(cx - dxMax - 1.0));
+                    int lx1 = Math.Min(x1, (int)(cx + dxMax + 1.0));
+                    for (int i = lx0; i <= lx1; i++)
+                    {
+                        double dx = (i - cx) * invRx;
+                        double d2 = dx * dx + dy2;
+                        if (d2 > normOuterSq || d2 < normInnerSq) continue;
+                        double dist = Math.Sqrt(d2) - 1.0;
+
+                        double crest = 0.0;
+                        double uSharp = dist * invSharp;
+                        if (uSharp > -3.5 && uSharp < 3.5) crest = Math.Exp(-uSharp * uSharp);
+
+                        double trail = 0.0;
+                        if (dist <= 0.05)
+                        {
+                            double uTrail = (dist + bandHalf * 0.45 * invRx) * invTrail;
+                            if (uTrail > -3.2 && uTrail < 3.2) trail = Math.Exp(-uTrail * uTrail) * 0.56;
+                        }
+
+                        double energy = crest + trail;
+                        if (energy < 0.015) continue;
+
+                        double ang = Math.Atan2(dy, dx);
+                        double ripple = 0.74 + 0.26 * Math.Sin(ang * 10.0 + phase * 3.1) * Math.Cos(ang * 4.0 - phase * 1.9);
+                        double eCrest = crest * intensity * ripple;
+                        double eTrail = trail * intensity * (0.78 + 0.22 * Math.Sin(ang * 6.0 - phase * 2.4));
+
+                        int hIdx = row + i;
+                        int addPx = 0;
+                        if (eCrest > 0.01)
+                        {
+                            int cRgb = (hueShift > 0.001)
+                                ? BtthPalette.SampleHeterofireRgb24(hueShift + ang / TAU * 2.0 + phase * 0.14)
+                                : crestRgb;
+                            addPx = AddSat(addPx, ScaleRgb(cRgb, Math.Min(256, (int)(eCrest * 256.0))));
+                        }
+                        if (eTrail > 0.01)
+                        {
+                            addPx = AddSat(addPx, ScaleRgb(trailRgb, Math.Min(256, (int)(eTrail * 256.0))));
+                        }
+                        if (addPx != 0) _light[hIdx] = AddSat(_light[hIdx], addPx);
+                    }
+                }
+            };
+            if (strips == 1) work(0);
+            else Parallel.For(0, strips, work);
+        }
+
+        private void RenderGatherStreaks(double cx, double cy, double r, double progress, double intensity, double liveT, int count)
+        {
+            if (intensity <= 0.01 || count <= 0) return;
+            LastActiveParticleCount += count;
+            for (int i = 0; i < count; i++)
+            {
+                double ang = _rnd[i, 0] * TAU + liveT * (0.65 + 0.55 * _rnd[i, 1]) * ((i % 2 == 0) ? 1.0 : -1.0);
+                double headU = Math.Max(0.05, (1.0 - progress) * (0.75 + 0.65 * _rnd[i, 2]) + 0.14);
+                double tailU = headU + 0.28 + 0.22 * _rnd[i, 3];
+                double ca = Math.Cos(ang), sa = Math.Sin(ang);
+                double x0 = cx + ca * r * tailU;
+                double y0 = cy + sa * r * tailU;
+                double x1 = cx + ca * r * headU;
+                double y1 = cy + sa * r * headU;
+                int rgb = BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + liveT * 0.22);
+                int col = ScaleRgb(rgb, Math.Min(256, (int)(intensity * (0.45 + 0.55 * _rnd[i, 1]) * 235.0)));
+                Line(x0, y0, x1, y1, col, 0);
+            }
+        }
+
+        private void RenderShockwaveBurstSparks(double cx, double cy, double r, double waveProgress, double intensity, double liveT, int count, int q)
+        {
+            if (intensity <= 0.01 || count <= 0) return;
+            LastActiveParticleCount += count;
+            double ease = 1.0 - Math.Pow(1.0 - Math.Max(0.0, Math.Min(1.0, waveProgress)), 2.0);
+            for (int i = 0; i < count; i++)
+            {
+                double ang = _rnd[i, 0] * TAU + 0.18 * Math.Sin(liveT * 2.2 + i);
+                double rad = r * (0.42 + (1.45 + 0.85 * _rnd[i, 2]) * ease);
+                double ca = Math.Cos(ang), sa = Math.Sin(ang);
+                double px = cx + ca * rad;
+                double py = cy + sa * rad;
+                double fade = intensity * (1.0 - 0.82 * waveProgress) * (0.50 + 0.50 * _rnd[i, 1]);
+                int rgb = BtthPalette.SampleHeterofireRgb24(_rnd[i, 4] + waveProgress * 0.35);
+                int col = ScaleRgb(rgb, Math.Min(256, (int)(fade * 255.0)));
+                if (q <= 1 && (i % 3 == 0))
+                {
+                    double streak = (1.0 - waveProgress * 0.72) * (10.0 + 26.0 * _rnd[i, 3]) * (H / 540.0);
+                    Line(px - ca * streak, py - sa * streak, px, py, col, (q == 0 && i % 9 == 0) ? 1 : 0);
+                }
+                else
+                {
+                    Dot((int)px, (int)py, col);
+                    if (q == 0 && i % 4 == 0)
+                    {
+                        int soft = ScaleRgb(col, 145);
+                        Dot((int)px + 1, (int)py, soft);
+                        Dot((int)px, (int)py + 1, soft);
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -906,44 +1076,35 @@ namespace GlassDesk
                 return;
             }
 
-            // Compute Wait-phase breathing drift & Transform-phase recoil cleanly separated from tau!
+            // Continuous Wait elapsed time (locks cleanly at ClickSec when user triggers Act 2 -> zero rotational snap!)
             double waitElapsed = Math.Max(0.0, ((gate.ClickSec < 0.0) ? t : gate.ClickSec) - BtthEntranceGate.ArrivalSec);
-            double waitDecay = (gate.ClickSec < 0.0) ? 1.0 : (1.0 - S(0.0, 0.48, t - gate.ClickSec));
+            double waitDecay = (gate.ClickSec < 0.0) ? 1.0 : (1.0 - S(0.0, 0.42, t - gate.ClickSec));
             double drift = Math.Sin((waitElapsed % (TAU / 1.75)) * 1.75) * waitDecay;
             double vSec = (gate.ClickSec >= 0.0) ? Math.Max(0.0, t - gate.ClickSec) : 0.0;
-            double recoil = (gate.ClickSec >= 0.0 && q <= 1)
-                ? (G(vSec - 1.84, 0.14) * Math.Sin((vSec - 1.84) * 69.0) * (q == 0 ? 1.0 : 0.35))
+
+            // Smooth rotational accumulator (C1 continuous from Act 1 end -> infinite Wait spin -> Transform boost!)
+            double waitSpin = (waitElapsed > 0.0) ? (waitElapsed - 0.34 * (1.0 - Math.Exp(-waitElapsed / 0.34))) : 0.0;
+
+            double clickRecoil = (gate.ClickSec >= 0.0 && q <= 1)
+                ? (G(vSec - 0.26, 0.11) * Math.Sin((vSec - 0.26) * 58.0) * 0.72
+                   + G(vSec - 1.84, 0.14) * Math.Sin((vSec - 1.84) * 69.0) * (q == 0 ? 1.0 : 0.35))
                 : 0.0;
 
-            darkVeilAlpha = 0.91 * S(0.0, 0.36, t) * (1.0 - S(3.45, 4.28, tau));
+            darkVeilAlpha = 0.90 * S(0.0, 0.34, t) * (1.0 - S(3.45, 4.28, tau));
 
-            // ===== Wait State Fast-Path: Cached Lotus Crown + <= 96 soft embers! =====
+            // ===== Wait State: Live Counter-Rotating Fire Lotus + Periodic Gather-and-Release Shockwaves! =====
             if (phase == BtthStagePhase.Wait)
             {
-                if (!_waitCacheReady)
-                {
-                    RenderActiveStageScene(1.05, 0.0, 0.0, 0.0, destX, destY, q, true);
-                    if (_waitCache == null || _waitCache.Length != _light.Length) _waitCache = new int[_light.Length];
-                    Array.Copy(_light, _waitCache, _light.Length);
-                    _waitCacheReady = true;
-                }
-                // Shift cached lotus softly with vertical/horizontal breathing (zero full 3D perspective recompute!)
-                int shiftX = (int)Math.Round(W * 0.006 * drift);
-                int shiftY = (int)Math.Round(H * 0.008 * drift);
-                CopyShifted(_waitCache, _light, shiftX, shiftY);
-                double breatheGlow = 0.16 + 0.06 * Math.Sin(waitElapsed * 1.75);
-                Glow(W * 0.522 + shiftX, H * 0.451 + shiftY, H * 0.14, H * 0.11, 0xFFD16A, breatheGlow);
-                int waitParticles = (q == 0) ? 88 : ((q == 1) ? 64 : 36);
-                RenderDust(t, W * 0.522 + shiftX, H * 0.451 + shiftY, H * 0.38, 0.65, false, waitParticles, H * 0.12, q);
-
+                RenderWaitRotatingShockwaveScene(waitElapsed, waitSpin, t, drift, q);
                 CompositeAndCommit(darkVeilAlpha, targetBitmap);
                 sw.Stop();
                 LastFrameMs = sw.Elapsed.TotalMilliseconds;
+                if (allowAutoDowngrade) EvaluateFrameBudgetAndDowngrade(LastFrameMs);
                 return;
             }
 
             // ===== Enter (0..3.20s) & Transform/Descend (v=0..4.00s) =====
-            RenderActiveStageScene(tau, t, drift, recoil, destX, destY, q, false);
+            RenderActiveStageScene(tau, t, vSec, waitSpin, drift, clickRecoil, destX, destY, q);
 
             // Stage-end crossfade fadeout during v = 3.90..4.00s so Dock takes over cleanly with single core!
             double dockXfade = gate.GetDockCrossfadeWeight(t);
@@ -967,21 +1128,128 @@ namespace GlassDesk
             }
         }
 
-        private void CopyShifted(int[] src, int[] dst, int dx, int dy)
+        private void RenderWaitRotatingShockwaveScene(double waitElapsed, double waitSpin, double liveT, double drift, int q)
         {
-            int yStart = Math.Max(0, dy);
-            int yEnd = Math.Min(H, H + dy);
-            int xStart = Math.Max(0, dx);
-            int xEnd = Math.Min(W, W + dx);
-            int copyLen = xEnd - xStart;
-            if (copyLen <= 0) return;
-            for (int y = yStart; y < yEnd; y++)
+            // Exact C1-continuous base coordinates matching tau = 1.05 at end of Enter!
+            double x = W * (0.522 + 0.007 * drift);
+            double y = H * (0.451 + 0.009 * drift);
+            double baseR = H * 0.305 * (1.0 + 0.022 * drift);
+            double roll = -0.05 + 0.018 * Math.Sin(waitElapsed * 1.15);
+            double tilt = 0.03 * Math.Sin(waitElapsed * 0.92);
+
+            // Periodic 2.80s Gather-and-Release Shockwave cycle (first pulse begins building at waitElapsed = 0.45s)
+            double gatherScale = 0.0;
+            double gatherGlow = 0.0;
+            double gatherProg = 0.0;
+            double waveProg = -1.0;
+            double reboundScale = 0.0;
+            double pulseFlash = 0.0;
+            double cycleTime = waitElapsed - 0.45;
+            if (cycleTime >= 0.0)
             {
-                Buffer.BlockCopy(src, ((y - dy) * W + (xStart - dx)) * 4, dst, (y * W + xStart) * 4, copyLen * 4);
+                double u = (cycleTime % WaitShockwavePeriodSec) / WaitShockwavePeriodSec;
+                if (u < 0.22)
+                {
+                    // Tension gather: compress inward smoothly & charge core
+                    gatherProg = u / 0.22;
+                    double gCurve = Math.Sin(Math.PI * gatherProg);
+                    gatherScale = -0.068 * gCurve;
+                    gatherGlow = 0.42 * gatherProg * gatherProg;
+                }
+                else if (u < 0.78)
+                {
+                    // Explosive shockwave release + snappy elastic petal bloom!
+                    waveProg = (u - 0.22) / 0.56;
+                    reboundScale = 0.064 * Math.Exp(-waveProg * 5.2) * Math.Cos(waveProg * 9.5);
+                    pulseFlash = G(waveProg - 0.04, 0.085) * 0.68;
+                }
             }
+
+            double r = baseR * (1.0 + gatherScale + reboundScale);
+            double angleBase = 0.025 * drift + 0.05 + 0.18 * Math.Sin(1.05 * 1.5) + 0.32 * S(0.8, 2.1, 1.05);
+            double spinOuter = waitSpin * 0.58;
+            double spinMid = waitSpin * 0.84;
+            double spinInner = -waitSpin * 1.08;
+            double spinSeal = waitSpin * 0.46;
+
+            // Deep heterofire atmospheric halo behind rotating Fire Lotus
+            if (q < 2)
+            {
+                double haloBoost = 1.0 + 0.32 * gatherGlow + 0.45 * pulseFlash;
+                Glow(x, y, Math.Min(W, r * 2.25), Math.Min(H, r * 1.48), 0x22488E, 0.54 * haloBoost);
+                Glow(x, y, Math.Min(W, r * 1.55), Math.Min(H, r * 1.15), 0x7A2E5E, 0.30 * haloBoost);
+                Glow(x, y, W * 0.64, Math.Max(1.0, H * 0.026), 0x3CE8D6, 0.44 * haloBoost);
+
+                // Counter-rotating heterofire mist planes (Blue + subtle Fire corona)
+                Plane(BtthPolarArt.Blue, x, y, r * (1.92 + 0.10 * Math.Sin(liveT * 3.4)), 0.46 * 1.05 + waitSpin * 0.42, tilt, roll, -r * 0.04, 0.84, false);
+                Plane(BtthPolarArt.Blue, x, y, r * 1.54, -1.05 * 0.62 - waitSpin * 0.56, tilt, roll, 0.0, 0.62, false);
+                if (q == 0)
+                {
+                    Plane(BtthPolarArt.Fire, x, y, r * (1.28 + 0.08 * gatherGlow + 0.14 * pulseFlash), -waitSpin * 0.72, tilt, roll, -r * 0.02, 0.34 + 0.32 * gatherGlow + 0.42 * pulseFlash, false);
+                }
+            }
+
+            // Counter-rotating multi-layered 3D Fire Lotus petals
+            Plane(BtthPolarArt.Rose, x, y, r, angleBase + spinOuter, tilt, roll, 0.0, 1.0, true);
+            Plane(BtthPolarArt.Gold, x, y, r * 0.69, angleBase + 0.2618 + 0.049 * Math.Sin(3.0 * 1.05) + spinMid, tilt, roll, 0.029 * r, 0.96, true);
+            Plane(BtthPolarArt.Ice, x, y, r * 0.38, 0.615 - 0.29 * 1.05 + spinInner, tilt, roll, 0.058 * r, 0.56 + 0.24 * gatherGlow + 0.22 * pulseFlash, true);
+            if (q == 0)
+            {
+                Plane(BtthPolarArt.Ice, x, y, r * 0.31, 0.867 - 0.29 * 1.05 + spinInner * 1.15, tilt, roll, 0.072 * r, 0.38 + 0.24 * gatherGlow, true);
+            }
+            Plane(BtthPolarArt.Seal, x, y, r * (0.195 + 0.02 * gatherGlow), 0.22 * 1.05 + spinSeal, tilt, roll, 0.092 * r, 0.72 + 0.28 * gatherGlow + 0.25 * pulseFlash, true);
+
+            // Inward gathering heterofire filaments during pre-blast tension
+            if (gatherGlow > 0.02 && q <= 1)
+            {
+                int gatherCount = (q == 0) ? 44 : 26;
+                RenderGatherStreaks(x, y, r * 1.45, gatherProg, 0.45 + 0.55 * gatherGlow, liveT, gatherCount);
+            }
+
+            // Expanding dual heterofire shockwave rings + burst sparks!
+            if (waveProg >= 0.0)
+            {
+                double pe = 1.0 - Math.Pow(1.0 - waveProg, 2.25);
+                double fade = Math.Pow(1.0 - waveProg, 1.32) * S(0.0, 0.06, waveProg);
+                double outerRad = r * (0.46 + 1.98 * pe);
+                double band = H * (0.016 + 0.024 * (1.0 - waveProg * 0.55));
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.94, band, fade * 0.96, liveT, 0x3CE8D6, 0xB578FF, 0.08 + waveProg * 0.45);
+
+                if (q <= 1 && waveProg < 0.88)
+                {
+                    double p2 = Math.Min(1.0, waveProg * 1.14);
+                    double pe2 = 1.0 - Math.Pow(1.0 - p2, 1.95);
+                    double fade2 = Math.Pow(1.0 - p2, 1.55) * S(0.0, 0.08, p2);
+                    double innerRad = r * (0.34 + 1.42 * pe2);
+                    RenderShockwaveRing(x, y, innerRad, innerRad * 0.94, band * 0.72, fade2 * 0.82, -liveT * 1.25, 0xFFE89E, 0xFF73C6, 0.0);
+                }
+
+                int burstSparks = (q == 0) ? 92 : ((q == 1) ? 56 : 28);
+                RenderShockwaveBurstSparks(x, y, r, waveProg, fade, liveT, burstSparks, q);
+            }
+
+            // Living warm-gold core & periodic blast flare
+            double rad = Math.Min(0.40 * H, r);
+            if (q < 2)
+            {
+                double corePulse = 0.42 + 0.24 * Math.Pow(Math.Cos(liveT * 2.4), 2.0) + 0.48 * gatherGlow + 0.55 * pulseFlash;
+                Glow(x, y, rad * 0.96, rad * 0.62, 0xFF8241, Math.Min(1.15, corePulse));
+                Glow(x, y, rad * 0.46, rad * 0.46, 0xFFCD8D, 0.68 + 0.35 * gatherGlow + 0.35 * pulseFlash);
+                Glow(x, y, rad * 1.72, 2.2, 0x64E8E0, 0.44 + 0.46 * pulseFlash);
+            }
+            Glow(x, y, rad * (0.14 + 0.05 * pulseFlash), rad * (0.14 + 0.05 * pulseFlash), 0xFFF7E2, 0.98 + 0.40 * pulseFlash);
+            if (pulseFlash > 0.02 && q < 2)
+            {
+                Glow(x, y, H * 0.62, H * 0.46, 0x62E6E2, pulseFlash * 0.42);
+                Glow(x, y, H * 0.92, H * 0.032, 0xFFE6A4, pulseFlash * 0.62);
+            }
+
+            // Ambient rising 4-color heterofire embers around rotating Fire Lotus
+            int ambientDust = (q == 0) ? 136 : ((q == 1) ? 84 : 44);
+            RenderDust(liveT, x, y, r * 1.48, 0.78 + 0.20 * gatherGlow, true, ambientDust, H * 0.13, q);
         }
 
-        private void RenderActiveStageScene(double tau, double liveT, double drift, double recoil, double destX, double destY, int q, bool staticForWaitCache)
+        private void RenderActiveStageScene(double tau, double liveT, double vSec, double waitSpin, double drift, double recoil, double destX, double destY, int q)
         {
             if (tau < 0.27)
             {
@@ -998,14 +1266,27 @@ namespace GlassDesk
             double pull = 1.0 - Math.Pow(1.0 - S(0.27, 0.97, tau), 2.0);
             double inward = S(1.05, 1.97, tau);
 
+            // Click-to-advance implosion charge (v=0..0.24s) followed by explosive shockwave expansion (v=0.24..1.05s)
+            double clickCharge = (vSec > 0.0 && vSec < 0.28) ? Math.Sin(Math.PI * Math.Min(1.0, vSec / 0.24)) : 0.0;
+            double clickRebound = (vSec >= 0.22 && vSec < 1.10)
+                ? (0.095 * Math.Exp(-(vSec - 0.22) * 5.2) * Math.Cos((vSec - 0.22) * 14.0))
+                : 0.0;
+
             double x = W * (0.477 + 0.045 * pull - 0.038 * inward - 0.087 * cut + 0.093 * S(2.61, 3.44, tau));
             double y = H * (0.518 - 0.067 * pull + 0.046 * inward - 0.295 * cut + 0.112 * S(2.59, 3.45, tau));
             double r = H * (1.24 - 0.935 * pull + 0.404 * inward - 0.192 * cut - 0.115 * S(2.55, 3.35, tau));
-            x += W * (0.009 * drift + 0.0045 * recoil);
-            y += H * (0.011 * drift - 0.003 * recoil);
-            r *= (1.0 + 0.024 * drift);
+            x += W * (0.009 * drift + 0.0052 * recoil);
+            y += H * (0.011 * drift - 0.0036 * recoil);
+            r *= (1.0 + 0.024 * drift - 0.092 * clickCharge + clickRebound);
 
-            double angle = 0.025 * drift + 0.05 + 0.18 * Math.Sin(tau * 1.5) + 0.32 * S(0.8, 2.1, tau);
+            // C1 continuous rotation across Enter -> Wait -> Transform!
+            double clickSpinBoost = (vSec > 0.0) ? (1.55 * S(0.18, 1.35, vSec) + 0.85 * S(1.35, 3.40, vSec)) : 0.0;
+            double spinOuter = waitSpin * 0.58 + clickSpinBoost * 0.72;
+            double spinMid = waitSpin * 0.84 + clickSpinBoost * 0.95;
+            double spinInner = -waitSpin * 1.08 - clickSpinBoost * 1.15;
+            double spinSeal = waitSpin * 0.46 + clickSpinBoost * 0.65;
+
+            double angle = 0.025 * drift + 0.05 + 0.18 * Math.Sin(tau * 1.5) + 0.32 * S(0.8, 2.1, tau) + spinOuter;
             double tilt = (0.19 * (1.0 - pull) + 0.045 * inward + 1.188 * cut - 0.041 * S(2.54, 3.45, tau)) * (1.0 - f);
             double roll = (-0.05 + 0.07 * inward - 0.32 * cut + 0.081 * S(2.55, 3.45, tau)) * (1.0 - f);
 
@@ -1014,13 +1295,13 @@ namespace GlassDesk
                 x = Lerp(x, destX, f) + H * 0.115 * Math.Sin(Math.PI * f);
                 y = Lerp(y, destY, f) - H * 0.19 * Math.Sin(Math.PI * f);
                 r = Lerp(r, H * (28.0 / 900.0), f);
-                angle = Lerp(angle, 0.15, f);
+                angle = Lerp(angle, 0.15 + spinOuter, f);
             }
 
             double energy = (0.19 + 0.81 * S(0.27, 0.42, tau)) * (1.0 - 0.56 * G(tau - 2.34, 0.093));
             double front = S(1.06, 1.67, tau);
             double ring = S(1.62, 2.18, tau) * (1.0 - S(3.38, 3.90, tau));
-            double flare = G(tau - 0.332, 0.066);
+            double flare = G(tau - 0.332, 0.066) + ((vSec > 0.0) ? 0.78 * G(vSec - 0.25, 0.075) : 0.0);
             double bolt = (q == 0) ? G(tau - 2.64, 0.105) : ((q == 1) ? 0.25 * G(tau - 2.64, 0.105) : 0.0);
             double near = S(2.53, 2.96, tau) * (1.0 - S(3.26, 3.66, tau));
             double bloom = S(2.33, 2.73, tau) * (1.0 - S(3.20, 3.60, tau));
@@ -1030,28 +1311,28 @@ namespace GlassDesk
             {
                 Glow(x, y, Math.Min(W, r * 2.15), Math.Min(H, r * 1.38), (front < 0.5) ? 0x243F9A : 0x823511, 0.58 * end);
                 Glow(x, y, W * 0.62, Math.Max(1.0, H * 0.028), 0x344ACA, 0.58 * end * (1.0 - cut));
-                Plane(BtthPolarArt.Blue, x, y, r * (1.96 + 0.11 * Math.Sin(11.0 * tau)), 0.46 * tau, tilt, roll, -r * 0.04, energy * (1.0 - 0.76 * front) * end, false);
-                Plane(BtthPolarArt.Blue, x, y, r * 1.56, -tau * 0.62, tilt, roll, 0.0, 0.62 * energy * end, false);
+                Plane(BtthPolarArt.Blue, x, y, r * (1.96 + 0.11 * Math.Sin(11.0 * tau)), 0.46 * tau + waitSpin * 0.42, tilt, roll, -r * 0.04, energy * (1.0 - 0.76 * front) * end, false);
+                Plane(BtthPolarArt.Blue, x, y, r * 1.56, -tau * 0.62 - waitSpin * 0.56, tilt, roll, 0.0, 0.62 * energy * end, false);
             }
 
             double gateEnergy = ring * energy;
-            Plane(BtthPolarArt.Sigil, x, y, r * (1.04 + 0.42 * S(1.77, 2.41, tau)), -0.23 * tau, tilt, roll, -0.042 * r, gateEnergy, false);
+            Plane(BtthPolarArt.Sigil, x, y, r * (1.04 + 0.42 * S(1.77, 2.41, tau)), -0.23 * tau - clickSpinBoost * 0.28, tilt, roll, -0.042 * r, gateEnergy, false);
             if (q == 0)
             {
-                Plane(BtthPolarArt.Fire, x, y, r * 1.47, -0.43 * tau, tilt, roll, 0.0, gateEnergy * 0.85, false);
+                Plane(BtthPolarArt.Fire, x, y, r * 1.47, -0.43 * tau - clickSpinBoost * 0.36, tilt, roll, 0.0, gateEnergy * 0.85, false);
             }
 
             double solid = energy * (1.0 - 0.90 * cut) * (1.0 - f);
             Plane((front < 0.48) ? BtthPolarArt.Rose : BtthPolarArt.Gold, x, y, r, angle, tilt, roll, 0.0, solid, true);
-            Plane(BtthPolarArt.Gold, x, y, r * (0.69 + 0.147 * front), angle + 0.2618 + 0.049 * Math.Sin(3.0 * tau), tilt, roll, 0.029 * r, solid * 0.94, true);
-            Plane(BtthPolarArt.Ice, x, y, r * (0.36 + 0.239 * front), 0.615 - 0.29 * tau, tilt, roll, 0.058 * r, solid * (0.31 + 0.69 * front), true);
+            Plane(BtthPolarArt.Gold, x, y, r * (0.69 + 0.147 * front), angle + 0.2618 + 0.049 * Math.Sin(3.0 * tau) + (spinMid - spinOuter), tilt, roll, 0.029 * r, solid * 0.94, true);
+            Plane(BtthPolarArt.Ice, x, y, r * (0.36 + 0.239 * front), 0.615 - 0.29 * tau + spinInner, tilt, roll, 0.058 * r, solid * (0.31 + 0.69 * front), true);
             if (q == 0)
             {
-                Plane(BtthPolarArt.Ice, x, y, r * (0.31 + 0.16 * front), 0.867 - 0.29 * tau, tilt, roll, 0.074 * r, solid * front * 0.65, true);
+                Plane(BtthPolarArt.Ice, x, y, r * (0.31 + 0.16 * front), 0.867 - 0.29 * tau + spinInner * 1.15, tilt, roll, 0.074 * r, solid * front * 0.65, true);
             }
             if (tau > 1.05)
             {
-                Plane(BtthPolarArt.Seal, x, y, r * (0.181 + 0.080 * front), 0.22 * tau, tilt, roll, 0.093 * r, energy * front * (1.0 - f), true);
+                Plane(BtthPolarArt.Seal, x, y, r * (0.181 + 0.080 * front), 0.22 * tau + spinSeal, tilt, roll, 0.093 * r, energy * front * (1.0 - f), true);
             }
             if (tau > 3.38)
             {
@@ -1071,14 +1352,47 @@ namespace GlassDesk
                 Glow(x - dz * Math.Sin(roll) * Math.Sin(tilt), y + dz * Math.Cos(roll) * Math.Sin(tilt), 0.087 * H, 0.042 * H, 0xFFBA35, 0.92 * near);
             }
 
+            // Arrival ignition shockwave (tau=0.33..0.88) for dramatic Act 1 impact!
+            if (tau >= 0.33 && tau <= 0.88 && q <= 1)
+            {
+                double ap = (tau - 0.33) / 0.55;
+                double ape = 1.0 - Math.Pow(1.0 - ap, 2.2);
+                double afade = Math.Pow(1.0 - ap, 1.45) * S(0.0, 0.08, ap);
+                double arad = H * (0.16 + 0.58 * ape);
+                RenderShockwaveRing(x, y, arad, arad * 0.90, H * 0.022, afade * 0.86, liveT, 0xFFE89E, 0x3CE8D6, 0.15 + ap * 0.5);
+            }
+
+            // Click-to-advance implosion streaks + massive triple-wave eruption shockwave!
+            if (vSec > 0.0 && vSec < 0.25 && q <= 1)
+            {
+                RenderGatherStreaks(x, y, r * 1.65, vSec / 0.24, 0.95, liveT, (q == 0) ? 68 : 36);
+            }
+            if (vSec >= 0.22 && vSec <= 1.15)
+            {
+                double cp = (vSec - 0.22) / 0.93;
+                double cpe = 1.0 - Math.Pow(1.0 - cp, 2.35);
+                double cfade = Math.Pow(1.0 - cp, 1.25) * S(0.0, 0.05, cp);
+                double outerRad = r * (0.38 + 2.85 * cpe);
+                double band = H * (0.022 + 0.030 * (1.0 - cp * 0.5));
+                RenderShockwaveRing(x, y, outerRad, outerRad * 0.92, band, cfade * 1.05, liveT * 1.3, 0x3CE8D6, 0xB578FF, 0.05 + cp * 0.65);
+                if (q <= 1 && cp < 0.85)
+                {
+                    double cp2 = Math.Min(1.0, cp * 1.18);
+                    double cpe2 = 1.0 - Math.Pow(1.0 - cp2, 2.0);
+                    double cfade2 = Math.Pow(1.0 - cp2, 1.45) * S(0.0, 0.07, cp2);
+                    RenderShockwaveRing(x, y, r * (0.28 + 2.05 * cpe2), r * (0.28 + 2.05 * cpe2) * 0.92, band * 0.78, cfade2 * 0.96, -liveT * 1.5, 0xFFE89E, 0xFF73C6, 0.0);
+                }
+                RenderShockwaveBurstSparks(x, y, r, cp, cfade, liveT, (q == 0) ? 148 : ((q == 1) ? 88 : 42), q);
+            }
+
             double rad = Math.Min(0.40 * H, r);
             if (q < 2)
             {
-                Glow(x, y, rad * 0.99, rad * 0.61, 0xFF8241, (0.36 + 0.34 * Math.Pow(Math.Cos(tau * 5.0), 2.0)) * energy * end);
-                Glow(x, y, rad * 0.44, rad * 0.44, 0xFFCD8D, 0.68 * (1.0 - 0.71 * front) * end);
+                Glow(x, y, rad * 0.99, rad * 0.61, 0xFF8241, (0.36 + 0.34 * Math.Pow(Math.Cos(tau * 5.0), 2.0) + 0.45 * clickCharge) * energy * end);
+                Glow(x, y, rad * 0.44, rad * 0.44, 0xFFCD8D, (0.68 * (1.0 - 0.71 * front) + 0.42 * clickCharge) * end);
                 Glow(x, y, rad * 1.70, 2.0, 0xFFBC81, 0.46 * (1.0 - cut) * end);
             }
-            Glow(x, y, rad * 0.14, rad * 0.14, 0xFFF3DD, 0.99 * energy);
+            Glow(x, y, rad * 0.14, rad * 0.14, 0xFFF3DD, (0.99 + 0.35 * clickCharge) * energy);
 
             if (q < 2)
             {
@@ -1091,33 +1405,46 @@ namespace GlassDesk
                 }
             }
 
-            if (!staticForWaitCache)
-            {
-                int dustCount = (q == 0) ? 1080 : ((q == 1) ? 680 : 320);
-                RenderDust(liveT, x, y, Math.Min(0.48 * H, r * 1.47), end * energy, front < 0.54, dustCount, 0.143 * H, q);
+            int dustCount = (q == 0) ? 1080 : ((q == 1) ? 680 : 320);
+            RenderDust(liveT, x, y, Math.Min(0.48 * H, r * 1.47), end * energy, front < 0.54, dustCount, 0.143 * H, q);
 
-                // Descent wake particles along exact Hermite curve B(f)
-                if (f > 0.0 && f < 1.0)
+            // Richer 4-color heterofire wake comet along exact Hermite curve B(f)
+            if (f > 0.0 && f < 1.0)
+            {
+                int wakeCount = (q == 0) ? 260 : ((q == 1) ? 160 : 76);
+                LastActiveParticleCount += wakeCount;
+                for (int j = 0; j < wakeCount; j++)
                 {
-                    int wakeCount = (q == 0) ? 192 : ((q == 1) ? 128 : 64);
-                    LastActiveParticleCount += wakeCount;
-                    for (int j = 0; j < wakeCount; j++)
+                    double a = Frac(1.75 * liveT + _rnd[j, 0]);
+                    double u = Math.Max(0.0, f - 0.26 * a);
+                    double xx = Lerp(W * 0.49, destX, u) + H * 0.115 * Math.Sin(Math.PI * u);
+                    double yy = Lerp(H * 0.314, destY, u) - H * 0.19 * Math.Sin(Math.PI * u);
+                    int dx = (int)(xx + (_rnd[j, 1] - 0.5) * H * 0.12 * a);
+                    int dy = (int)(yy + (_rnd[j, 2] - 0.5) * H * 0.13 * a);
+                    int col = BtthPalette.SampleHeterofireRgb24(_rnd[j, 4] + a * 0.45);
+                    int scaled = ScaleRgb(col, (int)((1.0 - a) * 255.0 * end));
+                    Dot(dx, dy, scaled);
+                    if (q == 0 && j % 5 == 0)
                     {
-                        double a = Frac(1.6 * liveT + _rnd[j, 0]);
-                        double u = Math.Max(0.0, f - 0.23 * a);
-                        double xx = Lerp(W * 0.49, destX, u) + H * 0.115 * Math.Sin(Math.PI * u);
-                        double yy = Lerp(H * 0.314, destY, u) - H * 0.19 * Math.Sin(Math.PI * u);
-                        int dx = (int)(xx + (_rnd[j, 1] - 0.5) * H * 0.11 * a);
-                        int dy = (int)(yy + (_rnd[j, 2] - 0.5) * H * 0.12 * a);
-                        int col = (j % 5 == 0) ? 0x99A7FF : 0xFFCE65;
-                        Dot(dx, dy, ScaleRgb(col, (int)((1.0 - a) * 255.0 * end)));
+                        Dot(dx + 1, dy, ScaleRgb(scaled, 150));
+                        Dot(dx, dy + 1, ScaleRgb(scaled, 150));
                     }
                 }
             }
 
-            if (tau > 4.16)
+            // Dock landing impact horizontal shockwave ripple (tau = 4.10..4.50)
+            if (tau > 4.10)
             {
-                Glow(destX, destY + H * 0.014, H * 0.072, H * 0.017, 0xFF8A30, 0.55 * S(4.16, 4.42, tau));
+                double lp = Math.Min(1.0, (tau - 4.10) / 0.36);
+                double lpe = 1.0 - Math.Pow(1.0 - lp, 2.1);
+                double lfade = Math.Pow(1.0 - lp, 1.1) * S(0.0, 0.12, lp);
+                if (q <= 1 && lfade > 0.02)
+                {
+                    double lrx = H * (0.04 + 0.32 * lpe);
+                    double lry = H * (0.015 + 0.075 * lpe);
+                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.92, liveT * 1.4, 0x3CE8D6, 0xFF9B3D, 0.2 + lp * 0.5);
+                }
+                Glow(destX, destY + H * 0.012, H * (0.082 + 0.04 * lpe), H * 0.022, 0xFF9642, 0.68 * S(4.10, 4.38, tau));
             }
         }
 
@@ -1178,39 +1505,22 @@ namespace GlassDesk
 
         private void EvaluateFrameBudgetAndDowngrade(double ms)
         {
-            if (ms > 6.0) OverBudgetFrameCount++;
+            if (ms > 16.6) OverBudgetFrameCount++;
 
-            if (ms > 8.0)
+            // Only step down one tier (L0 -> L1 -> L2) on sustained real frame-drop stalls (> 28ms for 8 consecutive frames).
+            // Never jump straight into static L3 unless ReducedFlashMode / OS reduced motion is explicitly active!
+            if (ms > 28.0)
             {
-                _consecOver80++;
-                if (_consecOver80 >= 2 && QualityTier < 3)
-                {
-                    QualityTier = 3;
-                    _waitCacheReady = false;
-                    _consecOver80 = 0;
-                    _consecOver55 = 0;
-                    return;
-                }
-            }
-            else
-            {
-                _consecOver80 = 0;
-            }
-
-            // Graceful sustained multi-frame stall downgrade (never knee-jerk on a single Windows scheduling spike)
-            if (ms > 6.5)
-            {
-                _consecOver55++;
-                if (_consecOver55 >= 4 && QualityTier < 3)
+                _consecSlowFrames++;
+                if (_consecSlowFrames >= 8 && QualityTier < 2)
                 {
                     QualityTier++;
-                    _waitCacheReady = false;
-                    _consecOver55 = 0;
+                    _consecSlowFrames = 0;
                 }
             }
             else
             {
-                _consecOver55 = 0;
+                _consecSlowFrames = 0;
             }
         }
     }

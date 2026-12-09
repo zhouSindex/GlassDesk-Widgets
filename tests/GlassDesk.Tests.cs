@@ -513,27 +513,41 @@ namespace GlassDeskTests
 
                 Run("G2_BtthPaletteL0L3BudgetsHermiteAndAdaptiveCrown", delegate
                 {
-                    // 1) 6-stop异火 LUT endpoints & midpoints
+                    // 1) 6-stop异火 LUT endpoints & cyclic 4-color fused heterofire LUT wrap parity
                     byte r0, g0, b0, r1, g1, b1;
                     BtthPalette.SampleFlameRgb(0.0, out r0, out g0, out b0);
                     BtthPalette.SampleFlameRgb(1.0, out r1, out g1, out b1);
                     Assert(r0 == 0xFF && g0 == 0xF8 && b0 == 0xDC, "q=0.00 must be #FFF8DC");
                     Assert(r1 == 0x9C && g1 == 0x42 && b1 == 0x45, "q=1.00 must be #9C4245");
 
+                    byte hr0, hg0, hb0, hr1, hg1, hb1;
+                    BtthPalette.SampleHeterofireRgb(0.0, out hr0, out hg0, out hb0);
+                    BtthPalette.SampleHeterofireRgb(1.0, out hr1, out hg1, out hb1);
+                    Assert(hr0 == 0x3C && hg0 == 0xE8 && hb0 == 0xD6, "heterofire q=0.0 must be Jade-Cyan #3CE8D6");
+                    Assert(hr0 == hr1 && hg0 == hg1 && hb0 == hb1, "heterofire LUT must wrap seamlessly at 0.0 == 1.0");
+
                     // 2) Hermite descent curve lands on exact destination anchor at v=3.90s (error <= 0.01 px)
                     Point dest = new Point(960.0, 760.0);
                     Point landed = BtthStageRenderer.ComputeDescentCurve(900.0, 420.0, dest.X, dest.Y, 1080.0, 3.90);
                     Assert(Math.Abs(landed.X - dest.X) < 0.01 && Math.Abs(landed.Y - dest.Y) < 0.01, "Hermite curve endpoint drift");
 
-                    // 3) Stage renderer budgets across L0..L3 + Wait <= 96
+                    // 3) Stage renderer budgets across L0..L3 + Wait rotating shockwave burst <= MaxWaitParticles + no premature L3 drop
                     BtthStageRenderer r = new BtthStageRenderer(1920, 1080, 0, 2026);
                     BtthEntranceGate g = new BtthEntranceGate(false);
                     r.RenderFrame(g, 1.01, 0.5, 0.72, false, null);
                     Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "L0 burst exceeded 2480");
-                    r.RenderFrame(g, 10.0, 0.5, 0.72, false, null);
-                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxWaitParticles, "Wait exceeded 96 particles: " + r.LastActiveParticleCount);
+                    // Test Wait shockwave peak (waitElapsed = 0.45 + 0.30 * 2.80 = 1.29s -> t = 4.49s)
+                    r.RenderFrame(g, 4.49, 0.5, 0.72, true, null);
+                    Assert(r.LastActiveParticleCount > 100 && r.LastActiveParticleCount <= BtthStageRenderer.MaxWaitParticles,
+                        "Wait shockwave burst expected (100..MaxWaitParticles], got " + r.LastActiveParticleCount);
+                    Assert(r.QualityTier == 0, "Single L0 Wait shockwave frame must NOT downgrade QualityTier");
+                    // Test Click eruption burst (click at 5.0s, sample at 5.45s)
+                    Assert(g.TryPress(5.0), "Click at 5.0s must commit");
+                    r.RenderFrame(g, 5.45, 0.5, 0.72, true, null);
+                    Assert(r.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0, "Click eruption exceeded L0 cap");
+                    Assert(r.QualityTier < 3, "Click eruption must NEVER jump straight to static L3");
                     r.ForceQualityTier(3);
-                    r.RenderFrame(g, 10.0, 0.5, 0.72, false, null);
+                    r.RenderFrame(g, 5.45, 0.5, 0.72, false, null);
                     Assert(r.LastActiveParticleCount == 0, "L3 must render 0 active particles");
                     r.ReleaseBuffers();
 

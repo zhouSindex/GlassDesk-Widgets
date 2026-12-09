@@ -69,6 +69,7 @@ namespace GlassDesk
         private Border _scrollThumb;
         private System.Windows.Controls.Image _laceBorderImg;
         private FestivalVisualLayer _festivalLayer = new FestivalVisualLayer();
+        private FestivalFrameDecorWindow _frameDecor;
         private Border _festHeaderBar;
         private System.Windows.Controls.Image _festEmblemL;
         private System.Windows.Controls.Image _festEmblemR;
@@ -437,6 +438,11 @@ namespace GlassDesk
                 return;
             }
             UnhookRendering();
+            if (_frameDecor != null)
+            {
+                _frameDecor.ForceClose();
+                _frameDecor = null;
+            }
             if (_hwnd != IntPtr.Zero)
             {
                 NativeMethods.InvalidateWindowCache(_hwnd);
@@ -516,6 +522,7 @@ namespace GlassDesk
             _isSmoothScrolling = false;
             _animProgress = 0.0;
             Opacity = 0.0;
+            if (_frameDecor != null) _frameDecor.HideDecor();
             if (IsVisible) Hide();
             UnhookRendering();
         }
@@ -757,6 +764,12 @@ namespace GlassDesk
                         _festEmblemL.Source = StarryThemeRenderer.GetMiniEmblem(starryDay, false);
                         _festEmblemR.Source = StarryThemeRenderer.GetMiniEmblem(starryDay, true);
                     }
+                    else if (FestivalEngine.IsBtthKey(fKey))
+                    {
+                        DrawingImage btthEm = BtthFlameBorderRenderer.GetMiniEmblemImage();
+                        _festEmblemL.Source = btthEm;
+                        _festEmblemR.Source = btthEm;
+                    }
                     else
                     {
                         string r1 = FestivalEasterEggBurst.GetPrimaryEmblemResource(fKey, false);
@@ -785,7 +798,31 @@ namespace GlassDesk
                     _festHeaderBar.Visibility = Visibility.Collapsed;
                 }
             }
+            if (!fastDraft) SyncFrameDecor();
             UpdateRenderingLoopState();
+        }
+
+        private void SyncFrameDecor()
+        {
+            bool useBtthFrame = FestivalEngine.IsBtthKey(_activeFestKey);
+            if (!useBtthFrame || !IsVisible || Opacity <= 0.02)
+            {
+                if (_frameDecor != null) _frameDecor.HideDecor();
+                return;
+            }
+            if (_frameDecor == null)
+            {
+                _frameDecor = new FestivalFrameDecorWindow();
+                _frameDecor.SetForcePanelMode(true);
+            }
+            ThemeSettings active = _ownerDock.GetActiveThemeForPopup();
+            int opPct = ThemeEngine.GetEffectiveOpacityPercent(active);
+            bool isFeather = string.Equals(active.BorderMode, "feather", StringComparison.OrdinalIgnoreCase);
+            _frameDecor.SyncToHost(
+                Left, Top, Math.Max(120.0, Width), Math.Max(68.0, Height),
+                _popupCornerR,
+                IsVisible, Opacity, false, _hwnd,
+                _activeFestKey, opPct, isFeather);
         }
 
         private void AnimatePopupEmblem(ScaleTransform st, double target)
@@ -1006,6 +1043,12 @@ namespace GlassDesk
             };
             inner.Children.Add(starryHover);
 
+            BtthHoverRingElement btthHover = new BtthHoverRingElement
+            {
+                Margin = new Thickness(2, 2, 2, 6)
+            };
+            inner.Children.Add(btthHover);
+
             StackPanel sp = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -1056,14 +1099,24 @@ namespace GlassDesk
             {
                 if (_isReordering && _dragTile != tile) return;
                 AnimateScale(scale, 1.15, 130);
-                if (StarryThemeRenderer.IsStarryKey(_activeFestKey))
+                if (FestivalEngine.IsBtthKey(_activeFestKey))
                 {
                     highlight.Background = TileRestBg;
                     highlight.BorderBrush = TileRestBg;
+                    starryHover.SetState(false, false, false);
+                    FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                    btthHover.SetActive(true, fset != null && fset.ReducedFlashMode);
+                }
+                else if (StarryThemeRenderer.IsStarryKey(_activeFestKey))
+                {
+                    highlight.Background = TileRestBg;
+                    highlight.BorderBrush = TileRestBg;
+                    btthHover.SetActive(false, false);
                     starryHover.SetState(true, StarryThemeRenderer.IsCurrentDay(), false);
                 }
                 else
                 {
+                    btthHover.SetActive(false, false);
                     starryHover.SetState(false, false, false);
                     highlight.Background = TileHoverBg;
                     highlight.BorderBrush = TileHoverBorder;
@@ -1073,6 +1126,7 @@ namespace GlassDesk
             {
                 if (_isReordering && _dragTile == tile) return;
                 AnimateScale(scale, 1.0, 150);
+                btthHover.SetActive(false, false);
                 starryHover.SetState(false, false, false);
                 highlight.Background = TileRestBg;
                 highlight.BorderBrush = TileRestBg;
@@ -1150,6 +1204,7 @@ namespace GlassDesk
                 }
                 else if (wasCaptured)
                 {
+                    if (FestivalEngine.IsBtthKey(_activeFestKey)) btthHover.TriggerClickBurst();
                     Dismiss(false);
                     _ownerDock.LaunchItemFromPopup(item);
                 }
@@ -1351,8 +1406,9 @@ namespace GlassDesk
                 (Math.Abs(_glintTargetOpacity - _glintOpacity) > 0.008 ||
                  (_glintOpacity > 0.01 && (Math.Abs(_glintTargetX - _glintCurX) > 0.4 || Math.Abs(_glintTargetY - _glintCurY) > 0.4)));
             bool needFest = IsVisible && !RenderPerformance.IsPausedForLock && RenderPerformance.AllowInteractiveThemeAnim && _festivalLayer != null && _festivalLayer.IsActive;
+            bool needFrameDecor = IsVisible && !RenderPerformance.IsPausedForLock && _frameDecor != null && _frameDecor.IsVisible;
             bool needBurst = IsVisible && !RenderPerformance.IsPausedForLock && _burstParticles.Count > 0;
-            bool needLoop = !RenderPerformance.IsPausedForLock && (_animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint || needFest || needBurst);
+            bool needLoop = !RenderPerformance.IsPausedForLock && (_animatingOpen || _animatingClose || (IsVisible && _isSmoothScrolling) || needGlint || needFest || needFrameDecor || needBurst);
             if (needLoop && !_renderingHooked)
             {
                 _lastRenderTime = RenderPerformance.NowSeconds;
@@ -1391,6 +1447,7 @@ namespace GlassDesk
                 double slideDist = (_expandBelow ? -10.0 : 10.0) * (1.0 - _animProgress);
                 Top = _targetTop + slideDist;
                 Opacity = Math.Max(0.0, Math.Min(1.0, _animProgress));
+                SyncFrameDecor();
             }
             else if (_animatingClose)
             {
@@ -1403,6 +1460,7 @@ namespace GlassDesk
                 double slideDist = (_expandBelow ? -8.0 : 8.0) * (1.0 - _animProgress);
                 Top = _targetTop + slideDist;
                 Opacity = Math.Max(0.0, Math.Min(1.0, _animProgress));
+                SyncFrameDecor();
             }
 
             if (_isSmoothScrolling && IsVisible)
@@ -1444,6 +1502,10 @@ namespace GlassDesk
             if (IsVisible && _festivalLayer != null && _festivalLayer.IsActive)
             {
                 _festivalLayer.Tick(dt, now);
+            }
+            if (IsVisible && _frameDecor != null && _frameDecor.IsVisible)
+            {
+                _frameDecor.Tick(dt, now);
             }
             if (IsVisible && _burstParticles.Count > 0)
             {

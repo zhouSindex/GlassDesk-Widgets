@@ -346,6 +346,7 @@ namespace GlassDesk
         private Border _closeBtn;
         private MediaImage _starryHeaderEmblem;
         private BtthFileBoxDecorElement _btthDecor;
+        private Border _btthBackingTint;
         private Grid _bodyHost;
         private string _lastStarryTileTag = "";
 
@@ -772,6 +773,13 @@ namespace GlassDesk
             };
             _liquidGlintCanvas.Children.Add(_liquidGlintSpot);
             outerStack.Children.Add(_liquidGlintCanvas);
+            _btthBackingTint = new Border
+            {
+                IsHitTestVisible = false,
+                Background = MediaBrushes.Transparent,
+                Visibility = Visibility.Collapsed
+            };
+            outerStack.Children.Add(_btthBackingTint);
             // Place ALL festival ambient layers STRICTLY BELOW _rootGrid so file tiles are never occluded!
             outerStack.Children.Add(_festivalLayer.BgCanvas);
             outerStack.Children.Add(_festivalLayer.FgCanvas);
@@ -1497,6 +1505,11 @@ namespace GlassDesk
                     _starryHeaderEmblem.Source = StarryThemeRenderer.GetMiniEmblem(isStarryDay, false);
                     _starryHeaderEmblem.Visibility = Visibility.Visible;
                 }
+                else if (FestivalEngine.IsBtthActive())
+                {
+                    _starryHeaderEmblem.Source = BtthFlameBorderRenderer.GetMiniEmblemImage();
+                    _starryHeaderEmblem.Visibility = Visibility.Visible;
+                }
                 else
                 {
                     _starryHeaderEmblem.Visibility = Visibility.Collapsed;
@@ -1604,9 +1617,8 @@ namespace GlassDesk
             if (_festivalLayer != null && !fastDraft)
             {
                 string fKey = FestivalEngine.GetCurrentActiveKey();
-                // For BTTH Flame Lotus, FileBox uses dedicated BtthFileBoxDecorElement (zero particles in file list!)
                 _festivalLayer.Configure(
-                    FestivalEngine.IsBtthKey(fKey) ? "none" : fKey,
+                    fKey,
                     opPct,
                     Width,
                     Height,
@@ -1620,22 +1632,28 @@ namespace GlassDesk
                 bool redM = (fset != null && fset.ReducedFlashMode);
                 _btthDecor.SetThemeState(isBtth, Math.Max(0.40, Math.Min(1.0, 0.45 + 0.55 * (opPct / 100.0))), redM);
             }
-            if (_bodyHost != null)
+            if (_btthBackingTint != null)
             {
                 if (isBtth)
                 {
-                    // Section 07 WCAG >= 4.5:1 readability floor on content body (#E8F0F8 over #101926) without altering saved user opacity!
+                    // WCAG >= 4.5:1 readability floor placed strictly below BgCanvas so glass-interior embers shine brightly!
                     double safeA = BtthPalette.ComputeSafeBackingAlpha(
                         MediaColor.FromRgb(0xE8, 0xF0, 0xF8),
                         MediaColor.FromRgb(0x10, 0x19, 0x26),
                         opPct / 100.0,
                         4.5);
-                    _bodyHost.Background = new SolidColorBrush(MediaColor.FromArgb(BtthPalette.ClampByte(safeA * 255.0), 0x10, 0x19, 0x26));
+                    _btthBackingTint.Background = new SolidColorBrush(MediaColor.FromArgb(BtthPalette.ClampByte(safeA * 255.0), 0x10, 0x19, 0x26));
+                    _btthBackingTint.Visibility = Visibility.Visible;
                 }
                 else
                 {
-                    _bodyHost.Background = MediaBrushes.Transparent;
+                    _btthBackingTint.Background = MediaBrushes.Transparent;
+                    _btthBackingTint.Visibility = Visibility.Collapsed;
                 }
+            }
+            if (_bodyHost != null)
+            {
+                _bodyHost.Background = MediaBrushes.Transparent;
             }
             if (!fastDraft) SyncFrameDecor();
             UpdateRenderingLoopState();
@@ -1653,6 +1671,7 @@ namespace GlassDesk
             if (_frameDecor == null)
             {
                 _frameDecor = new FestivalFrameDecorWindow();
+                _frameDecor.SetForcePanelMode(true);
                 _frameDecor.SetBlastTargetCallbacks(CaptureVisibleIconsForBlast, RestoreIconsAfterBlast, UpdateRenderingLoopState);
             }
             ThemeSettings activeTheme = ActiveTheme;
@@ -2086,6 +2105,12 @@ namespace GlassDesk
             };
             tileHost.Children.Add(starryHover);
 
+            BtthHoverRingElement btthHover = new BtthHoverRingElement
+            {
+                Margin = new Thickness(1, 1, 1, 2)
+            };
+            tileHost.Children.Add(btthHover);
+
             StackPanel sp = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -2140,8 +2165,20 @@ namespace GlassDesk
             tile.MouseEnter += delegate
             {
                 AnimateScale(scale, 1.12, 130);
-                if (StarryThemeRenderer.IsStarryActive())
+                if (FestivalEngine.IsBtthActive())
                 {
+                    starryHover.SetState(false, false, false);
+                    FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                    btthHover.SetActive(true, fset != null && fset.ReducedFlashMode);
+                    if (_selectedTileBorder != tile)
+                    {
+                        tile.Background = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
+                        tile.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(0, 255, 255, 255));
+                    }
+                }
+                else if (StarryThemeRenderer.IsStarryActive())
+                {
+                    btthHover.SetActive(false, false);
                     bool curDay = StarryThemeRenderer.IsCurrentDay();
                     if (useGlassFolder) img.Source = StarryThemeRenderer.GetStarryFolderIcon(curDay, folderVariant, true);
                     starryHover.SetState(true, curDay, entry.IsDirectory);
@@ -2153,6 +2190,7 @@ namespace GlassDesk
                 }
                 else if (_selectedTileBorder != tile)
                 {
+                    btthHover.SetActive(false, false);
                     tile.Background = new SolidColorBrush(MediaColor.FromArgb(72, 255, 255, 255));
                     tile.BorderBrush = new SolidColorBrush(MediaColor.FromArgb(120, 255, 255, 255));
                 }
@@ -2161,6 +2199,7 @@ namespace GlassDesk
             tile.MouseLeave += delegate
             {
                 AnimateScale(scale, 1.0, 150);
+                btthHover.SetActive(false, false);
                 starryHover.SetState(false, false, false);
                 if (useGlassFolder) img.Source = restIcon;
                 if (_selectedTileBorder != tile)
@@ -2173,6 +2212,7 @@ namespace GlassDesk
             tile.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
             {
                 SelectTile(tile, entry.FullPath);
+                if (FestivalEngine.IsBtthActive()) btthHover.TriggerClickBurst();
                 if (ev.ClickCount == 2)
                 {
                     _isPotentialDragOut = false;

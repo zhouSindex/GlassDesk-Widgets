@@ -685,6 +685,8 @@ namespace GlassDesk
         private bool _starryIsDay = false;
         private StarryAmbientHostElement _starryAmbient;
         private double _starryAmbientAccum = 0.0;
+        private BtthAmbientFlameHostElement _btthAmbient;
+        private double _btthAmbientAccum = 0.0;
         private double _width = 0;
         private double _height = 0;
         private double _cornerRadius = 10;
@@ -804,6 +806,8 @@ namespace GlassDesk
             _naiwaLaughTimer = 0.0;
             _starryAmbient = null;
             _starryAmbientAccum = 0.0;
+            _btthAmbient = null;
+            _btthAmbientAccum = 0.0;
         }
 
         private void BuildScene(string key, double w, double h, double cornerRadius, bool isFeathered)
@@ -815,6 +819,15 @@ namespace GlassDesk
                 host.Configure(w, h, StarryThemeRenderer.IsCurrentDay());
                 BgCanvas.Children.Add(host);
                 _starryAmbient = host;
+            }
+            else if (FestivalEngine.IsBtthKey(key))
+            {
+                BtthAmbientFlameHostElement btthHost = new BtthAmbientFlameHostElement();
+                FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                bool redM = (fset != null && fset.ReducedFlashMode);
+                btthHost.Configure(w, h, redM);
+                BgCanvas.Children.Add(btthHost);
+                _btthAmbient = btthHost;
             }
             else if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
                 BuildChristmasScene(w, h, cornerRadius, isFeathered);
@@ -3300,6 +3313,19 @@ namespace GlassDesk
                 {
                     _starryAmbientAccum = 0.0;
                     _starryAmbient.UpdateFrame(elapsedSeconds);
+                }
+                return;
+            }
+
+            if (_btthAmbient != null)
+            {
+                _btthAmbientAccum += dt;
+                if (_btthAmbientAccum >= 0.032)
+                {
+                    _btthAmbientAccum = 0.0;
+                    FestivalSettings fset = FestivalEngine.EffectiveSettings;
+                    bool redM = (fset != null && fset.ReducedFlashMode);
+                    _btthAmbient.UpdateFrame(elapsedSeconds, redM);
                 }
                 return;
             }

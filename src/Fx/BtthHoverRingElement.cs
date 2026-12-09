@@ -7,21 +7,32 @@ using System.Windows.Threading;
 namespace GlassDesk
 {
     /// <summary>
-    /// On-demand golden lotus cradle ring shown ONLY while an icon is mouse-hovered or keyboard-focused
-    /// under the BTTH Flame Lotus theme:
-    /// - 0..160ms: two 85-deg elliptical golden/cyan cradle arcs unfurl symmetrically outward from bottom-center
-    /// - 160..320ms: miniature 3-petal golden lotus bloom + 8 DIP horizontal flick tails settle at the base
-    /// - On leave: 140ms smooth fade-out -> Collapsed (strictly zero idle CPU!).
+    /// Sleek pure-flame hover &amp; keyboard-focus halo ring for the BTTH Flame Lotus theme,
+    /// mounted uniformly across Conveyor icon slots, 9-dot Launchpad button, AllIconsPopupWindow tiles,
+    /// and FileBoxWindow file/folder cards:
+    /// - Zero idle presence and zero idle CPU when not hovered/focused
+    /// - Multi-pass flowing 4-color fused heterofire rounded flame frame (clean, zero cluttered brackets/wings)
+    /// - Bottom-center glowing miniature 3-petal heterofire lotus + 4-point star glint
+    /// - Delicate rising heterofire micro-embers + crisp click-burst ember flash!
     /// </summary>
     public sealed class BtthHoverRingElement : FrameworkElement
     {
         private bool _targetActive = false;
-        private double _enterSec = 0.0; // 0..0.32s
-        private double _alpha = 0.0;    // 0..1.0
+        private double _enterSec = 0.0;
+        private double _elapsed = 0.0;
+        private double _alpha = 0.0;
         private bool _reducedMotion = false;
+
+        // Crisp 0.42s click spark burst (works independently even if cursor leaves right after click)
+        private bool _burstActive = false;
+        private double _burstSec = 0.0;
+
         private DispatcherTimer _timer;
         private Stopwatch _sw;
         private double _lastSec = 0.0;
+
+        private static readonly double[] SparkSeedsA = new double[] { 0.11, 0.24, 0.37, 0.48, 0.62, 0.74, 0.85, 0.93, 0.19, 0.56, 0.31, 0.79 };
+        private static readonly double[] SparkSeedsB = new double[] { 0.72, 0.31, 0.89, 0.18, 0.54, 0.95, 0.41, 0.67, 0.27, 0.83, 0.61, 0.14 };
 
         public BtthHoverRingElement()
         {
@@ -32,7 +43,7 @@ namespace GlassDesk
         public void SetActive(bool active, bool reducedMotion)
         {
             _reducedMotion = reducedMotion;
-            if (_targetActive == active && ((!active && _alpha <= 0.001) || (active && _alpha >= 0.999 && _enterSec >= 0.32)))
+            if (_targetActive == active && !active && _alpha <= 0.001 && !_burstActive)
             {
                 return;
             }
@@ -42,9 +53,9 @@ namespace GlassDesk
                 Visibility = Visibility.Visible;
                 if (_reducedMotion)
                 {
-                    _enterSec = 0.32;
+                    _enterSec = 0.26;
                     _alpha = 1.0;
-                    StopTimer();
+                    if (!_burstActive) StopTimer();
                     InvalidateVisual();
                     return;
                 }
@@ -53,7 +64,7 @@ namespace GlassDesk
             }
             else
             {
-                if (_reducedMotion || _alpha <= 0.01)
+                if ((_reducedMotion || _alpha <= 0.01) && !_burstActive)
                 {
                     _alpha = 0.0;
                     _enterSec = 0.0;
@@ -65,18 +76,29 @@ namespace GlassDesk
             }
         }
 
+        public void TriggerClickBurst()
+        {
+            if (_reducedMotion) return;
+            _burstActive = true;
+            _burstSec = 0.0;
+            Visibility = Visibility.Visible;
+            EnsureTimerRunning();
+        }
+
         private void EnsureTimerRunning()
         {
             if (_timer == null)
             {
                 _timer = new DispatcherTimer(DispatcherPriority.Render);
-                _timer.Interval = TimeSpan.FromMilliseconds(16);
+                _timer.Interval = TimeSpan.FromMilliseconds(32); // Smooth 30 Hz while hovered/bursting
                 _timer.Tick += OnTick;
             }
             if (_sw == null) _sw = Stopwatch.StartNew();
-            else _sw.Restart();
-            _lastSec = 0.0;
-            if (!_timer.IsEnabled) _timer.Start();
+            if (!_timer.IsEnabled)
+            {
+                _lastSec = _sw.Elapsed.TotalSeconds;
+                _timer.Start();
+            }
             InvalidateVisual();
         }
 
@@ -87,25 +109,33 @@ namespace GlassDesk
 
         private void OnTick(object sender, EventArgs e)
         {
-            double now = (_sw != null) ? _sw.Elapsed.TotalSeconds : 0.016;
-            double dt = Math.Max(0.004, Math.Min(0.05, now - _lastSec));
+            double now = (_sw != null) ? _sw.Elapsed.TotalSeconds : (_lastSec + 0.032);
+            double dt = Math.Max(0.008, Math.Min(0.06, now - _lastSec));
             _lastSec = now;
+            _elapsed += dt;
+
+            if (_burstActive)
+            {
+                _burstSec += dt;
+                if (_burstSec >= 0.42)
+                {
+                    _burstActive = false;
+                    _burstSec = 0.0;
+                }
+            }
 
             if (_targetActive)
             {
-                _enterSec = Math.Min(0.32, _enterSec + dt);
-                _alpha = Math.Min(1.0, _alpha + dt / 0.12);
+                _enterSec = Math.Min(0.28, _enterSec + dt);
+                _alpha = Math.Min(1.0, _alpha + dt / 0.11);
                 InvalidateVisual();
-                if (_enterSec >= 0.32 && _alpha >= 1.0)
-                {
-                    StopTimer(); // Settled -> 0% steady-state CPU!
-                }
+                if (_reducedMotion && !_burstActive) StopTimer();
             }
             else
             {
                 _alpha = Math.Max(0.0, _alpha - dt / 0.14);
                 InvalidateVisual();
-                if (_alpha <= 0.001)
+                if (_alpha <= 0.001 && !_burstActive)
                 {
                     _enterSec = 0.0;
                     StopTimer();
@@ -114,139 +144,158 @@ namespace GlassDesk
             }
         }
 
+        private static byte ClampByte(double v)
+        {
+            if (v <= 0.0) return 0;
+            if (v >= 255.0) return 255;
+            return (byte)Math.Round(v);
+        }
+
+        private static Pen MakePen(Brush b, double t)
+        {
+            Pen p = new Pen(b, t);
+            p.StartLineCap = PenLineCap.Round;
+            p.EndLineCap = PenLineCap.Round;
+            p.LineJoin = PenLineJoin.Round;
+            p.Freeze();
+            return p;
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             base.OnRender(dc);
-            if (_alpha <= 0.005) return;
+            if (_alpha <= 0.005 && !_burstActive) return;
+
             double w = ActualWidth;
             double h = ActualHeight;
             if (w < 20.0 || h < 20.0) return;
 
-            double cx = w * 0.5;
-            double iconY = h * 0.46;
-            double cy = iconY + h * 0.08;
-            double rx = Math.Min(w * 0.44, Math.Max(16.0, w * 0.40));
-            double ry = Math.Min(h * 0.34, Math.Max(12.0, h * 0.28));
+            double cr = Math.Max(9.0, Math.Min(13.0, Math.Min(w, h) * 0.22));
+            Rect r = new Rect(0.0, 0.0, w, h);
+            double t = _reducedMotion ? 0.0 : _elapsed;
+            double phase = t * 0.22;
 
-            double arcProg = BtthPolarArt.Smooth(0.0, 0.16, _enterSec);
-            double starProg = BtthPolarArt.Smooth(0.14, 0.32, _enterSec);
-            double settleBlend = BtthPolarArt.Smooth(0.24, 0.32, _enterSec);
-
-            dc.PushOpacity(_alpha);
-
-            // Subtle warm platinum hover lift behind icon (A <= 0.12)
-            RadialGradientBrush lift = new RadialGradientBrush(
-                Color.FromArgb(30, 255, 244, 214),
-                Color.FromArgb(0, 153, 167, 255));
-            dc.DrawEllipse(lift, null, new Point(cx, iconY), rx * 0.92, rx * 0.92);
-
-            if (_reducedMotion)
+            if (_alpha > 0.005)
             {
-                // L3 static crisp golden cradle line + bottom dot
-                Pen p = new Pen(new SolidColorBrush(Color.FromArgb(165, 255, 215, 160)), 1.25);
-                dc.DrawLine(p, new Point(cx - rx * 0.62, cy + ry * 0.45), new Point(cx + rx * 0.62, cy + ry * 0.45));
-                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(215, 255, 232, 172)), null, new Point(cx, cy + ry * 0.45), 2.0, 2.0);
+                double enterEase = BtthPolarArt.Smooth(0.0, 0.24, _enterSec);
+                double pulse = _reducedMotion ? 1.0 : (0.90 + 0.10 * Math.Sin(t * 3.4));
+                dc.PushOpacity(_alpha);
+
+                // 1. Soft 4-color heterofire radial ambient glow illuminating behind the hovered tile
+                RadialGradientBrush backGlow = new RadialGradientBrush
+                {
+                    Center = new Point(0.5, 0.56),
+                    GradientOrigin = new Point(0.5, 0.78),
+                    RadiusX = 0.80,
+                    RadiusY = 0.80
+                };
+                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.78, 108), 0.00));
+                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.36, 48), 0.58));
+                backGlow.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.04, 18), 1.00));
+                backGlow.Freeze();
+                dc.DrawRoundedRectangle(backGlow, null, r, cr, cr);
+
+                // 2. Multi-pass sleek flowing 4-color fused heterofire rounded flame frame (zero brackets/wings!)
+                LinearGradientBrush outerGrad = BuildFlowGrad(phase, ClampByte(86.0 * pulse), 0.0, 0.0, 1.0, 1.0);
+                LinearGradientBrush midGrad = BuildFlowGrad(phase + 0.12, ClampByte(176.0 * pulse), 1.0, 0.0, 0.0, 1.0);
+                LinearGradientBrush coreGrad = BuildFlowGrad(phase + 0.24, 246, 0.0, 1.0, 1.0, 0.0);
+
+                dc.DrawRoundedRectangle(null, MakePen(outerGrad, 5.8), r, cr, cr);
+                dc.DrawRoundedRectangle(null, MakePen(midGrad, 2.7), r, cr, cr);
+                dc.DrawRoundedRectangle(null, MakePen(coreGrad, 1.35), r, cr, cr);
+
+                // Delicate recessed warm-white crystal bevel
+                Rect rIn = new Rect(2.4, 2.4, Math.Max(4.0, w - 4.8), Math.Max(4.0, h - 4.8));
+                double crIn = Math.Max(6.0, cr - 2.2);
+                SolidColorBrush bevelBr = new SolidColorBrush(Color.FromArgb(105, 255, 244, 218));
+                bevelBr.Freeze();
+                dc.DrawRoundedRectangle(null, MakePen(bevelBr, 0.65), rIn, crIn, crIn);
+
+                // 3. Bottom-center miniature blazing 异火莲心星芒 (mini 3-petal heterofire lotus + 4-point star glint!)
+                double cx = w * 0.5;
+                double by = h + 0.2;
+                double starScale = (0.55 + 0.45 * enterEase) * pulse;
+                double miniR = Math.Max(5.2, Math.Min(8.8, Math.Min(w, h) * 0.115)) * starScale;
+
+                BtthFlameBorderRenderer.DrawMiniCornerLotusEmblem(dc, cx, by - 1.2, miniR, phase + 0.05, 0.96);
+
+                double glintR = Math.Max(6.5, Math.Min(12.5, Math.Min(w, h) * 0.145)) * starScale;
+                Color rimStarC = BtthPalette.SampleHeterofireColor(phase + 0.74, 228);
+                StarryThemeRenderer.DrawFourPointStar(dc, cx, by - 0.5, glintR * 0.76, glintR * 1.02, 0.22,
+                    Color.FromArgb(255, 255, 252, 236), rimStarC, 0.0, true);
+
+                // 4. Rising delicate heterofire micro-embers along bottom & side rim while hovered
+                if (!_reducedMotion)
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double spd = 0.72 + 0.55 * SparkSeedsA[i];
+                        double life = (SparkSeedsB[i] + t * spd) % 1.0;
+                        double fade = Math.Sin(Math.PI * life);
+                        if (fade <= 0.05) continue;
+
+                        double lane = (SparkSeedsA[i] - 0.5) * 2.0; // -1..1 across bottom/sides
+                        double sx = cx + lane * (w * 0.46) + Math.Sin(t * 3.4 + i * 2.1) * 3.2;
+                        double sy = by - life * (h * 0.46 + 8.0 * SparkSeedsB[i]) - Math.Abs(lane) * 4.5;
+                        double sr = (0.85 + 0.95 * SparkSeedsB[i]) * (0.55 + 0.45 * (1.0 - life));
+                        Color ec = BtthPalette.SampleHeterofireColor(phase + SparkSeedsA[i] + life * 0.35, ClampByte(235.0 * fade));
+
+                        if (sr >= 1.25)
+                        {
+                            RadialGradientBrush halo = new RadialGradientBrush(
+                                Color.FromArgb(ClampByte(120.0 * fade), ec.R, ec.G, ec.B),
+                                Color.FromArgb(0, ec.R, ec.G, ec.B));
+                            halo.Freeze();
+                            dc.DrawEllipse(halo, null, new Point(sx, sy), sr * 2.6, sr * 2.6);
+                        }
+                        SolidColorBrush eb = new SolidColorBrush(ec);
+                        eb.Freeze();
+                        dc.DrawEllipse(eb, null, new Point(sx, sy), sr, sr);
+                    }
+                }
+
                 dc.Pop();
-                return;
             }
 
-            // Two 85-deg elliptical cradle arcs expanding symmetrically outward from bottom-center (angle = PI/2)
-            double halfSweep = (92.0 * Math.PI / 180.0) * arcProg;
-            if (halfSweep > 0.04)
+            // 5. Crisp click-burst 4-color heterofire spark flash!
+            if (_burstActive && !_reducedMotion)
             {
-                double goldA = (0.82 * (1.0 - 0.22 * settleBlend));
-                double cyanA = (0.34 * (1.0 - 0.32 * settleBlend));
-                Pen goldHalo = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(goldA * 0.38 * 255.0), 255, 198, 108)), 4.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-                Pen cyanPen = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(cyanA * 255.0), 100, 217, 228)), 2.2) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-                Pen goldPen = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(goldA * 255.0), 255, 228, 168)), 1.35) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+                double u = Math.Max(0.0, Math.Min(1.0, _burstSec / 0.42));
+                double ease = 1.0 - Math.Pow(1.0 - u, 2.3);
+                double fade = (1.0 - u) * (1.0 - u * 0.5);
+                double cx = w * 0.5;
+                double cy = h * 0.52;
+                double maxDist = Math.Max(w, h) * 0.58;
 
-                StreamGeometry arcs = BuildSymmetricCradleArcs(cx, cy, rx, ry, halfSweep);
-                dc.DrawGeometry(null, goldHalo, arcs);
-                dc.DrawGeometry(null, cyanPen, arcs);
-                dc.DrawGeometry(null, goldPen, arcs);
-            }
-
-            // Bottom miniature 3-petal golden lotus bloom + 8 DIP transient flick tails (just like 03-Preview.png Edge ring!)
-            if (starProg > 0.02)
-            {
-                double bx = cx;
-                double by = cy + ry * 0.92;
-                double bloomS = 0.45 + 0.55 * starProg;
-
-                // Subtle 8 DIP side flick tails during arrival (fade softly as it settles into hold!)
-                double tailAlpha = Math.Sin(starProg * Math.PI) * 0.78;
-                if (tailAlpha > 0.02)
+                for (int i = 0; i < 12; i++)
                 {
-                    double tailLen = 8.0 * starProg;
-                    Pen tailPen = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte(tailAlpha * 255.0), 255, 220, 146)), 1.1) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-                    dc.DrawLine(tailPen, new Point(bx - 3.0, by), new Point(bx - 3.0 - tailLen, by - 1.2));
-                    dc.DrawLine(tailPen, new Point(bx + 3.0, by), new Point(bx + 3.0 + tailLen, by - 1.2));
+                    double ang = (i / 12.0) * Math.PI * 2.0 + SparkSeedsA[i] * 0.5;
+                    double dist = (6.0 + maxDist * (0.55 + 0.45 * SparkSeedsB[i])) * ease;
+                    double px = cx + Math.Cos(ang) * dist;
+                    double py = cy + Math.Sin(ang) * dist - 8.0 * ease;
+                    double sr = (1.2 + 1.4 * SparkSeedsB[i]) * (1.0 - 0.45 * u);
+                    Color bc = BtthPalette.SampleHeterofireColor(phase + i / 12.0 + u * 0.3, ClampByte(245.0 * fade));
+                    SolidColorBrush br = new SolidColorBrush(bc);
+                    br.Freeze();
+                    dc.DrawEllipse(br, null, new Point(px, py), sr, sr);
                 }
-
-                // Miniature 3-petal golden lotus silhouette at base center
-                double petalH = 6.6 * bloomS;
-                double petalW = 4.6 * bloomS;
-                StreamGeometry miniLotus = new StreamGeometry();
-                using (StreamGeometryContext ctx = miniLotus.Open())
-                {
-                    // Center petal
-                    ctx.BeginFigure(new Point(bx, by + 1.0), true, true);
-                    ctx.QuadraticBezierTo(new Point(bx - petalW * 0.48, by - petalH * 0.45), new Point(bx, by - petalH), true, false);
-                    ctx.QuadraticBezierTo(new Point(bx + petalW * 0.48, by - petalH * 0.45), new Point(bx, by + 1.0), true, false);
-                    // Left wing petal
-                    ctx.BeginFigure(new Point(bx - 0.6, by + 1.0), true, true);
-                    ctx.QuadraticBezierTo(new Point(bx - petalW * 1.15, by - petalH * 0.15), new Point(bx - petalW * 1.25, by - petalH * 0.62), true, false);
-                    ctx.QuadraticBezierTo(new Point(bx - petalW * 0.55, by - petalH * 0.62), new Point(bx - 0.6, by + 1.0), true, false);
-                    // Right wing petal
-                    ctx.BeginFigure(new Point(bx + 0.6, by + 1.0), true, true);
-                    ctx.QuadraticBezierTo(new Point(bx + petalW * 0.55, by - petalH * 0.62), new Point(bx + petalW * 1.25, by - petalH * 0.62), true, false);
-                    ctx.QuadraticBezierTo(new Point(bx + petalW * 1.15, by - petalH * 0.15), new Point(bx + 0.6, by + 1.0), true, false);
-                }
-                miniLotus.Freeze();
-                SolidColorBrush lotusFill = new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte((0.86 * starProg) * 255.0), 255, 228, 152));
-                Pen lotusRim = new Pen(new SolidColorBrush(Color.FromArgb(BtthPalette.ClampByte((0.92 * starProg) * 255.0), 255, 248, 220)), 0.7);
-                dc.DrawGeometry(lotusFill, lotusRim, miniLotus);
-
-                // Bright 2 DIP golden core gem
-                dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(245, 255, 248, 220)), null, new Point(bx, by - 0.8), 1.9 * bloomS, 1.9 * bloomS);
             }
-
-            dc.Pop();
         }
 
-        private static StreamGeometry BuildSymmetricCradleArcs(double cx, double cy, double rx, double ry, double halfSweepRad)
+        private static LinearGradientBrush BuildFlowGrad(double phase, byte alpha, double x0, double y0, double x1, double y1)
         {
-            StreamGeometry sg = new StreamGeometry();
-            using (StreamGeometryContext ctx = sg.Open())
+            LinearGradientBrush br = new LinearGradientBrush
             {
-                const int steps = 16;
-                // Left arc: from bottom-center (PI/2 + 0.08) sweeping counter-clockwise upward to PI/2 + halfSweep
-                double aStartL = Math.PI * 0.5 + 0.06;
-                double aEndL = Math.PI * 0.5 + halfSweepRad;
-                if (aEndL > aStartL)
-                {
-                    ctx.BeginFigure(new Point(cx + Math.Cos(aStartL) * rx, cy + Math.Sin(aStartL) * ry), false, false);
-                    for (int i = 1; i <= steps; i++)
-                    {
-                        double ang = aStartL + (aEndL - aStartL) * ((double)i / steps);
-                        ctx.LineTo(new Point(cx + Math.Cos(ang) * rx, cy + Math.Sin(ang) * ry), true, false);
-                    }
-                }
-                // Right arc: from bottom-center (PI/2 - 0.08) sweeping clockwise upward to PI/2 - halfSweep
-                double aStartR = Math.PI * 0.5 - 0.06;
-                double aEndR = Math.PI * 0.5 - halfSweepRad;
-                if (aStartR > aEndR)
-                {
-                    ctx.BeginFigure(new Point(cx + Math.Cos(aStartR) * rx, cy + Math.Sin(aStartR) * ry), false, false);
-                    for (int i = 1; i <= steps; i++)
-                    {
-                        double ang = aStartR + (aEndR - aStartR) * ((double)i / steps);
-                        ctx.LineTo(new Point(cx + Math.Cos(ang) * rx, cy + Math.Sin(ang) * ry), true, false);
-                    }
-                }
-            }
-            sg.Freeze();
-            return sg;
+                StartPoint = new Point(x0, y0),
+                EndPoint = new Point(x1, y1)
+            };
+            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.00, alpha), 0.00));
+            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.26, alpha), 0.28));
+            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.52, alpha), 0.56));
+            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.78, alpha), 0.82));
+            br.GradientStops.Add(new GradientStop(BtthPalette.SampleHeterofireColor(phase + 0.96, alpha), 1.00));
+            br.Freeze();
+            return br;
         }
     }
 }
