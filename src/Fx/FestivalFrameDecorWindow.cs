@@ -500,7 +500,7 @@ namespace GlassDesk
         }
     }
 
-    internal class FestivalFrameDecorWindow : Window
+    public class FestivalFrameDecorWindow : Window
     {
         // Generous safety margins for 60%-150% scale, glow halos, charge rings, and Easter egg bursts
         public const double PadTop = 148.0;
@@ -588,7 +588,7 @@ namespace GlassDesk
         private double _creeperCx = 0.0, _creeperCy = 0.0;
         private AnimProp _creeperProp;
 
-        public void SetBlastTargetCallbacks(Func<List<BlastIconSnapshot>> captureCb, Action restoreCb, Action wakeHostLoop)
+        internal void SetBlastTargetCallbacks(Func<List<BlastIconSnapshot>> captureCb, Action restoreCb, Action wakeHostLoop)
         {
             _captureBlastIcons = captureCb;
             _restoreBlastIcons = restoreCb;
@@ -914,8 +914,12 @@ namespace GlassDesk
             }
         }
 
+        public string ActiveFestivalKey { get { return _activeKey; } }
+
         public void HideDecor()
         {
+            _activeKey = "none";
+            ClearScene();
             if (IsVisible) Hide();
         }
 

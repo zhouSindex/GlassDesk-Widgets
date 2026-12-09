@@ -502,6 +502,7 @@ namespace GlassDesk
             if (cfg.FileBox == null) cfg.FileBox = FileBoxSettings.CreateDefault();
             if (cfg.Performance == null) cfg.Performance = PerformanceSettings.CreateDefault();
 
+            // Global / Conveyor theme: BTTH Flame Lotus + obsidian dark frosted glass (29%), keeping UseCustomStyle = false so BTTH & theme switches always work!
             ThemeSettings gt = cfg.GlobalTheme;
             gt.ActiveStorePackId = "btth_flame_lotus";
             gt.ColorPreset = "obsidian_dark";
@@ -509,19 +510,17 @@ namespace GlassDesk
             gt.BorderCustomHex = "#728DA2";
             gt.BorderLaceStyle = "none";
             gt.BorderMode = "normal";
-            gt.CustomOpacity = 82;
+            gt.CustomOpacity = 29;
             gt.FeatherBlend = 8;
             gt.FollowSystemTheme = false;
             gt.FrostLevel = "custom";
-            gt.GlassMaterial = "liquid";
-            gt.SyncAll = true;
+            gt.GlassMaterial = "frosted";
+            gt.SyncAll = false; // FileBox keeps independent 82% liquid glass while Conveyor stays synced to GlobalTheme & BTTH!
             gt.SyncTaskbar = true;
 
             DockSettings d = cfg.Dock;
-            d.UseCustomStyle = true;
+            d.UseCustomStyle = false;
             d.LocalTheme = gt.Clone();
-            d.LocalTheme.GlassMaterial = "frosted";
-            d.LocalTheme.CustomOpacity = 29;
             d.CornerRadius = 25.0;
             d.HideAppNames = true;
             d.StaticPagedMode = true;
@@ -545,6 +544,9 @@ namespace GlassDesk
             d.RelWorkX = 0.50;
             d.RelWorkY = 0.916;
 
+            ThemeSettings boxTheme = gt.Clone();
+            boxTheme.GlassMaterial = "liquid";
+            boxTheme.CustomOpacity = 82;
             cfg.FileBox.Visible = true;
             cfg.FileBox.SidebarMode = true;
             cfg.FileBox.SidebarSide = "right";
@@ -552,7 +554,7 @@ namespace GlassDesk
             cfg.FileBox.DropActionDefault = "ask";
             cfg.FileBox.PinToDesktop = true;
             cfg.FileBox.Locked = false;
-            cfg.FileBox.LocalTheme = gt.Clone();
+            cfg.FileBox.LocalTheme = boxTheme;
 
             cfg.Festival.Enabled = true;
             cfg.Festival.Mode = "btth";

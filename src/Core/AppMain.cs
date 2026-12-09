@@ -1378,6 +1378,13 @@ namespace GlassDesk
         {
             if (targetDock != null && targetDock.DockCfg.UseCustomStyle)
             {
+                if (Config.Docks != null && Config.Docks.Count <= 1)
+                {
+                    targetDock.DockCfg.UseCustomStyle = false;
+                    UpdateTheme(true, nextTheme, syncAll, syncTaskbar);
+                    NotifySettingsChanged();
+                    return;
+                }
                 targetDock.DockCfg.LocalTheme = nextTheme.Clone();
                 AppDataStore.Save(Config);
                 targetDock.ApplyTheme();

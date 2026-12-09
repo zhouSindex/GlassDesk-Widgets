@@ -1249,8 +1249,25 @@ namespace GlassDesk
                 if (dc != null)
                 {
                     DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
-                    dv.UseCustomStyle = true;
-                    dv.LocalTheme = previewTheme.Clone();
+                    if (IsSingleDockMode())
+                    {
+                        if (_draft.GlobalTheme.SyncAll)
+                        {
+                            _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                            _draft.GlobalTheme.SyncAll = false;
+                        }
+                        ThemeSettings g = previewTheme.Clone();
+                        g.SyncAll = false;
+                        g.SyncTaskbar = _draft.GlobalTheme.SyncTaskbar;
+                        _draft.GlobalTheme = g;
+                        dv.UseCustomStyle = false;
+                        dv.LocalTheme = g.Clone();
+                    }
+                    else
+                    {
+                        dv.UseCustomStyle = true;
+                        dv.LocalTheme = previewTheme.Clone();
+                    }
                 }
             }
             else if (string.Equals(tk, "filebox", StringComparison.OrdinalIgnoreCase))
@@ -1268,6 +1285,7 @@ namespace GlassDesk
                 {
                     _draft.FileBoxTheme = g.Clone();
                 }
+                EnsureSingleDockFollowsGlobalDraft();
             }
             SelectTab(TabAppearance);
             PushLiveDesktopPreview(false);
@@ -1279,6 +1297,7 @@ namespace GlassDesk
             if (_host == null || _host.Config == null) return;
             _draft.Festival.Enabled = enabled;
             if (!string.IsNullOrEmpty(mode)) _draft.Festival.Mode = mode;
+            EnsureSingleDockFollowsGlobalDraft();
             _appearanceSubTab = 1;
             SelectTab(TabAppearance);
             PushLiveDesktopPreview(false);
@@ -2232,6 +2251,34 @@ namespace GlassDesk
             return _draft.GlobalTheme;
         }
 
+        private bool IsSingleDockMode()
+        {
+            return _host != null && _host.Config != null && _host.Config.Docks != null && _host.Config.Docks.Count == 1;
+        }
+
+        private void EnsureSingleDockFollowsGlobalDraft()
+        {
+            if (!IsSingleDockMode()) return;
+            DockSettings onlyDock = _host.Config.Docks[0];
+            if (onlyDock == null) return;
+            DockVisualDraft dv = _draft.GetOrCreateDockDraft(onlyDock);
+            dv.UseCustomStyle = false;
+            dv.LocalTheme = _draft.GlobalTheme.Clone();
+        }
+
+        private void EnsureAllDocksFollowGlobalDraft()
+        {
+            if (_host == null || _host.Config == null || _host.Config.Docks == null) return;
+            for (int i = 0; i < _host.Config.Docks.Count; i++)
+            {
+                DockSettings d = _host.Config.Docks[i];
+                if (d == null) continue;
+                DockVisualDraft dv = _draft.GetOrCreateDockDraft(d);
+                dv.UseCustomStyle = false;
+                dv.LocalTheme = _draft.GlobalTheme.Clone();
+            }
+        }
+
         private void MutateEditingThemeDraft(Action<ThemeSettings> mutator, bool fastDraft, bool rebuildPage)
         {
             if (mutator == null) return;
@@ -2239,12 +2286,35 @@ namespace GlassDesk
             if (dc != null)
             {
                 DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
-                if (!dv.UseCustomStyle)
+                if (IsSingleDockMode())
                 {
-                    dv.UseCustomStyle = true;
+                    // Single Conveyor editing: keep UseCustomStyle=false so Festival & Theme Store decorations stay active,
+                    // while detaching FileBox via SyncAll=false so FileBox preserves its own appearance!
+                    if (_draft.GlobalTheme.SyncAll)
+                    {
+                        _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                        _draft.GlobalTheme.SyncAll = false;
+                    }
+                    if (dv.UseCustomStyle && dv.LocalTheme != null)
+                    {
+                        bool keepTb = _draft.GlobalTheme.SyncTaskbar;
+                        _draft.GlobalTheme = dv.LocalTheme.Clone();
+                        _draft.GlobalTheme.SyncAll = false;
+                        _draft.GlobalTheme.SyncTaskbar = keepTb;
+                    }
+                    mutator(_draft.GlobalTheme);
+                    dv.UseCustomStyle = false;
                     dv.LocalTheme = _draft.GlobalTheme.Clone();
                 }
-                mutator(dv.LocalTheme);
+                else
+                {
+                    if (!dv.UseCustomStyle)
+                    {
+                        dv.UseCustomStyle = true;
+                        dv.LocalTheme = _draft.GlobalTheme.Clone();
+                    }
+                    mutator(dv.LocalTheme);
+                }
             }
             else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
             {
@@ -2262,6 +2332,7 @@ namespace GlassDesk
                 {
                     _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
                 }
+                EnsureSingleDockFollowsGlobalDraft();
             }
             UpdateLivePreviewStrip(fastDraft);
             PushLiveDesktopPreview(fastDraft);
@@ -3731,12 +3802,14 @@ namespace GlassDesk
                     _draft.GlobalTheme = rec.Clone();
                     if (keepSyncAll) _draft.FileBoxTheme = rec.Clone();
                     _draft.Festival.Enabled = false;
+                    EnsureSingleDockFollowsGlobalDraft();
                     if (cfg.Docks != null)
                     {
+                        bool single = (cfg.Docks.Count == 1);
                         for (int i = 0; i < cfg.Docks.Count; i++)
                         {
                             DockVisualDraft ddv = _draft.GetOrCreateDockDraft(cfg.Docks[i]);
-                            if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                            if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply || single)
                             {
                                 ddv.CornerRadius = 23.0;
                                 ddv.WaterReflection = false;
@@ -4058,10 +4131,11 @@ namespace GlassDesk
         {
             if (isGlobal && _host != null && _host.Config != null && _host.Config.Docks != null)
             {
+                bool single = (_host.Config.Docks.Count == 1);
                 for (int i = 0; i < _host.Config.Docks.Count; i++)
                 {
                     DockVisualDraft ddv = _draft.GetOrCreateDockDraft(_host.Config.Docks[i]);
-                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply || single)
                     {
                         if (width.HasValue) ddv.Width = width.Value;
                         if (cornerRadius.HasValue) ddv.CornerRadius = cornerRadius.Value;
@@ -4079,10 +4153,11 @@ namespace GlassDesk
         {
             if (isGlobal && _host != null && _host.Config != null && _host.Config.Docks != null)
             {
+                bool single = (_host.Config.Docks.Count == 1);
                 for (int i = 0; i < _host.Config.Docks.Count; i++)
                 {
                     DockVisualDraft ddv = _draft.GetOrCreateDockDraft(_host.Config.Docks[i]);
-                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply)
+                    if (!ddv.UseCustomStyle || _draft.OverwriteIndependentOnGlobalApply || single)
                     {
                         ddv.WaterReflection = enabled;
                         if (!string.IsNullOrEmpty(quality)) ddv.ReflectionQuality = quality;
@@ -4113,6 +4188,8 @@ namespace GlassDesk
             }
 
             ThemeSettings backup = GetEditingThemeDraft().Clone();
+            ThemeSettings backupGlobal = _draft.GlobalTheme.Clone();
+            ThemeSettings backupBox = _draft.FileBoxTheme.Clone();
             bool backupSyncAll = _draft.GlobalTheme.SyncAll;
             DockSettings dc = GetEditingDockConfig();
             bool backupDockCustom = (dc != null) && _draft.GetOrCreateDockDraft(dc).UseCustomStyle;
@@ -4169,6 +4246,8 @@ namespace GlassDesk
                     DockVisualDraft dv = _draft.GetOrCreateDockDraft(dc);
                     dv.UseCustomStyle = backupDockCustom;
                     dv.LocalTheme = backup;
+                    _draft.GlobalTheme = backupGlobal;
+                    _draft.FileBoxTheme = backupBox;
                 }
                 else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
                 {
@@ -4177,8 +4256,17 @@ namespace GlassDesk
                 }
                 else
                 {
-                    _draft.GlobalTheme = backup;
-                    if (_draft.GlobalTheme.SyncAll) _draft.FileBoxTheme = backup.Clone();
+                    _draft.GlobalTheme = backupGlobal;
+                    _draft.FileBoxTheme = backupBox;
+                    if (IsSingleDockMode())
+                    {
+                        DockSettings onlyDock = _host.Config.Docks[0];
+                        if (onlyDock != null)
+                        {
+                            DockVisualDraft dv0 = _draft.GetOrCreateDockDraft(onlyDock);
+                            dv0.LocalTheme = backupGlobal.Clone();
+                        }
+                    }
                 }
                 RebuildTargetPills();
                 UpdateLivePreviewStrip(false);
@@ -4198,6 +4286,7 @@ namespace GlassDesk
             {
                 _draft.GlobalTheme.FollowSystemTheme = v;
                 if (_draft.GlobalTheme.SyncAll) _draft.FileBoxTheme.FollowSystemTheme = v;
+                EnsureSingleDockFollowsGlobalDraft();
                 UpdateLivePreviewStrip(false);
                 PushLiveDesktopPreview(false);
                 RebuildTargetPills();
@@ -4206,6 +4295,7 @@ namespace GlassDesk
             AddToggleRow(ctrlCard, L.T("set_fest_enable_title"), L.T("set_fest_enable_desc"), fest.Enabled, delegate(bool v)
             {
                 fest.Enabled = v;
+                EnsureSingleDockFollowsGlobalDraft();
                 PushLiveDesktopPreview(false);
                 RebuildActivePage();
                 RefreshDraftIndicators();
@@ -4240,6 +4330,7 @@ namespace GlassDesk
                     fest.Enabled = true;
                     fest.Mode = "starry";
                 }
+                EnsureSingleDockFollowsGlobalDraft();
                 PushLiveDesktopPreview(false);
                 RebuildActivePage();
                 RefreshDraftIndicators();
@@ -4436,6 +4527,7 @@ namespace GlassDesk
                     // Live preview on desktop + preview strip; saved only when user clicks Apply!
                     fest.Enabled = true;
                     fest.Mode = key;
+                    EnsureSingleDockFollowsGlobalDraft();
                     PushLiveDesktopPreview(false);
                     RebuildActivePage();
                     RefreshDraftIndicators();
@@ -4602,8 +4694,25 @@ namespace GlassDesk
             if (editDock != null)
             {
                 DockVisualDraft dv = _draft.GetOrCreateDockDraft(editDock);
-                dv.UseCustomStyle = true;
-                dv.LocalTheme = t.Clone();
+                if (IsSingleDockMode())
+                {
+                    if (_draft.GlobalTheme.SyncAll)
+                    {
+                        _draft.FileBoxTheme = _draft.GlobalTheme.Clone();
+                        _draft.GlobalTheme.SyncAll = false;
+                    }
+                    t.SyncAll = false;
+                    t.SyncTaskbar = _draft.GlobalTheme.SyncTaskbar;
+                    _draft.GlobalTheme = t.Clone();
+                    _draft.Festival = f;
+                    dv.UseCustomStyle = false;
+                    dv.LocalTheme = t.Clone();
+                }
+                else
+                {
+                    dv.UseCustomStyle = true;
+                    dv.LocalTheme = t.Clone();
+                }
             }
             else if (string.Equals(_themeTargetKey, "filebox", StringComparison.OrdinalIgnoreCase))
             {
@@ -4617,8 +4726,10 @@ namespace GlassDesk
                 t.SyncAll = keepSyncAll;
                 t.SyncTaskbar = keepSyncTb;
                 _draft.GlobalTheme = t.Clone();
-                if (keepSyncAll) _draft.FileBoxTheme = t.Clone();
+                if (keepSyncAll || _draft.OverwriteIndependentOnGlobalApply) _draft.FileBoxTheme = t.Clone();
                 _draft.Festival = f;
+                // Explicitly applying a Theme Store pack globally MUST visibly switch the Conveyor too!
+                EnsureAllDocksFollowGlobalDraft();
             }
 
             UpdateLivePreviewStrip(false);

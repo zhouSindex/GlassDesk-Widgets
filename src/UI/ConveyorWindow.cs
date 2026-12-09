@@ -5033,7 +5033,15 @@ namespace GlassDesk
             }
             if (_frameDecor != null)
             {
-                _frameDecor.SyncPositionOnly(Left, Top, IsVisible, Opacity);
+                string activeKey = FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none";
+                if (!string.Equals(activeKey, "none", StringComparison.OrdinalIgnoreCase) && IsVisible && Opacity > 0.02)
+                {
+                    _frameDecor.SyncPositionOnly(Left, Top, IsVisible, Opacity);
+                }
+                else
+                {
+                    _frameDecor.HideDecor();
+                }
             }
         }
 

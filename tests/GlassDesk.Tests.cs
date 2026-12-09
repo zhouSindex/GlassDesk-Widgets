@@ -246,12 +246,13 @@ namespace GlassDeskTests
                     Assert(!wCfg.GlobalTheme.SyncTaskbar, "taskbar sync should stay off");
 
                     // Skipping or closing the First-Run Wizard MUST apply the curated BTTH Flame Lotus flagship preset cleanly
+                    // while keeping Dock.UseCustomStyle = false so BTTH decorations and future theme switches ALWAYS work!
                     GlassDeskConfig skipCfg = GlassDeskConfig.CreateDefault();
                     skipCfg.Initialized = false;
                     QuickFirstRunWizardWindow.ApplySkippedDefaultPreset(skipCfg);
                     Assert(skipCfg.Initialized, "skip preset must mark Initialized");
-                    Assert(skipCfg.GlobalTheme.ActiveStorePackId == "btth_flame_lotus" && skipCfg.GlobalTheme.ColorPreset == "obsidian_dark" && skipCfg.GlobalTheme.CustomOpacity == 82, "skip GlobalTheme mismatch");
-                    Assert(skipCfg.Dock.UseCustomStyle && skipCfg.Dock.LocalTheme.GlassMaterial == "frosted" && skipCfg.Dock.LocalTheme.CustomOpacity == 29, "skip Dock LocalTheme mismatch");
+                    Assert(skipCfg.GlobalTheme.ActiveStorePackId == "btth_flame_lotus" && skipCfg.GlobalTheme.ColorPreset == "obsidian_dark" && skipCfg.GlobalTheme.GlassMaterial == "frosted" && skipCfg.GlobalTheme.CustomOpacity == 29 && !skipCfg.GlobalTheme.SyncAll, "skip GlobalTheme mismatch");
+                    Assert(!skipCfg.Dock.UseCustomStyle && skipCfg.Dock.LocalTheme.GlassMaterial == "frosted" && skipCfg.Dock.LocalTheme.CustomOpacity == 29, "skip Dock must keep UseCustomStyle=false so BTTH/themes apply");
                     Assert(skipCfg.Dock.CornerRadius == 25.0 && skipCfg.Dock.StaticPagedMode && skipCfg.Dock.WaterReflection && skipCfg.Dock.ScalePercent == 75 && !skipCfg.Dock.AutoScaleToScreen, "skip Dock layout mismatch");
                     Assert(skipCfg.Dock.Items.Count == 0 && !skipCfg.Dock.AutoCollectAndRestoreDesktop, "skip Dock must stay clean without personal shortcuts");
                     Assert(skipCfg.FileBox.SidebarMode && skipCfg.FileBox.SidebarSide == "right" && skipCfg.FileBox.LocalTheme.GlassMaterial == "liquid" && skipCfg.FileBox.LocalTheme.CustomOpacity == 82, "skip FileBox mismatch");
@@ -461,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.1.0" && AppInfo.ShortVersion == "v2.1.0", "AppInfo version expected 2.1.0");
+                    Assert(AppInfo.Version == "2.1.1" && AppInfo.ShortVersion == "v2.1.1", "AppInfo version expected 2.1.1");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.1.0"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.1.1"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.0"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.0.0 -> 2.1.0) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.0.0";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.0"), "2.0.0 -> 2.1.0 must auto-pop What's New");
-
-                    // 4) Already saw 2.1.0 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.1.0 -> 2.1.1) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.1.0";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.0"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "2.1.0 -> 2.1.1 must auto-pop What's New");
+
+                    // 4) Already saw 2.1.1 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.1.1";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -603,6 +604,22 @@ namespace GlassDeskTests
                     Color worstComp = BtthPalette.BlendOverOpaque(Color.FromArgb(aByte, backCol.R, backCol.G, backCol.B), Color.FromRgb(255, 255, 255));
                     double cr = BtthPalette.ComputeWcagContrast(textCol, worstComp);
                     Assert(cr >= 4.5, "FileBox worst-case white-wallpaper contrast must be >= 4.5, got " + cr);
+
+                    // 4) Regression check: HideDecor() MUST clear ActiveFestivalKey so SyncPositionOnly never resurrects stale BTTH overlay during drag!
+                    FestivalFrameDecorWindow decorWin = new FestivalFrameDecorWindow();
+                    try
+                    {
+                        decorWin.SyncToHost(100, 100, 600, 68, 24, false, 1.0, true, IntPtr.Zero, "btth", 40, false);
+                        Assert(decorWin.ActiveFestivalKey == "btth", "expected staged activeKey=btth");
+                        decorWin.HideDecor();
+                        Assert(decorWin.ActiveFestivalKey == "none", "HideDecor must reset ActiveFestivalKey to none");
+                        decorWin.SyncPositionOnly(180, 140, true, 1.0);
+                        Assert(!decorWin.IsVisible, "SyncPositionOnly after HideDecor must NEVER show stale BTTH window");
+                    }
+                    finally
+                    {
+                        decorWin.ForceClose();
+                    }
                 });
             }
             finally
