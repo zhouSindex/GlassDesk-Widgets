@@ -114,24 +114,6 @@ namespace GlassDesk
         }
 
         /// <summary>
-        /// Renders the complete live 30 FPS dynamic burning fire border + live undulating left cyan-blue
-        /// &amp; right crimson-red flame wings + leaping perimeter flame tongues + abundant swirling embers!
-        /// </summary>
-        /// <summary>
-        /// Renders the complete live 30 FPS dynamic burning fire border + carved bronze/obsidian corner volutes
-        /// + 6 top flame vents + bottom lotus seal + 0.70s two-stage post-landing ignition!
-        /// Backward-compatible overload renders the full settled burning state (ignitionSec = 99.0).
-        /// </summary>
-        public static void DrawLiveDualFlameBorder(
-            DrawingContext dc,
-            double x, double y, double w, double h, double cornerR,
-            double t, double opacityScale, bool isDock, bool reducedMotion,
-            double topCenterClearHalfW, double scale)
-        {
-            DrawLiveDualFlameBorder(dc, x, y, w, h, cornerR, t, opacityScale, isDock, reducedMotion, topCenterClearHalfW, scale, 99.0, null);
-        }
-
-        /// <summary>
         /// ignitionSec:
         ///   &lt; 0.0        : awaiting Fire Lotus landing (only calm unlit carved dark-bronze relief is visible!)
         ///   0.00 .. 0.45 : Stage 1 twin flame fronts race from lotus cradle along top grooves to both corners

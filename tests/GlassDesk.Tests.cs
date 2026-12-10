@@ -503,16 +503,16 @@ namespace GlassDeskTests
                     Assert(g.ClickSec < 0.0 && Math.Abs(g.GetMaterialTau(86400.0) - 1.05) < 0.0001, "24h Wait must hold strictly at tau=1.05");
                     Assert(g.GetPhase(86400.0) == BtthStagePhase.Wait, "24h Wait must remain in Wait phase");
 
-                    // 2) First valid press at 86400s commits once; double-click at 86401s is ignored; exact 6.40s descent (incl. Triple Seal Gates)!
+                    // 2) First valid press at 86400s commits once; double-click at 86401s is ignored; exact 5.80s descent (incl. 3 Celestial Arrays)!
                     Assert(g.TryPress(86400.0), "valid press in Wait must succeed");
                     Assert(!g.TryPress(86401.0), "second press during Transform must be ignored");
                     Assert(Math.Abs(g.ClickSec - 86400.0) < 0.0001, "ClickSec must lock to first valid press");
-                    Assert(!g.IsDone(86406.39), "must not finish at +6.39s");
-                    Assert(g.IsDone(86406.40) && g.GetPhase(86406.40) == BtthStagePhase.Docked, "must finish cleanly at +6.40s");
-                    Assert(g.GetDockCrossfadeWeight(86406.25) == 0.0, "docked lotus must stay hidden until v=6.30s");
-                    double xfMid = g.GetDockCrossfadeWeight(86406.35);
+                    Assert(!g.IsDone(86405.79), "must not finish at +5.79s");
+                    Assert(g.IsDone(86405.80) && g.GetPhase(86405.80) == BtthStagePhase.Docked, "must finish cleanly at +5.80s");
+                    Assert(g.GetDockCrossfadeWeight(86405.65) == 0.0, "docked lotus must stay hidden until v=5.70s");
+                    double xfMid = g.GetDockCrossfadeWeight(86405.75);
                     Assert(xfMid > 0.45 && xfMid < 0.55, "crossfade midpoint expected ~0.5, got " + xfMid);
-                    Assert(g.GetDockCrossfadeWeight(86406.40) == 1.0, "crossfade must reach 1.0 at v=6.40s");
+                    Assert(g.GetDockCrossfadeWeight(86405.80) == 1.0, "crossfade must reach 1.0 at v=5.80s");
 
                     // 3) Mouse already held from long-press replay MUST observe release before accepting a new press!
                     BtthEntranceGate gHeld = new BtthEntranceGate(true);
@@ -666,9 +666,9 @@ namespace GlassDeskTests
                     Assert(posJump <= 0.25, "Gate 3 C0/C1 position kink too large: " + posJump);
                     Assert(velDiff <= Math.Max(4.0, refSpd * 0.05), "Gate 3 velocity kink too large: " + velDiff + " vs ref " + refSpd);
 
-                    // Visible post-Gate-3 flight distance >= 0.18*H and exact stationary calyx landing at v=6.30s
+                    // Direct post-Array-3 touchdown glide right onto Dock lotus seat & exact stationary calyx landing at v=5.70s
                     double postG3Dist = Math.Sqrt(Math.Pow(targetX - pAtG3.CalyxX, 2) + Math.Pow(targetY - pAtG3.CalyxY, 2));
-                    Assert(postG3Dist >= bh * 0.18, "post-Gate-3 flight distance too short: " + postG3Dist);
+                    Assert(postG3Dist >= bh * 0.07 && postG3Dist <= bh * 0.30, "post-Array-3 direct touchdown distance out of range: " + postG3Dist);
                     BtthLotusPose pLand = fx.SamplePose(BtthTripleGateFx.ArriveVSec);
                     double landErr = Math.Sqrt(Math.Pow(pLand.CalyxX - targetX, 2) + Math.Pow(pLand.CalyxY - targetY, 2));
                     double landSpd = Math.Sqrt(pLand.Vx * pLand.Vx + pLand.Vy * pLand.Vy);
@@ -677,20 +677,20 @@ namespace GlassDeskTests
                     Assert(Math.Abs(pLand.CrownW - targetCw) <= 1.0 && Math.Abs(pLand.CrownH - targetCh) <= 1.0,
                         "seated crown dimensions drifted from host target");
 
-                    // 2) Dropped-frame multi-gate jump (single jump 2.82 -> 5.00 must cross all 3 gates with ordered wave ages)
+                    // 2) Dropped-frame multi-gate jump (single jump 2.82 -> 5.20 must cross all 3 arrays with ordered wave ages)
                     BtthTripleGateFx fxDrop = new BtthTripleGateFx();
                     fxDrop.InitializeFromEntry(bw, bh, entryX, entryY, entryVx, entryVy, entryR0, 0.0, 0.0, 0.0, targetX, targetY, targetCw, targetCh);
-                    fxDrop.AdvanceGateCrossings(5.00);
+                    fxDrop.AdvanceGateCrossings(5.20);
                     Assert(fxDrop.HitGateCount == 3, "dropped-frame jump must settle all 3 gates, got " + fxDrop.HitGateCount);
-                    double a0 = 5.00 - fxDrop.GetGateHitTime(0);
-                    double a1 = 5.00 - fxDrop.GetGateHitTime(1);
-                    double a2 = 5.00 - fxDrop.GetGateHitTime(2);
+                    double a0 = 5.20 - fxDrop.GetGateHitTime(0);
+                    double a1 = 5.20 - fxDrop.GetGateHitTime(1);
+                    double a2 = 5.20 - fxDrop.GetGateHitTime(2);
                     Assert(a0 > a1 && a1 > a2 && a2 > 0.0, "dropped-frame wave ages must remain strictly ordered");
 
-                    // 3) Mid-flight Dock drag replanning after Gate 3 must NOT rewind HitGateCount and must land on NEW anchor!
-                    BtthLotusPose preDrag = fxDrop.SamplePose(5.10);
-                    fxDrop.UpdateLiveTarget(5.10, 740.0, 490.0, targetCw, targetCh);
-                    BtthLotusPose postDrag = fxDrop.SamplePose(5.10);
+                    // 3) Mid-flight Dock drag replanning after Array 3 must NOT rewind HitGateCount and must land on NEW anchor!
+                    BtthLotusPose preDrag = fxDrop.SamplePose(5.20);
+                    fxDrop.UpdateLiveTarget(5.20, 740.0, 490.0, targetCw, targetCh);
+                    BtthLotusPose postDrag = fxDrop.SamplePose(5.20);
                     Assert(fxDrop.HitGateCount == 3, "mid-flight replan must never rewind Gate 3");
                     Assert(Math.Abs(preDrag.CalyxX - postDrag.CalyxX) <= 0.25 && Math.Abs(preDrag.CalyxY - postDrag.CalyxY) <= 0.25,
                         "mid-flight replan caused position jump");
@@ -713,11 +713,11 @@ namespace GlassDeskTests
                     dockEl.SetSettledFullState();
                     Assert(dockEl.IsIgnitionSettled, "SetSettledFullState must bypass ignition directly to settled");
 
-                    // 5) Full BtthStageRenderer Triple-Gate sweep stays strictly within L0 cap (<= 2480) & settles all 3 gates
+                    // 5) Full BtthStageRenderer 3-Array sweep stays strictly within L0 cap (<= 2480) & settles all 3 arrays
                     BtthStageRenderer sr = new BtthStageRenderer(1920, 1080, 0, 2026);
                     BtthEntranceGate sg = new BtthEntranceGate(false);
                     Assert(sg.TryPress(4.77), "stage click must succeed");
-                    double[] samples = new double[] { 2.82, 3.24, 3.86, 4.56, 5.50, 6.35 };
+                    double[] samples = new double[] { 2.82, 3.24, 4.05, 4.95, 5.40, 5.75 };
                     for (int i = 0; i < samples.Length; i++)
                     {
                         sr.RenderFrame(sg, 4.77 + samples[i], 0.50, 0.80, 192.0, 82.0, false, null);

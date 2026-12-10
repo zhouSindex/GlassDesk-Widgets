@@ -229,8 +229,8 @@ namespace GlassDesk
     public sealed class BtthEntranceGate
     {
         public const double ArrivalSec = 3.20;
-        public const double DescentSec = 6.40;
-        public const double HandoffStartVSec = 6.30;
+        public const double DescentSec = 5.80;
+        public const double HandoffStartVSec = 5.70;
 
         public double ClickSec { get; private set; }
         public bool Skipped { get; private set; }
@@ -656,17 +656,9 @@ namespace GlassDesk
             }
         }
 
-        public static int GetStageParticleCapForTier(int tier)
-        {
-            if (tier <= 0) return MaxStageParticlesL0;
-            if (tier == 1) return MaxStageParticlesL1;
-            if (tier == 2) return MaxStageParticlesL2;
-            return 0;
-        }
-
         public static Point ComputeDescentCurve(double c0x, double c0y, double destX, double destY, double h, double v)
         {
-            double f = BtthPolarArt.Smooth(2.82, 6.30, v);
+            double f = BtthPolarArt.Smooth(BtthTripleGateFx.EntryVSec, BtthEntranceGate.HandoffStartVSec, v);
             double sinP = Math.Sin(Math.PI * f);
             double x = c0x + (destX - c0x) * f + h * 0.115 * sinP;
             double y = c0y + (destY - c0y) * f - h * 0.19 * sinP;
@@ -815,7 +807,22 @@ namespace GlassDesk
 
         private void Plane(BtthPolarArt art, double cx, double cy, double r, double spin, double tilt, double roll, double depth, double energy, bool solid)
         {
+            PlaneCore(art, cx, cy, r, spin, tilt, roll, depth, energy, solid, 0, 256, 256, 256);
+        }
+
+        private void PlaneTintedHalf(
+            BtthPolarArt art, double cx, double cy, double r, double spin, double tilt, double roll,
+            double depth, double energy, int halfMode, int tintR, int tintG, int tintB)
+        {
+            PlaneCore(art, cx, cy, r, spin, tilt, roll, depth, energy, false, halfMode, tintR, tintG, tintB);
+        }
+
+        private void PlaneCore(
+            BtthPolarArt art, double cx, double cy, double r, double spin, double tilt, double roll,
+            double depth, double energy, bool solid, int halfMode, int tintR, int tintG, int tintB)
+        {
             if (art == null || r < 0.65 || energy < 0.004) return;
+            Stopwatch pSw = Stopwatch.StartNew();
             int n = art.N;
             int[] tex = art.Pixels;
             double ca = Math.Cos(spin), sa = Math.Sin(spin);
@@ -833,14 +840,23 @@ namespace GlassDesk
             int xb = Math.Min(W - 1, (int)(ox + ext + 2.0));
             int ya = Math.Max(0, (int)(oy - ey - 2.0));
             int yb = Math.Min(H - 1, (int)(oy + ey + 2.0));
+            if (halfMode != 0)
+            {
+                int rollPad = (int)(ext * Math.Abs(sb)) + 3;
+                if (halfMode < 0) yb = Math.Min(yb, (int)Math.Ceiling(oy) + rollPad);
+                else ya = Math.Max(ya, (int)Math.Floor(oy) - rollPad);
+            }
             if (xa > xb || ya > yb) return;
 
-            Stopwatch pSw = Stopwatch.StartNew();
+            bool tinted = (tintR != 256 || tintG != 256 || tintB != 256);
             int power = Math.Min(256, (int)(energy * 256.0));
+            int pR = Math.Min(360, (int)(energy * tintR));
+            int pG = Math.Min(360, (int)(energy * tintG));
+            int pB = Math.Min(360, (int)(energy * tintB));
             int half = n << 15, lim = n << 16;
             double ca16 = ca * 65536.0, sa16 = sa * 65536.0;
             int area = (xb - xa + 1) * (yb - ya + 1);
-            int tasks = (area > 20000) ? _cpuStrips : 1;
+            int tasks = (area > 18000) ? _cpuStrips : 1;
 
             Action<int> work = delegate(int strip)
             {
@@ -856,22 +872,36 @@ namespace GlassDesk
                         double den = ct + py * sy;
                         double newy = py - len * sb, newx = px + len * cb;
                         if (den <= 0.025 || ct + newy * sy <= 0.025) { px = newx; py = newy; continue; }
+                        if (halfMode < 0 && py >= 0.0 && newy >= 0.0) { px = newx; py = newy; continue; }
+                        if (halfMode > 0 && py < 0.0 && newy < 0.0) { px = newx; py = newy; continue; }
                         double k = ix / den, uu = px * ct * k, vv = py * k;
                         double k2 = ix / (ct + newy * sy), uu2 = newx * ct * k2, vv2 = newy * k2;
                         double sx = ca16 * uu + sa16 * vv, syy = ca16 * vv - sa16 * uu;
                         int su = (int)sx + half, sv = (int)syy + half;
                         int du = (int)((ca16 * uu2 + sa16 * vv2 - sx) / len);
                         int dv = (int)((ca16 * vv2 - sa16 * uu2 - syy) / len);
+                        double pyCur = py;
                         px = newx; py = newy;
                         int dst = y * W + x;
-                        for (int j = 0; j < len; j++, su += du, sv += dv, dst++)
+                        for (int j = 0; j < len; j++, su += du, sv += dv, pyCur -= sb, dst++)
                         {
+                            if (halfMode != 0 && ((halfMode < 0 && pyCur >= 0.0) || (halfMode > 0 && pyCur < 0.0))) continue;
                             if ((uint)su >= (uint)lim || (uint)sv >= (uint)lim) continue;
                             int c = tex[(sv >> 16) * n + (su >> 16)];
                             if (c == 0) continue;
-                            int under = _light[dst];
-                            if (solid) under = ScaleRgb(under, 256 - (int)(((uint)c >> 24) * power >> 8));
-                            _light[dst] = AddSat(under, (power == 256) ? (c & 0xFFFFFF) : ScaleRgb(c, power));
+                            if (!tinted)
+                            {
+                                int under = _light[dst];
+                                if (solid) under = ScaleRgb(under, 256 - (int)(((uint)c >> 24) * power >> 8));
+                                _light[dst] = AddSat(under, (power == 256) ? (c & 0xFFFFFF) : ScaleRgb(c, power));
+                            }
+                            else
+                            {
+                                int cr = (((c >> 16) & 255) * pR) >> 8; if (cr > 255) cr = 255;
+                                int cg = (((c >> 8) & 255) * pG) >> 8; if (cg > 255) cg = 255;
+                                int cb2 = ((c & 255) * pB) >> 8; if (cb2 > 255) cb2 = 255;
+                                _light[dst] = AddSat(_light[dst], (cr << 16) | (cg << 8) | cb2);
+                            }
                         }
                     }
                 }
@@ -879,6 +909,86 @@ namespace GlassDesk
             if (tasks == 1) work(0);
             else Parallel.For(0, tasks, work);
             _accumPlaneMs += pSw.Elapsed.TotalMilliseconds;
+        }
+
+        private void RenderCelestialArrayHalfPass(double vSec, double liveT, double camOx, double camOy, int q, int halfMode)
+        {
+            double[] nomV = new double[] { BtthTripleGateFx.Gate1VSec, BtthTripleGateFx.Gate2VSec, BtthTripleGateFx.Gate3VSec };
+            // Distinct heterofire celestial palette per array:
+            // Array 1 (Upper Sky): Ice-Cyan & Imperial Gold; Array 2 (Mid Sky): Royal Violet & Gold; Array 3 (Dock Cradle): Blazing Molten-Gold & Crimson!
+            int[] sigR = new int[] { 155, 240, 298 };
+            int[] sigG = new int[] { 248, 175, 198 };
+            int[] sigB = new int[] { 296, 298, 108 };
+            int[] auxR = new int[] { 130, 265, 296 };
+            int[] auxG = new int[] { 252, 212, 138 };
+            int[] auxB = new int[] { 295, 162, 78 };
+
+            for (int step = 0; step < BtthTripleGateFx.GateCount; step++)
+            {
+                int i = (halfMode > 0) ? step : (BtthTripleGateFx.GateCount - 1 - step);
+                Point gc = _tripleGate.GetGateCenter(i);
+                double gx = gc.X + camOx;
+                double gy = gc.Y + camOy;
+                double baseR = _tripleGate.GetGateRadius(i);
+                double gTilt = _tripleGate.GetGateTilt(i);
+                double gRoll = _tripleGate.GetGateRoll(i);
+
+                // Array 1 seamlessly inherits Act 2A's upper disc at v=2.82s; Array 2 & 3 unfold dramatically ahead of the diving lotus!
+                double appear = (i == 0)
+                    ? S(BtthTripleGateFx.EntryVSec - 0.15, BtthTripleGateFx.EntryVSec + 0.16, vSec)
+                    : S(nomV[i] - 0.85, nomV[i] - 0.16, vSec);
+                double hitFlash = 0.0;
+                double hitExpand = 0.0;
+                double fadeOut = 1.0;
+                if (_tripleGate.IsGateHit(i))
+                {
+                    double post = Math.Max(0.0, vSec - _tripleGate.GetGateHitTime(i));
+                    hitFlash = Math.Exp(-post * 5.2) * 0.62;
+                    hitExpand = 0.18 * (1.0 - Math.Exp(-post * 4.5));
+                    if (i < 2)
+                    {
+                        fadeOut = 1.0 - S(0.75, 1.85, post);
+                    }
+                    else
+                    {
+                        // Array 3 cradles the Dock landing & softly yields front half on touchdown so seated lotus shines cleanly!
+                        fadeOut = 1.0 - S(BtthTripleGateFx.ArriveVSec - 0.20, BtthTripleGateFx.HandoffEndVSec, vSec);
+                        if (halfMode > 0) fadeOut *= (1.0 - 0.62 * S(BtthTripleGateFx.Gate3VSec + 0.25, BtthTripleGateFx.ArriveVSec, vSec));
+                    }
+                }
+                else
+                {
+                    fadeOut = 1.0 - S(BtthTripleGateFx.ArriveVSec - 0.25, BtthTripleGateFx.ArriveVSec, vSec);
+                }
+
+                double alpha = appear * fadeOut;
+                if (alpha <= 0.02) continue;
+
+                double r = baseR * (0.86 + 0.14 * appear + hitExpand);
+                double spinDir = (i % 2 == 0) ? -1.0 : 1.0;
+                double spinMain = liveT * (0.48 + 0.14 * i) * spinDir;
+                double spinSub = -liveT * (0.72 + 0.12 * i) * spinDir;
+                double energy = alpha * (0.84 + hitFlash);
+
+                // Rear atmospheric glow beneath each horizontal celestial array
+                if (halfMode < 0 && q < 2)
+                {
+                    int haloRgb = (i == 0) ? 0x1E6BA8 : ((i == 1) ? 0x623498 : 0xB84E16);
+                    Glow(gx, gy, Math.Min(W, r * 1.15), Math.Min(H, r * 0.44), haloRgb, alpha * (0.46 + hitFlash * 0.45));
+                }
+
+                // 768x768 Celestial Mandala Sigil + 640x640 Counter-Rotating Lower Rune Ring + 480x480 Outer Fire Rim!
+                PlaneTintedHalf(BtthPolarArt.Sigil, gx, gy, r, spinMain, gTilt, gRoll, 0.0, energy, halfMode, sigR[i], sigG[i], sigB[i]);
+                if (q <= 1)
+                {
+                    BtthPolarArt subArt = (i == 0) ? BtthPolarArt.Blue : BtthPolarArt.Lower;
+                    PlaneTintedHalf(subArt, gx, gy, r * 0.82, spinSub, gTilt, gRoll, r * 0.03, energy * 0.78, halfMode, auxR[i], auxG[i], auxB[i]);
+                }
+                if (q == 0)
+                {
+                    PlaneTintedHalf(BtthPolarArt.Fire, gx, gy, r * 1.08, spinSub * 1.15, gTilt, gRoll, -r * 0.02, energy * (0.64 + hitFlash * 0.45), halfMode, auxR[i], auxG[i], auxB[i]);
+                }
+            }
         }
 
         private void RenderDust(double liveT, double x, double y, double size, double intensity, bool blueBias, int count, double rise, int q)
@@ -1080,7 +1190,7 @@ namespace GlassDesk
                 // L3 Reduced Motion / Reduced Flash: zero particles, zero flashes, zero recoil;
                 // Wait holds static lotus until left-click, then steps calmly across 3 static gate phases & smooth fade handoff!
                 double vLocal = (gate.ClickSec >= 0.0) ? Math.Max(0.0, t - gate.ClickSec) : 0.0;
-                darkVeilAlpha = 0.28 * S(0.0, 0.45, t) * (1.0 - S(5.40, 6.40, vLocal));
+                darkVeilAlpha = 0.28 * S(0.0, 0.45, t) * (1.0 - S(4.90, BtthEntranceGate.DescentSec, vLocal));
                 double lotusA = S(0.25, 1.10, t) * (1.0 - S(2.40, 3.20, vLocal));
                 if (lotusA > 0.01)
                 {
@@ -1091,15 +1201,15 @@ namespace GlassDesk
                 if (gate.ClickSec >= 0.0)
                 {
                     // Calm static 3-seal phase crossfades (no flashes or camera shake!)
-                    double sigilA = S(0.40, 1.30, vLocal) * (1.0 - S(5.60, 6.35, vLocal));
+                    double sigilA = S(0.40, 1.30, vLocal) * (1.0 - S(5.05, BtthEntranceGate.HandoffStartVSec, vLocal));
                     if (sigilA > 0.01)
                     {
-                        double rSig = (vLocal < 3.24) ? (H * 0.30) : ((vLocal < 3.86) ? (H * 0.24) : ((vLocal < 4.56) ? (H * 0.18) : (H * 0.13)));
+                        double rSig = (vLocal < BtthTripleGateFx.Gate1VSec) ? (H * 0.30) : ((vLocal < BtthTripleGateFx.Gate2VSec) ? (H * 0.24) : ((vLocal < BtthTripleGateFx.Gate3VSec) ? (H * 0.18) : (H * 0.13)));
                         Plane(BtthPolarArt.Sigil, W * 0.50, H * 0.47, rSig, 0.0, 0.22, 0.0, 0.0, sigilA, false);
                     }
-                    if (vLocal > 5.40)
+                    if (vLocal > 4.90)
                     {
-                        Glow(destX, destY, crownW * 0.55, crownH * 0.35, 0xFF9E49, 0.36 * S(5.40, 6.30, vLocal) * (1.0 - S(6.30, 6.40, vLocal)));
+                        Glow(destX, destY, crownW * 0.55, crownH * 0.35, 0xFF9E49, 0.36 * S(4.90, BtthEntranceGate.HandoffStartVSec, vLocal) * (1.0 - S(BtthEntranceGate.HandoffStartVSec, BtthEntranceGate.DescentSec, vLocal)));
                     }
                 }
                 CompositeAndCommit(darkVeilAlpha, targetBitmap);
@@ -1126,7 +1236,7 @@ namespace GlassDesk
 
             darkVeilAlpha = (gate.ClickSec < 0.0)
                 ? (0.90 * S(0.0, 0.34, t))
-                : (0.90 * S(0.0, 0.34, t) * (1.0 - S(4.75, 6.24, vSec)));
+                : (0.90 * S(0.0, 0.34, t) * (1.0 - S(4.65, BtthEntranceGate.HandoffStartVSec - 0.05, vSec)));
 
             // ===== Wait State: Live Counter-Rotating Fire Lotus + Periodic Gather-and-Release Shockwaves + Void-Glass Shatter! =====
             if (phase == BtthStagePhase.Wait)
@@ -1367,7 +1477,7 @@ namespace GlassDesk
                 return;
             }
 
-            // ===== NEW ACT 2B (v = 2.82..6.40s): Triple Seal Gates, Log-Shrink, C1 Hermite Homing & Exact Seated Handoff! =====
+            // ===== CINEMA ACT 2B (v = 2.82..5.80s): 3 High-Res Horizontal Celestial Arrays + Side-Profile Fire Lotus + Golden Spear-Beam! =====
             if (vSec > BtthTripleGateFx.EntryVSec)
             {
                 if (!_tripleGate.IsInitialized)
@@ -1389,74 +1499,58 @@ namespace GlassDesk
                 double camOx, camOy;
                 _tripleGate.GetCameraShake(vSec, q, out camOx, out camOy);
 
-                // Gracefully fade out legacy double-disc sigil & axial beam over v=2.82..3.32s so the 3 new gates emerge cleanly!
-                double legacyFade = 1.0 - S(BtthTripleGateFx.EntryVSec, BtthTripleGateFx.EntryVSec + 0.50, vSec);
-                if (legacyFade > 0.01)
+                // 1) REAR HALVES of all 3 high-res 768x768 horizontal celestial mandala arrays (BEHIND lotus & golden spear-beam!)
+                RenderCelestialArrayHalfPass(vSec, liveT, camOx, camOy, q, -1);
+
+                // 2) REAR PASS of 6 3D helical spiraling golden & cyan flame ribbons coiling behind the descending axis!
+                _tripleGate.RenderHelicalFlameRibbons(_light, W, H, vSec, liveT, pose, camOx, camOy, q, false);
+
+                // 3) BLAZING GOLDEN-WHITE AXIAL FLAME PILLAR / SPEAR-BEAM punching straight down through all 3 celestial arrays!
+                _tripleGate.RenderBlazingFlamePillar(_light, W, H, vSec, liveT, pose, camOx, camOy, q);
+
+                // 4) THE HERO: HIGH-RESOLUTION VOLUMETRIC SIDE-PROFILE FIRE LOTUS (exact side perspective -> 1:1 Dock handoff!)
+                double cxL = pose.CalyxX + camOx;
+                double cyL = pose.CalyxY + camOy;
+                double sideAlpha = S(BtthTripleGateFx.EntryVSec, BtthTripleGateFx.EntryVSec + 0.20, vSec);
+                double entryFlash = 1.0 - S(BtthTripleGateFx.EntryVSec, BtthTripleGateFx.EntryVSec + 0.30, vSec);
+                if (entryFlash > 0.01)
                 {
-                    double lx0, ly0, lr0, lang0, ltilt0, lroll0;
-                    EvalPreGateKinematics(BtthTripleGateFx.EntryVSec, waitSpin, 0.0, 0.0, out lx0, out ly0, out lr0, out lang0, out ltilt0, out lroll0);
-                    Plane(BtthPolarArt.Sigil, lx0 + camOx, ly0 + camOy, lr0 * 1.42, -0.23 * tau, ltilt0, lroll0, -0.042 * lr0, legacyFade * 0.65, false);
-                    Plane(BtthPolarArt.Lower, lx0 + camOx, ly0 + camOy, lr0 * 0.84, 0.35 * tau, ltilt0, lroll0, 0.143 * lr0, legacyFade * 0.55, false);
-                    RenderAxialBeam(lx0 + camOx, ly0 + camOy, H * 0.55, lroll0, legacyFade * 0.60, liveT, q);
+                    Glow(cxL, cyL, pose.CrownW * 0.95, pose.CrownH * 0.72, 0xFFDC82, entryFlash * 0.85);
+                    Glow(cxL, cyL, pose.CrownW * 0.45, pose.CrownH * 0.40, 0xFFF9E4, entryFlash * 0.96);
                 }
-
-                // 1) Back-half of the 3 carved perspective gates (BEHIND the Fire Lotus!)
-                bool wroteBackOcc;
-                _tripleGate.RenderGatesHalf(_light, _shardAlpha, W, H, vSec, liveT, camOx, camOy, q, false, out wroteBackOcc);
-                if (wroteBackOcc) _hasShardAlpha = true;
-
-                // 2) THE SINGLE FIRE LOTUS ENTITY travelling through all 3 gates & smoothly pitching into exact seated side-view crown!
-                double lx = pose.CenterX + camOx;
-                double ly = pose.CenterY + camOy;
-                double lr = pose.Radius;
-                double sideCross = S(0.45, 0.96, pose.SideViewBlend);
-                double aerialAlpha = 1.0 - sideCross;
-
-                if (aerialAlpha > 0.01)
+                if (sideAlpha > 0.01)
                 {
                     if (q < 2)
                     {
-                        Glow(lx, ly, Math.Min(W, lr * 2.0), Math.Min(H, lr * 1.35), 0x823511, 0.42 * aerialAlpha);
-                        Plane(BtthPolarArt.Blue, lx, ly, lr * 1.50, -liveT * 0.72, pose.Tilt, pose.Roll, -lr * 0.03, 0.48 * aerialAlpha, false);
+                        // Soft cyan-left / molten-gold-center / crimson-right volumetric fire aura hugging the side-profile lotus
+                        Glow(cxL - pose.CrownW * 0.28, cyL - pose.CrownH * 0.36, pose.CrownW * 0.48, pose.CrownH * 0.55, 0x24C8FF, 0.34 * sideAlpha);
+                        Glow(cxL + pose.CrownW * 0.28, cyL - pose.CrownH * 0.36, pose.CrownW * 0.48, pose.CrownH * 0.55, 0xFF5624, 0.34 * sideAlpha);
+                        Glow(cxL, cyL - pose.CrownH * 0.18, pose.CrownW * 0.58, pose.CrownH * 0.46, 0xFFA238, 0.52 * sideAlpha);
                     }
-                    // Retain our exquisite Sigil aura + full Rose/Gold/Ice/Seal volumetric lotus bloom through all 3 gates!
-                    Plane(BtthPolarArt.Sigil, lx, ly, lr * 1.12, -0.25 * liveT, pose.Tilt, pose.Roll, -0.02 * lr, 0.48 * aerialAlpha, false);
-                    Plane(BtthPolarArt.Rose, lx, ly, lr * 1.04, pose.Angle, pose.Tilt, pose.Roll, -0.008 * lr, aerialAlpha * 0.96, true);
-                    Plane(BtthPolarArt.Gold, lx, ly, lr * 0.78, pose.Angle + 0.2618, pose.Tilt, pose.Roll, 0.026 * lr, aerialAlpha * 0.95, true);
-                    Plane(BtthPolarArt.Ice, lx, ly, lr * 0.48, -pose.Angle * 1.15, pose.Tilt, pose.Roll, 0.055 * lr, aerialAlpha * 0.88, true);
-                    Plane(BtthPolarArt.Seal, lx, ly, lr * 0.24, pose.Angle * 0.65, pose.Tilt, pose.Roll, 0.088 * lr, aerialAlpha * 0.95, true);
-                    Glow(lx, ly, lr * 0.34, lr * 0.28, 0xFFB84C, 0.56 * aerialAlpha);
-                    Glow(lx, ly, lr * 0.18, lr * 0.18, 0xFFF6DC, 0.94 * aerialAlpha);
-                }
-
-                // Exact same cached side-view volumetric lotus blends smoothly onto the moving calyx before landing!
-                if (sideCross > 0.01)
-                {
-                    if (_tripleGate.StampSeatedCrownIntoBuffer(_light, _shardAlpha, W, H, pose, camOx, camOy, sideCross))
+                    if (_tripleGate.StampSideProfileFireLotus(_light, _shardAlpha, W, H, pose, camOx, camOy, sideAlpha, liveT))
                     {
                         _hasShardAlpha = true;
                     }
-                    // Warm golden calyx glow matching Dock contact halo (fades cleanly as Dock takes over!)
-                    Glow(pose.CalyxX + camOx, pose.CalyxY + camOy, pose.CrownW * 0.34, pose.CrownH * 0.24, 0xFFD073, 0.36 * sideCross);
+                    Glow(cxL, cyL, pose.CrownW * 0.32, pose.CrownH * 0.22, 0xFFE292, 0.48 * sideAlpha);
                 }
 
-                // 3) Front-half of the 3 carved perspective gates (IN FRONT OF trailing petals -> true 3D portal traversal!)
-                bool wroteFrontOcc;
-                _tripleGate.RenderGatesHalf(_light, _shardAlpha, W, H, vSec, liveT, camOx, camOy, q, true, out wroteFrontOcc);
-                if (wroteFrontOcc) _hasShardAlpha = true;
+                // 5) FRONT PASS of 6 3D helical spiraling golden & cyan flame ribbons sweeping IN FRONT OF lotus & pillar!
+                LastActiveParticleCount += _tripleGate.RenderHelicalFlameRibbons(_light, W, H, vSec, liveT, pose, camOx, camOy, q, true);
 
-                // 4) Independent expanding wavefronts + arc sparks from each crossed gate!
+                // 6) FRONT HALVES of all 3 high-res 768x768 horizontal celestial mandala arrays (SWEEPING IN FRONT OF lotus & pillar -> true 3D piercing!)
+                RenderCelestialArrayHalfPass(vSec, liveT, camOx, camOy, q, +1);
+
+                // 7) 3D tilted horizontal perspective shockwaves erupting radially in each pierced array's plane + arc sparks!
+                Stopwatch wSw = Stopwatch.StartNew();
                 LastActiveParticleCount += _tripleGate.RenderGateWavefronts(_light, W, H, vSec, liveT, camOx, camOy, q);
+                _accumWaveMs += wSw.Elapsed.TotalMilliseconds;
 
-                // 5) Same-trajectory wake tail (<= 0.20s historical sampling, fading cleanly in final 120ms!)
-                LastActiveParticleCount += _tripleGate.RenderTrajectoryWake(_light, W, H, vSec, liveT, camOx, camOy, q, _rnd);
-
-                // Subtle ambient embers around the travelling lotus
-                double dustFade = 1.0 - S(BtthTripleGateFx.ArriveVSec - 0.30, BtthTripleGateFx.ArriveVSec, vSec);
+                // 8) Rising molten-gold & cyan ambient embers around the descending side-profile Fire Lotus
+                double dustFade = 1.0 - S(BtthTripleGateFx.ArriveVSec - 0.28, BtthTripleGateFx.ArriveVSec, vSec);
                 if (dustFade > 0.02)
                 {
-                    int dustN = (q == 0) ? 180 : ((q == 1) ? 110 : 52);
-                    RenderDust(liveT, lx, ly, Math.Min(0.42 * H, lr * 1.45), dustFade * 0.72, false, dustN, 0.10 * H, q);
+                    int dustN = (q == 0) ? 160 : ((q == 1) ? 96 : 44);
+                    RenderDust(liveT, cxL, cyL - pose.CrownH * 0.35, Math.Min(0.42 * H, pose.CrownW * 0.95), dustFade * 0.72, false, dustN, 0.11 * H, q);
                 }
                 return;
             }

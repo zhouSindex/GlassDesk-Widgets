@@ -6,9 +6,8 @@ using System.Windows.Media.Imaging;
 namespace GlassDesk
 {
     /// <summary>
-    /// Shared per-frame Fire Lotus pose sampled identically by the lotus renderer,
-    /// back/front triple-gate occlusion splitter, wake comet resampler, and landing handoff.
-    /// All coordinates are in stage buffer pixels (W x H).
+    /// Shared per-frame side-profile Fire Lotus pose sampled identically by the high-res volumetric lotus renderer,
+    /// 3D half-plane celestial array depth splitter, blazing axial flame pillar, helical ribbons, and exact Dock handoff.
     /// </summary>
     public struct BtthLotusPose
     {
@@ -24,12 +23,12 @@ namespace GlassDesk
         public double Angle;
         public double Tilt;
         public double Roll;
-        public double SideViewBlend; // 0 = full 3D aerial lotus, 1 = seated side-profile crown
+        public double SideViewBlend; // 1.0 = full volumetric side-profile Fire Lotus
         public double Speed;
     }
 
     /// <summary>
-    /// Per-stage frame timing breakdown for performance profiling (Section 09 &amp; 12).
+    /// Per-stage frame timing breakdown for performance profiling.
     /// </summary>
     public struct BtthFrameTimingStats
     {
@@ -45,20 +44,22 @@ namespace GlassDesk
     }
 
     /// <summary>
-    /// Triple Seal Gates (三重焰门法阵), C1 piecewise cubic Hermite homing trajectory,
-    /// log-diameter progressive shrinking (0.72 -> 0.46 -> 0.28 D0 -> exact Dock crown),
-    /// back/front signed-depth portal occlusion, independent per-gate expanding wavefronts,
-    /// and seamless 100ms side-view calyx landing handoff (v = 2.82s .. 6.40s).
-    /// Preserves the existing exquisite BtthPolarArt.Sigil double-disc sequence at v = 0..2.82s untouched.
+    /// Reference-video cinema Triple Celestial Array descent engine (v = 2.82s .. 5.80s):
+    /// - Drives 3 colossal high-res polar-baked horizontal celestial mandala arrays (Cyan-Gold -> Violet-Gold -> Crimson-Gold)
+    ///   stacked along the oblique descending axis straight into the Dock's original lotus seat (destX, destY).
+    /// - Descending hero is a high-resolution volumetric SIDE-PROFILE Fire Lotus (matching the Docked Fire Lotus 1:1!),
+    ///   wrapped in a blazing golden axial spear-beam and 3D helical spiraling golden/cyan energy ribbons.
+    /// - Piercing Array 3 directly above the Dock glides the Fire Lotus cleanly straight onto its original Docked calyx!
+    /// - Shares the scanline-split annular LUT shockwave rasterizer (RenderFastAnnularWave) with Wait/Click shockwaves.
     /// </summary>
     public sealed class BtthTripleGateFx
     {
         public const double EntryVSec = 2.82;
         public const double Gate1VSec = 3.24;
-        public const double Gate2VSec = 3.86;
-        public const double Gate3VSec = 4.56;
-        public const double ArriveVSec = 6.30;
-        public const double HandoffEndVSec = 6.40;
+        public const double Gate2VSec = 4.05;
+        public const double Gate3VSec = 4.95;
+        public const double ArriveVSec = 5.70;
+        public const double HandoffEndVSec = 5.80;
 
         public const int GateCount = 3;
         private const double PI = Math.PI;
@@ -66,15 +67,12 @@ namespace GlassDesk
 
         private static readonly double[] GateNominalV = new double[] { Gate1VSec, Gate2VSec, Gate3VSec };
         private static readonly double[] GateTargetRelD = new double[] { 0.72, 0.46, 0.28 };
-        private static readonly double[] GateAspect = new double[] { 0.46, 0.43, 0.40 };
-        private static readonly double[] GateApertureMul = new double[] { 1.18, 1.16, 1.14 };
-        private static readonly double[] WaveLifeSec = new double[] { 1.60, 1.15, 0.76 };
-        private static readonly double[] WaveSpreadH = new double[] { 0.43, 0.35, 0.27 };
-        private static readonly double[] WaveThickH = new double[] { 0.026, 0.018, 0.011 };
-        private static readonly double[] WavePeakAlpha = new double[] { 0.56, 0.58, 0.62 };
-        private static readonly int[] GatePrimaryRgb = new int[] { 0x1CE4FF, 0x9B6BFF, 0xFF4C22 };
-        private static readonly int[] GateRimGoldRgb = new int[] { 0xFFD678, 0xF5C468, 0xFFE69A };
-        private static readonly int[] GateSectionCount = new int[] { 12, 16, 8 };
+        private static readonly double[] WaveLifeSec = new double[] { 1.55, 1.25, 0.92 };
+        private static readonly double[] WaveSpreadH = new double[] { 0.56, 0.48, 0.42 };
+        private static readonly double[] WaveThickH = new double[] { 0.026, 0.020, 0.015 };
+        private static readonly double[] WavePeakAlpha = new double[] { 0.88, 0.90, 0.96 };
+        private static readonly int[] GatePrimaryRgb = new int[] { 0x20E4FF, 0xA876FF, 0xFF5624 };
+        private static readonly int[] GateCrestRgb = new int[] { 0xE2F8FF, 0xF0DAFF, 0xFFF6D6 };
 
         // Precomputed 512-entry radial Gaussian & 256-entry azimuthal LUTs for fast zero-Math.Exp wavefront rasterization
         private static readonly float[] WaveCrestLut = new float[512];
@@ -101,7 +99,18 @@ namespace GlassDesk
             }
         }
 
-        // Session trajectory & gate state
+        // High-resolution master side-profile volumetric Fire Lotus (shared static read-only bake so even 2.5x aerial scale is razor-sharp!)
+        private static readonly object MasterCrownLock = new object();
+        private static int[] _masterCrownBgra;
+        private static int _masterBmpW;
+        private static int _masterBmpH;
+        private static double _masterCrownW = 360.0;
+        private static double _masterCrownH = 156.0;
+        private static double _masterPadX;
+        private static double _masterPadTop;
+        private static double _masterPadBot;
+
+        // Session trajectory & array state
         private bool _initialized = false;
         private int _W = 1152;
         private int _H = 648;
@@ -112,55 +121,36 @@ namespace GlassDesk
         private double _targetCrownW = 116.0;
         private double _targetCrownH = 48.0;
 
-        // 5 Hermite knots: [0]=Entry(2.82), [1]=G1(3.24), [2]=G2(3.86), [3]=G3(4.56), [4]=Arrive(6.30)
+        // 5 Hermite knots: [0]=Entry(2.82), [1]=Array1(3.24), [2]=Array2(4.05), [3]=Array3(4.95), [4]=Arrive(5.70)
         private readonly double[] _kx = new double[5];
         private readonly double[] _ky = new double[5];
         private readonly double[] _kvx = new double[5];
         private readonly double[] _kvy = new double[5];
         private readonly double[] _kt = new double[] { EntryVSec, Gate1VSec, Gate2VSec, Gate3VSec, ArriveVSec };
 
-        // Dynamic post-Gate-3 replan state when user drags Dock mid-flight
+        // Dynamic post-Array-3 replan state when user drags Dock mid-flight
         private bool _replanActive = false;
         private double _replanStartV = Gate3VSec;
         private double _replanP0x, _replanP0y, _replanV0x, _replanV0y;
 
-        // Gate geometry & once-per-session crossing records
+        // 3 Horizontal Celestial Array geometry & once-per-session piercing records
         private readonly double[] _gateNx = new double[GateCount];
         private readonly double[] _gateNy = new double[GateCount];
         private readonly double[] _gateRad = new double[GateCount];
-        private readonly double[] _gateTiltAng = new double[GateCount];
+        private readonly double[] _gateTilt = new double[GateCount];
+        private readonly double[] _gateRoll = new double[GateCount];
         private readonly bool[] _gateHit = new bool[GateCount];
         private readonly double[] _gateHitV = new double[] { -1.0, -1.0, -1.0 };
         private double _lastSampledV = -1.0;
 
-        // Cached side-view docked crown pixel array for seamless final-100ms same-surface blend
-        private int[] _cachedCrownBgra;
-        private int _cachedCrownBmpW;
-        private int _cachedCrownBmpH;
-        private double _cachedCrownPadX;
-        private double _cachedCrownPadTop;
-        private double _cachedCrownPadBot;
-        private double _cachedForW = -1.0;
-        private double _cachedForH = -1.0;
-
         public bool IsInitialized { get { return _initialized; } }
-        public double EntryDiameter { get { return _d0; } }
-        public double TargetCrownW { get { return _targetCrownW; } }
-        public double TargetCrownH { get { return _targetCrownH; } }
-        public double PostGate3Distance
-        {
-            get
-            {
-                double dx = _kx[4] - _kx[3];
-                double dy = _ky[4] - _ky[3];
-                return Math.Sqrt(dx * dx + dy * dy);
-            }
-        }
 
         public bool IsGateHit(int idx) { return (idx >= 0 && idx < GateCount) && _gateHit[idx]; }
         public double GetGateHitTime(int idx) { return (idx >= 0 && idx < GateCount) ? _gateHitV[idx] : -1.0; }
         public Point GetGateCenter(int idx) { return (idx >= 0 && idx < GateCount) ? new Point(_kx[idx + 1], _ky[idx + 1]) : new Point(0, 0); }
         public double GetGateRadius(int idx) { return (idx >= 0 && idx < GateCount) ? _gateRad[idx] : 0.0; }
+        public double GetGateTilt(int idx) { return (idx >= 0 && idx < GateCount) ? _gateTilt[idx] : 1.15; }
+        public double GetGateRoll(int idx) { return (idx >= 0 && idx < GateCount) ? _gateRoll[idx] : 0.0; }
         public int HitGateCount
         {
             get
@@ -223,8 +213,8 @@ namespace GlassDesk
         }
 
         /// <summary>
-        /// Initializes the 3-gate corridor &amp; C1 Hermite trajectory from exact v=2.82s upstream pose &amp; velocity
-        /// to the real Dock top-center calyx anchor (destX, destY) and real cached crown dimensions.
+        /// Initializes the 3 colossal horizontal celestial arrays &amp; C1 Hermite descent directly into (destX, destY)
+        /// so piercing Array 3 lands the side-profile Fire Lotus directly onto its original Docked lotus seat!
         /// </summary>
         public void InitializeFromEntry(
             int W, int H,
@@ -255,13 +245,11 @@ namespace GlassDesk
                 _gateHitV[i] = -1.0;
             }
 
-            BuildCorridorAndTangents();
+            BuildAxialDescentCorridor();
             _initialized = true;
         }
 
-        private double _corridorDirX = 1.0;
-
-        private void BuildCorridorAndTangents()
+        private void BuildAxialDescentCorridor()
         {
             double dx = _destX - _p0x;
             double dy = _destY - _p0y;
@@ -269,64 +257,58 @@ namespace GlassDesk
             double dirX = (dist > 1.0) ? (dx / dist) : 0.0;
             double dirY = (dist > 1.0) ? (dy / dist) : 1.0;
 
-            // Sweep direction: left-to-right triad matching 三重焰门莲舞.png (auto-mirrors if Dock sits far right!)
-            double sweepDir = (_destX > _W * 0.68) ? -1.0 : 1.0;
-            _corridorDirX = sweepDir;
+            // Subtle cinema roll (matches reference video's heroic slightly-angled sky perspective!)
+            double axisRoll = Math.Max(-0.18, Math.Min(0.18, -Math.Atan2(dx, Math.Max(40.0, Math.Abs(dy))) * 0.45));
+            double gentleBow = (Math.Abs(dx) < _W * 0.08) ? (_W * 0.022) : 0.0;
 
             _kx[0] = _p0x;
             _ky[0] = _p0y;
             _kx[4] = _destX;
             _ky[4] = _destY;
 
-            // Three cleanly separated 3D perspective gates stepping monotonically away from P0 so:
-            // - All 3 gates are 100% distinct & countable side-by-side with zero overlap and zero edge clipping
-            // - Post-Gate-3 return curve always has >= 0.22*H visible scenic homing flight to real Dock anchor A!
-            double[] stepXFrac = new double[] { 0.075, 0.235, 0.375 };
-            double[] targetYFrac = new double[] { 0.39, 0.45, 0.52 };
-            double[] maxRadH = new double[] { 0.245, 0.185, 0.135 };
+            // Three grand horizontal celestial arrays descending directly along the axis straight into the Dock seat:
+            // - Array 1 (High Sky): spans majestically across the upper sky (like reference video Row 3!)
+            // - Array 2 (Mid Sky): colossal mid-sky Violet-Gold celestial mandala
+            // - Array 3 (Dock-Cradle): right over Dock lotus seat -> piercing it lands cleanly onto original Dock seat!
+            double[] fracs = new double[] { 0.12, 0.48, 0.84 };
+            double[] radiiH = new double[] { 0.47, 0.36, 0.28 };
+            double[] tilts = new double[] { 1.15, 1.18, 1.21 };
+            // Smoothly unwind Act 2A's heroic sky roll (-0.18 rad) -> Array 1 (-0.11) -> Array 2 (-0.05) -> Array 3 (0.0 level with Dock!)
+            double[] rolls = new double[] { -0.11, -0.05, 0.0 };
 
             for (int i = 0; i < GateCount; i++)
             {
-                if (_gateHit[i]) continue; // Never move already-crossed gates on live target update!
+                if (_gateHit[i]) continue;
+                double f = fracs[i];
+                double gx = _p0x + dx * f + gentleBow * Math.Sin(PI * f);
+                double gy = _p0y + dy * f;
 
-                double gx = _p0x + sweepDir * (_W * stepXFrac[i]);
-                double gy = _H * targetYFrac[i];
-                if (_destY < _H * 0.35)
-                {
-                    // Top-docked conveyor: drop gate triad slightly lower so final swoop arcs gracefully UP to top Dock!
-                    gy = _H * (0.56 - 0.04 * i);
-                }
-
-                // Keep gates cleanly inside visible stage with safe margins so finials never clip!
-                gx = Math.Max(_W * 0.12, Math.Min(_W * 0.88, gx));
-                gy = Math.Max(_H * 0.24, Math.Min(_H * 0.72, gy));
-
-                // Ensure Gate 3 retains >= 0.22*H visible flight distance to real Dock anchor A!
+                // Ensure Array 3 sits cleanly right above (or below if top-docked) the Dock lotus seat with >= 0.08*H glide!
                 if (i == 2)
                 {
                     double remDx = _destX - gx;
                     double remDy = _destY - gy;
                     double remD = Math.Sqrt(remDx * remDx + remDy * remDy);
-                    double minRem = _H * 0.22;
+                    double minRem = Math.Max(_H * 0.09, _targetCrownH * 0.85);
                     if (remD < minRem)
                     {
-                        double pushX = (remD > 1.0) ? (-remDx / remD) : sweepDir * 0.65;
-                        double pushY = (remD > 1.0) ? (-remDy / remD) : -0.76;
-                        if (_destY > _H * 0.5) pushY = Math.Min(pushY, -0.65);
-                        double plen = Math.Sqrt(pushX * pushX + pushY * pushY);
-                        gx = Math.Max(_W * 0.13, Math.Min(_W * 0.87, _destX + (pushX / plen) * minRem));
-                        gy = Math.Max(_H * 0.22, Math.Min(_H * 0.72, _destY + (pushY / plen) * minRem));
+                        double pushY = (_destY >= _H * 0.45) ? -1.0 : 1.0;
+                        gx = _destX;
+                        gy = Math.Max(_H * 0.14, Math.Min(_H * 0.86, _destY + pushY * minRem));
                     }
                 }
 
-                _kx[i + 1] = gx;
-                _ky[i + 1] = gy;
+                _kx[i + 1] = Math.Max(_W * 0.14, Math.Min(_W * 0.86, gx));
+                _ky[i + 1] = Math.Max(_H * 0.14, Math.Min(_H * 0.88, gy));
+                _gateRad[i] = Math.Max(_targetCrownW * (1.58 - 0.18 * i), _H * radiiH[i]);
+                _gateTilt[i] = tilts[i];
+                _gateRoll[i] = rolls[i] + axisRoll * (0.45 - 0.15 * i);
             }
 
-            // Compute C1 continuous Hermite tangents at all 5 knots
+            // Compute C1 continuous Hermite tangents along all 5 knots (zero terminal speed V_dock = 0 at A!)
             _kvx[0] = _v0x;
             _kvy[0] = _v0y;
-            _kvx[4] = 0.0; // Stationary Dock target velocity (V_dock = 0)
+            _kvx[4] = 0.0;
             _kvy[4] = 0.0;
 
             for (int k = 1; k <= 3; k++)
@@ -341,59 +323,41 @@ namespace GlassDesk
                 double vx = (dtNext * chordPrevX + dtPrev * chordNextX) / (dtPrev + dtNext);
                 double vy = (dtNext * chordPrevY + dtPrev * chordNextY) / (dtPrev + dtNext);
 
-                // Gate 3 exits with gentle forward-downward arc momentum before sweeping gracefully back to Dock
-                if (k == 3)
+                // Clamp tangent gently so descent stays authoritative without backward overshoot
+                double nx = _kx[k + 1] - _kx[k];
+                double ny = _ky[k + 1] - _ky[k];
+                double nLen = Math.Sqrt(nx * nx + ny * ny);
+                if (nLen > 1.0)
                 {
-                    vx = chordPrevX * 0.35 + chordNextX * 0.65;
-                    vy = chordPrevY * 0.30 + chordNextY * 0.70;
-                }
-                else
-                {
-                    double nx = _kx[k + 1] - _kx[k];
-                    double ny = _ky[k + 1] - _ky[k];
-                    double nLen = Math.Sqrt(nx * nx + ny * ny);
-                    if (nLen > 1.0)
+                    double ux = nx / nLen, uy = ny / nLen;
+                    double proj = vx * ux + vy * uy;
+                    double minProj = (nLen / dtNext) * 0.45;
+                    if (proj < minProj)
                     {
-                        double ux = nx / nLen, uy = ny / nLen;
-                        double proj = vx * ux + vy * uy;
-                        double minProj = (nLen / dtNext) * 0.48;
-                        if (proj < minProj)
-                        {
-                            vx += (minProj - proj) * ux;
-                            vy += (minProj - proj) * uy;
-                        }
-                        double maxSpd = Math.Max(nLen / dtNext, Math.Sqrt(chordPrevX * chordPrevX + chordPrevY * chordPrevY)) * 1.38;
-                        double spd = Math.Sqrt(vx * vx + vy * vy);
-                        if (spd > maxSpd && spd > 1e-4)
-                        {
-                            double s = maxSpd / spd;
-                            vx *= s;
-                            vy *= s;
-                        }
+                        vx += (minProj - proj) * ux;
+                        vy += (minProj - proj) * uy;
+                    }
+                    double maxSpd = Math.Max(nLen / dtNext, Math.Sqrt(chordPrevX * chordPrevX + chordPrevY * chordPrevY)) * 1.35;
+                    double spd = Math.Sqrt(vx * vx + vy * vy);
+                    if (spd > maxSpd && spd > 1e-4)
+                    {
+                        double s = maxSpd / spd;
+                        vx *= s;
+                        vy *= s;
                     }
                 }
                 _kvx[k] = vx;
                 _kvy[k] = vy;
 
-                // Gate plane normal follows forward crossing vector (ensuring strict signed-distance crossing!)
                 int gi = k - 1;
                 double inDx = _kx[k] - _kx[k - 1];
                 double inDy = _ky[k] - _ky[k - 1];
                 double inLen = Math.Sqrt(inDx * inDx + inDy * inDy);
                 _gateNx[gi] = (inLen > 1e-4) ? (inDx / inLen) : dirX;
                 _gateNy[gi] = (inLen > 1e-4) ? (inDy / inLen) : dirY;
-                _gateTiltAng[gi] = Math.Atan2(_gateNy[gi], _gateNx[gi]);
-
-                // Inner clear aperture = 1.18 / 1.16 / 1.14 x lotus radius at crossing, capped cleanly inside screen height!
-                double midDia = EvalDiameterAtV(GateNominalV[gi]);
-                _gateRad[gi] = Math.Min(_H * maxRadH[gi], Math.Max(26.0, (midDia * 0.5) * GateApertureMul[gi]));
             }
         }
 
-        /// <summary>
-        /// Dynamically updates live Dock anchor during flight without rewinding crossed gates.
-        /// If the Dock moved after Gate 3, cleanly replans the remaining Hermite arc from current (pos, vel).
-        /// </summary>
         public void UpdateLiveTarget(double currentV, double destX, double destY, double targetCrownW, double targetCrownH)
         {
             if (!_initialized) return;
@@ -408,7 +372,6 @@ namespace GlassDesk
 
             if (currentV > Gate3VSec && currentV < ArriveVSec - 0.04)
             {
-                // Capture current exact live pose & velocity, then replan smooth Hermite from currentV -> ArriveVSec!
                 double cx, cy, cvx, cvy;
                 EvalCalyxPosVelRaw(currentV, out cx, out cy, out cvx, out cvy);
                 _destX = destX;
@@ -438,61 +401,32 @@ namespace GlassDesk
             {
                 _destX = destX;
                 _destY = destY;
-                BuildCorridorAndTangents();
+                BuildAxialDescentCorridor();
             }
         }
 
         /// <summary>
-        /// Smooth log-diameter progressive shrink across the 3 gates:
-        /// 1.00*D0 -> 0.72*D0 (Gate 1 [3.12..3.36]) -> 0.46*D0 (Gate 2 [3.74..3.98]) -> 0.28*D0 (Gate 3 [4.44..4.68])
-        /// -> smooth C1 Hermite log-transition down to exact Dock targetCrownW at v=6.30s.
-        /// Never multiplies cumulatively; never clamps prematurely at Gate 3!
+        /// Smooth log-diameter progressive shrink across the 3 celestial arrays:
+        /// 1.00*D0 -> 0.72*D0 (Array 1) -> 0.46*D0 (Array 2) -> 0.28*D0 (Array 3) -> exact Dock targetCrownW at ArriveVSec.
         /// </summary>
         public double EvalDiameterAtV(double v)
         {
             double l0 = Math.Log(_d0);
-            double l1 = Math.Log(_d0 * GateTargetRelD[0]); // 0.72 * D0
-            double l2 = Math.Log(_d0 * GateTargetRelD[1]); // 0.46 * D0
-            double l3 = Math.Log(_d0 * GateTargetRelD[2]); // 0.28 * D0
+            double l1 = Math.Log(_d0 * GateTargetRelD[0]);
+            double l2 = Math.Log(_d0 * GateTargetRelD[1]);
+            double l3 = Math.Log(_d0 * GateTargetRelD[2]);
             double lEnd = Math.Log(Math.Max(20.0, _targetCrownW));
 
             double logD;
-            if (v <= Gate1VSec - 0.12)
-            {
-                logD = l0;
-            }
-            else if (v <= Gate1VSec + 0.12)
-            {
-                double u = Smooth(Gate1VSec - 0.12, Gate1VSec + 0.12, v);
-                logD = l0 + (l1 - l0) * u;
-            }
-            else if (v <= Gate2VSec - 0.12)
-            {
-                logD = l1;
-            }
-            else if (v <= Gate2VSec + 0.12)
-            {
-                double u = Smooth(Gate2VSec - 0.12, Gate2VSec + 0.12, v);
-                logD = l1 + (l2 - l1) * u;
-            }
-            else if (v <= Gate3VSec - 0.12)
-            {
-                logD = l2;
-            }
-            else if (v <= Gate3VSec + 0.12)
-            {
-                double u = Smooth(Gate3VSec - 0.12, Gate3VSec + 0.12, v);
-                logD = l2 + (l3 - l2) * u;
-            }
-            else if (v < ArriveVSec)
-            {
-                double u = Smooth(Gate3VSec + 0.12, ArriveVSec, v);
-                logD = l3 + (lEnd - l3) * u;
-            }
-            else
-            {
-                logD = lEnd;
-            }
+            if (v <= Gate1VSec - 0.12) logD = l0;
+            else if (v <= Gate1VSec + 0.12) logD = l0 + (l1 - l0) * Smooth(Gate1VSec - 0.12, Gate1VSec + 0.12, v);
+            else if (v <= Gate2VSec - 0.12) logD = l1;
+            else if (v <= Gate2VSec + 0.12) logD = l1 + (l2 - l1) * Smooth(Gate2VSec - 0.12, Gate2VSec + 0.12, v);
+            else if (v <= Gate3VSec - 0.12) logD = l2;
+            else if (v <= Gate3VSec + 0.12) logD = l2 + (l3 - l2) * Smooth(Gate3VSec - 0.12, Gate3VSec + 0.12, v);
+            else if (v < ArriveVSec) logD = l3 + (lEnd - l3) * Smooth(Gate3VSec + 0.12, ArriveVSec, v);
+            else logD = lEnd;
+
             return Math.Exp(logD);
         }
 
@@ -524,16 +458,8 @@ namespace GlassDesk
 
         private void EvalCalyxPosVelRaw(double v, out double x, out double y, out double vx, out double vy)
         {
-            if (v <= EntryVSec)
-            {
-                x = _kx[0]; y = _ky[0]; vx = _kvx[0]; vy = _kvy[0];
-                return;
-            }
-            if (v >= ArriveVSec)
-            {
-                x = _kx[4]; y = _ky[4]; vx = 0.0; vy = 0.0;
-                return;
-            }
+            if (v <= EntryVSec) { x = _kx[0]; y = _ky[0]; vx = _kvx[0]; vy = _kvy[0]; return; }
+            if (v >= ArriveVSec) { x = _kx[4]; y = _ky[4]; vx = 0.0; vy = 0.0; return; }
             if (_replanActive && v >= _replanStartV)
             {
                 double dt = Math.Max(0.02, ArriveVSec - _replanStartV);
@@ -541,12 +467,8 @@ namespace GlassDesk
                 EvalHermiteSegment(_replanP0x, _replanP0y, _replanV0x, _replanV0y, _kx[4], _ky[4], 0.0, 0.0, dt, u, out x, out y, out vx, out vy);
                 return;
             }
-
             int seg = 0;
-            for (int i = 0; i < 4; i++)
-            {
-                if (v >= _kt[i]) seg = i;
-            }
+            for (int i = 0; i < 4; i++) if (v >= _kt[i]) seg = i;
             double segDt = Math.Max(0.01, _kt[seg + 1] - _kt[seg]);
             double segU = Clamp01((v - _kt[seg]) / segDt);
             EvalHermiteSegment(
@@ -556,8 +478,8 @@ namespace GlassDesk
         }
 
         /// <summary>
-        /// Evaluates the shared Fire Lotus pose at click-relative time v in [2.82..6.40].
-        /// Pure deterministic math — safe to call for historical wake resampling or telemetry checks!
+        /// Evaluates the shared SIDE-PROFILE Fire Lotus pose at click-relative time v in [2.82..5.80].
+        /// Uses true side-profile crown proportions throughout the triple-array descent so it never looks like a flat top-down disc!
         /// </summary>
         public BtthLotusPose SamplePose(double v)
         {
@@ -566,70 +488,57 @@ namespace GlassDesk
             EvalCalyxPosVelRaw(v, out cx, out cy, out vx, out vy);
 
             double dia = EvalDiameterAtV(v);
-            double rad = dia * 0.5;
-            double sideBlend = Smooth(Gate3VSec + 0.10, ArriveVSec, v);
-
-            // Smoothly transition crown height aspect from circular 3D lotus (1.0) -> seated 2.4:1 side-view crown!
             double dockedAspect = _targetCrownH / Math.Max(1.0, _targetCrownW);
-            double curAspect = 1.0 + (dockedAspect - 1.0) * sideBlend;
-            double cw = dia;
-            double ch = Math.Max(10.0, dia * curAspect);
+            // Smooth visual width from heroic side-view lotus (~2.05x target at Array 1 -> 1.45x at Array 2 -> 1.15x at Array 3 -> 1.00x exact Dock crown!)
+            double w1 = Math.Max(_targetCrownW * 1.95, _H * 0.34);
+            double w2 = Math.Max(_targetCrownW * 1.48, _H * 0.25);
+            double w3 = Math.Max(_targetCrownW * 1.16, _H * 0.19);
+            double sideW;
+            if (v <= Gate1VSec) sideW = w1;
+            else if (v <= Gate2VSec) sideW = w1 + (w2 - w1) * Smooth(Gate1VSec, Gate2VSec, v);
+            else if (v <= Gate3VSec) sideW = w2 + (w3 - w2) * Smooth(Gate2VSec, Gate3VSec, v);
+            else if (v < ArriveVSec) sideW = w3 + (_targetCrownW - w3) * Smooth(Gate3VSec, ArriveVSec, v);
+            else sideW = _targetCrownW;
 
-            // Calyx point lands EXACTLY on A=(destX, destY); lotus center rises smoothly above calyx as it pitches upright!
-            double calyxOffset = ch * 0.48 * sideBlend;
+            double sideH = Math.Max(12.0, sideW * dockedAspect);
+            double sideBlend = Smooth(EntryVSec, EntryVSec + 0.28, v);
+
             p.CalyxX = cx;
             p.CalyxY = cy;
             p.CenterX = cx;
-            p.CenterY = cy - calyxOffset;
+            p.CenterY = cy - sideH * 0.46;
             p.Vx = vx;
             p.Vy = vy;
-            p.Radius = rad;
-            p.CrownW = cw;
-            p.CrownH = ch;
+            p.Radius = dia * 0.5;
+            p.CrownW = sideW;
+            p.CrownH = sideH;
             p.SideViewBlend = sideBlend;
             p.Speed = Math.Sqrt(vx * vx + vy * vy);
-
-            // Continuous spin angle + quick pitch relaxation from flat entry disc into lush 3D lotus bloom through all 3 gates!
-            double settle = Smooth(Gate3VSec, ArriveVSec, v);
-            double bloomPitch = Smooth(EntryVSec, Gate1VSec + 0.08, v);
-            p.Angle = _entryAngle + (v - EntryVSec) * 0.92 * (1.0 - 0.65 * settle);
-            double midTilt = 0.42 * (1.0 - settle);
-            p.Tilt = _entryTilt * (1.0 - bloomPitch) + midTilt * bloomPitch;
-            p.Roll = _entryRoll * (1.0 - Smooth(EntryVSec, Gate2VSec, v));
+            p.Angle = _entryAngle + (v - EntryVSec) * 0.65;
+            p.Tilt = 1.16;
+            p.Roll = _entryRoll * (1.0 - Smooth(EntryVSec, ArriveVSec, v));
             return p;
         }
 
-        /// <summary>
-        /// Advances per-session monotonic signed-distance gate crossing detection between prevV and curV.
-        /// Guarantees strict 1->2->3 ordering, once-only firing per gate, and multi-gate catchup if frames drop!
-        /// </summary>
         public void AdvanceGateCrossings(double curV)
         {
             if (!_initialized) return;
             double prevV = (_lastSampledV < EntryVSec) ? EntryVSec : _lastSampledV;
-            if (curV < prevV)
-            {
-                _lastSampledV = curV;
-                return;
-            }
+            if (curV < prevV) { _lastSampledV = curV; return; }
 
             for (int i = 0; i < GateCount; i++)
             {
                 if (_gateHit[i]) continue;
-                // Enforce strict 1 -> 2 -> 3 order
                 if (i > 0 && !_gateHit[i - 1]) break;
 
                 double sdPrev = SignedDistToGate(i, prevV);
                 double sdCur = SignedDistToGate(i, curV);
-
                 if ((sdPrev <= 0.0 && sdCur > 0.0) || curV >= GateNominalV[i])
                 {
-                    // Exact crossing time via 8-iteration bisection on [prevV, curV]
-                    double lo = prevV;
-                    double hi = curV;
+                    double lo = prevV, hi = curV;
                     if (sdPrev <= 0.0 && sdCur > 0.0)
                     {
-                        for (int b = 0; b < 8; b++)
+                        for (int it = 0; it < 8; it++)
                         {
                             double mid = 0.5 * (lo + hi);
                             if (SignedDistToGate(i, mid) <= 0.0) lo = mid;
@@ -639,7 +548,7 @@ namespace GlassDesk
                     }
                     else
                     {
-                        _gateHitV[i] = GateNominalV[i];
+                        _gateHitV[i] = Math.Min(curV, GateNominalV[i]);
                     }
                     _gateHit[i] = true;
                 }
@@ -647,219 +556,209 @@ namespace GlassDesk
             _lastSampledV = curV;
         }
 
-        public double SignedDistToGate(int gateIdx, double v)
+        private double SignedDistToGate(int gateIdx, double v)
         {
             double x, y, vx, vy;
             EvalCalyxPosVelRaw(v, out x, out y, out vx, out vy);
             return (x - _kx[gateIdx + 1]) * _gateNx[gateIdx] + (y - _ky[gateIdx + 1]) * _gateNy[gateIdx];
         }
 
-        /// <summary>
-        /// Computes subtle damped camera shake strictly on Gate 1 (2px) &amp; Gate 3 (3px), decay tau=0.045s,
-        /// strictly zeroed before landing (v >= 5.20s) and never applied to the real Dock anchor.
-        /// </summary>
         public void GetCameraShake(double v, int qualityTier, out double ox, out double oy)
         {
-            ox = 0.0;
-            oy = 0.0;
-            if (qualityTier >= 2 || v >= 5.20) return;
-
+            ox = 0.0; oy = 0.0;
+            if (qualityTier >= 2 || v >= ArriveVSec - 0.15) return;
             double scale = _H / 648.0;
-            if (_gateHit[0] && _gateHitV[0] > 0.0)
+            for (int i = 0; i < GateCount; i++)
             {
-                double dt = v - _gateHitV[0];
-                if (dt >= 0.0 && dt < 0.25)
-                {
-                    double amp = 2.0 * scale * Math.Exp(-dt / 0.045);
-                    ox += amp * Math.Sin(dt * 118.0);
-                    oy += amp * 0.7 * Math.Cos(dt * 96.0);
-                }
-            }
-            if (_gateHit[2] && _gateHitV[2] > 0.0)
-            {
-                double dt = v - _gateHitV[2];
-                if (dt >= 0.0 && dt < 0.28)
-                {
-                    double amp = 3.0 * scale * Math.Exp(-dt / 0.045);
-                    ox += amp * Math.Sin(dt * 132.0 + 0.9);
-                    oy += amp * 0.75 * Math.Cos(dt * 108.0 + 0.4);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Renders the 3 carved perspective gates split cleanly by back-half (behind lotus) or front-half (in front of lotus)
-        /// so the Fire Lotus visibly passes THROUGH each ring in 3D space (just like 三重焰门莲舞.png)!
-        /// </summary>
-        public void RenderGatesHalf(
-            int[] light, byte[] shardAlpha, int W, int H,
-            double v, double liveT, double camOx, double camOy,
-            int qualityTier, bool drawFrontHalf, out bool wroteOcclusion)
-        {
-            wroteOcclusion = false;
-            if (!_initialized) return;
-
-            // Gates materialize smoothly from v=2.82..3.20 and dissolve gracefully after their wavefronts fade
-            double appear = Smooth(EntryVSec, 3.16, v);
-            if (appear <= 0.01) return;
-
-            // Draw far-to-near (Gate 3 -> Gate 2 -> Gate 1) for back half, near-to-far for front half
-            for (int step = 0; step < GateCount; step++)
-            {
-                int i = drawFrontHalf ? step : (GateCount - 1 - step);
-                double gx = _kx[i + 1] + camOx;
-                double gy = _ky[i + 1] + camOy;
-                double rMajor = _gateRad[i];
-                double rMinor = rMajor * GateAspect[i];
-
-                // Depth fade: distant gates begin slightly softer, brighten sharply as lotus approaches & crosses, then fade cleanly!
-                double distFade = 1.0 - 0.14 * i;
-                double hitFade = 1.0;
-                double flashBoost = 0.0;
                 if (_gateHit[i] && _gateHitV[i] > 0.0)
                 {
-                    double post = Math.Max(0.0, v - _gateHitV[i]);
-                    hitFade = 1.0 - Smooth(WaveLifeSec[i] * 0.55, WaveLifeSec[i] * 1.12, post);
-                    flashBoost = Math.Exp(-post * 7.5) * 0.85;
-                }
-                else
-                {
-                    // Fade out cleanly before landing if skipped/not hit yet
-                    hitFade = 1.0 - Smooth(ArriveVSec - 0.35, ArriveVSec, v);
-                }
-
-                double alpha = appear * distFade * hitFade;
-                if (alpha <= 0.02) continue;
-
-                // Upright perspective-foreshortened portal ring standing proudly across the horizontal flight corridor
-                // (just like 三重焰门莲舞.png: clean vertical symmetry with subtle <= 8 deg perspective tilt!)
-                double ringRot = _corridorDirX * (0.06 + 0.03 * i);
-                double cr = Math.Cos(ringRot), sr = Math.Sin(ringRot);
-                int sections = GateSectionCount[i];
-                int primRgb = GatePrimaryRgb[i];
-                int goldRgb = GateRimGoldRgb[i];
-                double rimThick = Math.Max(3.2, rMajor * (0.068 - 0.008 * i));
-                double spin = liveT * (0.48 + 0.18 * i) * ((i % 2 == 0) ? 1.0 : -1.0);
-
-                // Near/foreground half vs far/background half depends cleanly on sweep direction!
-                bool rightIsFront = (_corridorDirX >= 0.0);
-                double angStart = (drawFrontHalf == rightIsFront) ? (-PI * 0.5) : (PI * 0.5);
-                double angEnd = (drawFrontHalf == rightIsFront) ? (PI * 0.5) : (PI * 1.5);
-                int segs = (qualityTier >= 2) ? 40 : 64;
-
-                double prevX = 0, prevY = 0;
-                double prevInX = 0, prevInY = 0;
-                for (int s = 0; s <= segs; s++)
-                {
-                    double u = (double)s / segs;
-                    double th = angStart + (angEnd - angStart) * u;
-                    double ct = Math.Cos(th), st = Math.Sin(th);
-
-                    // Sculpted golden flame-petal filigree silhouette along the carved portal rim (12 / 16 / 8 sections!)
-                    double flute = Math.Sin(th * sections + spin);
-                    double crest = Math.Pow(Math.Max(0.0, flute), 2.0);
-                    double localR = 1.0 + (0.055 + 0.042 * crest) * (1.0 - 0.10 * i);
-                    double lx = ct * rMinor * localR;
-                    double ly = st * rMajor * localR;
-                    double sx = gx + lx * cr - ly * sr;
-                    double sy = gy + lx * sr + ly * cr;
-
-                    // Inner blazing elemental-fire channel hugging the inner aperture rim (0.88x)
-                    double inLx = ct * rMinor * 0.89;
-                    double inLy = st * rMajor * 0.89;
-                    double inSx = gx + inLx * cr - inLy * sr;
-                    double inSy = gy + inLx * sr + inLy * cr;
-
-                    if (s > 0)
+                    double dt = v - _gateHitV[i];
+                    if (dt >= 0.0 && dt < 0.26)
                     {
-                        // 1) Forged dark bronze backing ring (slimmer so molten gold filigree gleams boldly!)
-                        double bodyAlpha = alpha * (drawFrontHalf ? 0.88 : 0.72);
-                        int bronzeRgb = ScaleRgb(0x4E3320, (int)(bodyAlpha * 230.0));
-                        DrawCarvedArcSegment(light, shardAlpha, W, H, prevX, prevY, sx, sy, rimThick * 0.86, bronzeRgb, (byte)(bodyAlpha * 185.0), out wroteOcclusion);
-
-                        // 2) Blazing elemental fire inner ring (Cyan / Violet / Crimson) right inside the golden metalwork!
-                        double elemEnergy = alpha * (0.82 + 0.24 * Math.Cos(th * 3.0 - spin) + flashBoost * 0.9);
-                        int elemGlow = ScaleRgb(primRgb, Math.Min(256, (int)(elemEnergy * 246.0)));
-                        int elemHot = ScaleRgb(LerpRgb(primRgb, 0xFFF8E6, 0.58), Math.Min(256, (int)(elemEnergy * 238.0)));
-                        DrawAdditiveLine(light, W, H, prevInX, prevInY, inSx, inSy, elemGlow, Math.Max(1, (int)(rimThick * 0.62)));
-                        DrawAdditiveLine(light, W, H, prevInX, prevInY, inSx, inSy, elemHot, 0);
-
-                        // 3) Ornate luminous molten-gold carved filigree scrollwork wrapping the outer bevel!
-                        double highlightGate = 0.82 + 0.26 * Math.Cos(th * 2.0 - 0.5) + flashBoost * 0.85;
-                        double breakMask = (flute > -0.60) ? 1.0 : 0.52;
-                        double goldEnergy = alpha * highlightGate * breakMask;
-
-                        int goldOuter = ScaleRgb(LerpRgb(0xDFA042, goldRgb, 0.58 + 0.42 * crest), Math.Min(256, (int)(goldEnergy * 255.0)));
-                        int goldCore = ScaleRgb(0xFFF8DF, Math.Min(256, (int)(goldEnergy * (0.68 + 0.32 * crest) * 255.0)));
-                        DrawAdditiveLine(light, W, H, prevX, prevY, sx, sy, goldOuter, Math.Max(2, (int)(rimThick * 0.60)));
-                        DrawAdditiveLine(light, W, H, prevX, prevY, sx, sy, goldCore, 0);
-
-                        // 4) Outward-sweeping sculpted flame-petal barbs at crests (gives rich ornate crown silhouette!)
-                        if (qualityTier <= 1 && crest > 0.76 && (s % 2 == 0))
-                        {
-                            double barbLen = rMajor * (0.095 - 0.012 * i);
-                            double outX = ct * rMinor * 1.12;
-                            double outY = st * rMajor * 1.12;
-                            double bx = gx + outX * cr - outY * sr;
-                            double by = gy + outX * sr + outY * cr;
-                            double tangX = -st * 0.35 * barbLen;
-                            double tangY = ct * 0.35 * barbLen;
-                            DrawAdditiveLine(light, W, H, sx, sy, bx + tangX, by + tangY, ScaleRgb(goldRgb, (int)(goldEnergy * 225.0)), 1);
-                            DrawAdditiveLine(light, W, H, bx, by, bx + tangX * 1.35, by + tangY * 1.35, ScaleRgb(primRgb, (int)(elemEnergy * 190.0)), 0);
-                        }
-                    }
-
-                    // Top & Bottom sculpted 3-petal golden lotus finials on each gate (just like 三重焰门莲舞.png!)
-                    if ((s == 0 || s == segs) && drawFrontHalf)
-                    {
-                        double dirYFin = (s == 0) ? -1.0 : 1.0;
-                        double fLen = Math.Max(11.0, rMajor * 0.20);
-                        StampSoftDisc(light, W, H, sx, sy, fLen * 1.05, ScaleRgb(primRgb, (int)(alpha * 135.0)), 0.85);
-                        // Center pointed golden finial petal + 2 flared side petals
-                        int fGold = ScaleRgb(goldRgb, (int)(alpha * 248.0));
-                        int fHot = ScaleRgb(0xFFF8DF, (int)(alpha * 255.0));
-                        DrawAdditiveLine(light, W, H, sx, sy, sx, sy + dirYFin * fLen, fGold, 2);
-                        DrawAdditiveLine(light, W, H, sx, sy, sx, sy + dirYFin * fLen * 0.85, fHot, 0);
-                        DrawAdditiveLine(light, W, H, sx, sy, sx - fLen * 0.56, sy + dirYFin * fLen * 0.62, fGold, 1);
-                        DrawAdditiveLine(light, W, H, sx, sy, sx + fLen * 0.56, sy + dirYFin * fLen * 0.62, fGold, 1);
-                        StampSoftDisc(light, W, H, sx, sy, fLen * 0.38, fHot, 0.95);
-                    }
-
-                    prevX = sx;
-                    prevY = sy;
-                    prevInX = inSx;
-                    prevInY = inSy;
-                }
-
-                // Subtle inner carved rune shimmer ring (reusing our exquisite gold-cyan rune aura inside the aperture!)
-                if (!drawFrontHalf && qualityTier <= 1)
-                {
-                    int runeSegs = 28;
-                    double rIn = 0.84;
-                    double pRx = 0, pRy = 0;
-                    for (int s = 0; s <= runeSegs; s++)
-                    {
-                        double th = (s / (double)runeSegs) * TAU;
-                        double lx = Math.Cos(th) * rMinor * rIn;
-                        double ly = Math.Sin(th) * rMajor * rIn;
-                        double sx = gx + lx * cr - ly * sr;
-                        double sy = gy + lx * sr + ly * cr;
-                        if (s > 0 && (s % 2 == 0))
-                        {
-                            double pulse = 0.40 + 0.38 * Math.Sin(th * sections - spin * 1.6) + flashBoost * 0.6;
-                            int rc = ScaleRgb(LerpRgb(primRgb, goldRgb, 0.5), Math.Min(256, (int)(alpha * pulse * 140.0)));
-                            DrawAdditiveLine(light, W, H, pRx, pRy, sx, sy, rc, 0);
-                        }
-                        pRx = sx;
-                        pRy = sy;
+                        double amp = (2.2 + 0.7 * i) * scale * Math.Exp(-dt / 0.048);
+                        ox += amp * Math.Sin(dt * (115.0 + 12.0 * i));
+                        oy += amp * 0.85 * Math.Cos(dt * (98.0 + 10.0 * i));
                     }
                 }
             }
         }
 
         /// <summary>
-        /// Renders each gate's independent expanding wavefront (fixed at its gate center with its own age!)
-        /// plus up to 48 arc sparks per gate (total <= 144). Uses scanline-split annular band &amp; precomputed LUTs!
+        /// Renders the blazing golden-white axial flame pillar / spear-beam punching straight down through the 3 celestial arrays
+        /// (modeled directly on reference video 26.2-28.4s, pure heterofire with zero characters!).
+        /// </summary>
+        public void RenderBlazingFlamePillar(
+            int[] light, int W, int H,
+            double v, double liveT, BtthLotusPose pose,
+            double camOx, double camOy, int qualityTier)
+        {
+            if (!_initialized || qualityTier >= 3) return;
+            double fadeIn = Smooth(EntryVSec, EntryVSec + 0.20, v);
+            double fadeOut = 1.0 - Smooth(ArriveVSec - 0.35, ArriveVSec, v);
+            double env = fadeIn * fadeOut;
+            if (env <= 0.01) return;
+
+            double topX = _kx[1] + camOx;
+            double topY = Math.Max(0.0, _ky[1] - _H * 0.28) + camOy;
+            double tipX = pose.CalyxX + camOx;
+            double tipY = pose.CalyxY + camOy + pose.CrownH * 0.22;
+
+            // Boost intensity briefly right when each array is pierced!
+            double burstBoost = 0.0;
+            for (int i = 0; i < GateCount; i++)
+            {
+                if (_gateHit[i] && _gateHitV[i] > 0.0)
+                {
+                    double dt = v - _gateHitV[i];
+                    if (dt >= 0.0 && dt < 0.45) burstBoost += Math.Exp(-dt * 7.0) * 0.55;
+                }
+            }
+
+            double dx = tipX - topX;
+            double dy = tipY - topY;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 12.0) return;
+
+            int y0 = Math.Max(0, (int)Math.Floor(Math.Min(topY, tipY)));
+            int y1 = Math.Min(H - 1, (int)Math.Ceiling(Math.Max(topY, tipY)));
+            double baseHalfW = Math.Max(6.0, H * 0.024 * (1.0 + 0.38 * burstBoost));
+            double invSpanY = 1.0 / Math.Max(1.0, tipY - topY);
+
+            for (int y = y0; y <= y1; y++)
+            {
+                double u = Clamp01((y - topY) * invSpanY);
+                double wobble = Math.Sin(u * 11.0 - liveT * 14.0) * 2.2 * (1.0 - u * 0.4);
+                double cx = topX + dx * u + wobble;
+                // Taper gracefully from upper sky halo to spear-sharp radiant core at lotus calyx!
+                double taper = (0.55 + 0.65 * Math.Sin(PI * Math.Min(1.0, u * 0.92 + 0.08))) * (1.0 - 0.28 * u);
+                double hw = baseHalfW * taper;
+                double outerHw = hw * 2.75;
+                int x0 = Math.Max(0, (int)(cx - outerHw));
+                int x1 = Math.Min(W - 1, (int)(cx + outerHw));
+                int row = y * W;
+                double invCore = 1.0 / Math.Max(1.5, hw * 0.48);
+                double invMantle = 1.0 / Math.Max(2.0, outerHw * 0.58);
+                double rowEnv = env * Smooth(0.0, 0.14, u) * (0.85 + 0.35 * burstBoost);
+
+                for (int x = x0; x <= x1; x++)
+                {
+                    double ax = Math.Abs(x - cx);
+                    double cG = (ax * invCore < 3.9) ? WaveCrestLut[(int)(ax * invCore * (511.0 / 4.0))] : 0.0;
+                    double mG = (ax * invMantle < 3.9) ? WaveCrestLut[(int)(ax * invMantle * (511.0 / 4.0))] : 0.0;
+                    if (cG + mG < 0.02) continue;
+
+                    int idx = row + x;
+                    int add = 0;
+                    if (mG > 0.02)
+                    {
+                        // Smooth continuous heterofire mantle gradient (ZERO abrupt color seam!):
+                        // High-altitude blue-gold whisper -> imperial molten gold -> blazing amber-crimson tip!
+                        int mRgb = (u < 0.45)
+                            ? LerpRgb(0x64DCFF, 0xFFBC52, Smooth(0.02, 0.45, u))
+                            : LerpRgb(0xFFBC52, 0xFF6B24, Smooth(0.45, 0.96, u));
+                        add = AddSat(add, ScaleRgb(mRgb, Math.Min(256, (int)(mG * rowEnv * 172.0))));
+                    }
+                    if (cG > 0.02)
+                    {
+                        add = AddSat(add, ScaleRgb(0xFFF7DC, Math.Min(256, (int)(cG * rowEnv * 250.0))));
+                    }
+                    light[idx] = AddSat(light[idx], add);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Renders 6 intertwined 3D helical spiraling golden-amber &amp; cyan-blue flame ribbons coiling around the descending
+        /// axis &amp; Fire Lotus (modeled on reference video 28.6-29.4s), split cleanly into rear/front depth passes!
+        /// </summary>
+        public int RenderHelicalFlameRibbons(
+            int[] light, int W, int H,
+            double v, double liveT, BtthLotusPose pose,
+            double camOx, double camOy, int qualityTier, bool frontPass)
+        {
+            if (!_initialized || qualityTier >= 3) return 0;
+            double fadeIn = Smooth(EntryVSec, EntryVSec + 0.22, v);
+            double fadeOut = 1.0 - Smooth(ArriveVSec - 0.12, ArriveVSec, v);
+            double env = fadeIn * fadeOut;
+            if (env <= 0.01) return 0;
+
+            int ribbonCount = (qualityTier == 0) ? 6 : ((qualityTier == 1) ? 4 : 2);
+            int steps = (qualityTier == 0) ? 44 : 28;
+            double spanV = Math.Min(1.35, v - EntryVSec + 0.12);
+            int sparks = 0;
+
+            for (int r = 0; r < ribbonCount; r++)
+            {
+                bool isCyan = (r % 3 == 1);
+                double phase0 = (r / (double)ribbonCount) * TAU + liveT * (3.6 + 0.35 * r);
+                double twistDir = (r % 2 == 0) ? 1.0 : -1.0;
+                double radScale = 0.62 + 0.28 * (r % 3);
+
+                double prevX = 0, prevY = 0;
+                bool hasPrev = false;
+
+                for (int s = 0; s <= steps; s++)
+                {
+                    double u = (double)s / steps; // 0 = at lotus calyx, 1 = trailing behind up the sky!
+                    double sv = Math.Max(EntryVSec, v - spanV * u);
+                    BtthLotusPose sp = SamplePose(sv);
+
+                    double ang = phase0 + twistDir * u * 7.8;
+                    double depthCos = Math.Sin(ang); // > 0 in front of lotus/pillar, <= 0 behind!
+                    bool inThisPass = frontPass ? (depthCos >= -0.08) : (depthCos <= 0.08);
+
+                    // Organic silk-fire wave ripple + graceful flare near Dock landing!
+                    double landFlare = Smooth(Gate3VSec, ArriveVSec, v) * (1.0 - u) * sp.CrownW * 0.55;
+                    double waveRipple = Math.Sin(u * 13.0 - liveT * 9.5 + r * 1.9) * (4.5 + 3.0 * u);
+                    double helixR = sp.CrownW * (0.44 + 0.46 * Math.Sin(PI * u)) * radScale + landFlare + waveRipple;
+                    double sx = sp.CenterX + camOx + Math.Cos(ang) * helixR;
+                    double sy = sp.CenterY + camOy + depthCos * helixR * 0.28 + Math.Cos(u * 9.0 + liveT * 7.0 + r) * 3.2;
+
+                    if (inThisPass && hasPrev)
+                    {
+                        double tailA = (1.0 - u) * (1.0 - u * 0.32) * Smooth(0.0, 0.08, u) * env * (0.58 + 0.42 * Math.Abs(depthCos));
+                        int baseRgb = isCyan ? LerpRgb(0x4CE8FF, 0x9B7BFF, u) : LerpRgb(0xFFF0B4, 0xFF7624, u * 0.85);
+                        int auraCol = ScaleRgb(baseRgb, Math.Min(256, (int)(tailA * 112.0)));
+                        int glowCol = ScaleRgb(baseRgb, Math.Min(256, (int)(tailA * 218.0)));
+                        int hotCol = ScaleRgb(0xFFFBE6, Math.Min(256, (int)(tailA * 205.0)));
+                        // Soft feathered silk-flame ribbon (3-layer wide aura -> luminous mantle -> bright core!)
+                        if (qualityTier == 0) DrawAdditiveLine(light, W, H, prevX, prevY, sx, sy, auraCol, 2);
+                        DrawAdditiveLine(light, W, H, prevX, prevY, sx, sy, glowCol, 1);
+                        if (u < 0.65) DrawAdditiveLine(light, W, H, prevX, prevY, sx, sy, hotCol, 0);
+                    }
+                    prevX = sx;
+                    prevY = sy;
+                    hasPrev = inThisPass;
+                }
+            }
+
+            // Swirling ember dust along the descending wake (only on frontPass so counted once!)
+            if (frontPass)
+            {
+                int dustN = (qualityTier == 0) ? 180 : ((qualityTier == 1) ? 108 : 48);
+                sparks = dustN;
+                for (int j = 0; j < dustN; j++)
+                {
+                    double h1 = Frac(Math.Sin(j * 31.7 + 1.3) * 43758.5453);
+                    double h2 = Frac(Math.Sin(j * 59.3 + 4.1) * 24634.6345);
+                    double u = Frac(1.55 * liveT + h1);
+                    double sv = Math.Max(EntryVSec, v - 0.55 * u);
+                    BtthLotusPose sp = SamplePose(sv);
+                    double ang = h2 * TAU + liveT * 3.2 + u * 5.0;
+                    double rr = sp.CrownW * (0.28 + 0.72 * h2) * (0.45 + 0.55 * u);
+                    int dx = (int)(sp.CenterX + camOx + Math.Cos(ang) * rr);
+                    int dy = (int)(sp.CenterY + camOy + Math.Sin(ang) * rr * 0.34);
+                    int col = (j % 3 == 0) ? 0x48E4FF : ((j % 3 == 1) ? 0xFF7628 : 0xFFE698);
+                    double a = (1.0 - u) * (1.0 - u) * env;
+                    PlotDot(light, W, H, dx, dy, ScaleRgb(col, Math.Min(256, (int)(a * 240.0))));
+                }
+            }
+            return sparks;
+        }
+
+        /// <summary>
+        /// Renders 3D tilted horizontal perspective shockwaves expanding radially in each celestial array's exact plane
+        /// (ry = rx * cos(tilt) ~ 0.37*rx — matching the oblique sky discs in the reference video!) + arc sparks.
         /// </summary>
         public int RenderGateWavefronts(
             int[] light, int W, int H,
@@ -879,42 +778,50 @@ namespace GlassDesk
                 double gx = _kx[i + 1] + camOx;
                 double gy = _ky[i + 1] + camOy;
                 double spread = EaseOutCubic(age);
-                double rad = _gateRad[i] * 0.82 + WaveSpreadH[i] * H * spread;
-                double bandHalf = WaveThickH[i] * H * (1.0 - 0.42 * age);
-                double env = WavePeakAlpha[i] * Smooth(0.0, 0.06, age) * Math.Pow(1.0 - age, 1.5);
+                double aspectY = Math.Max(0.28, Math.Cos(_gateTilt[i])); // ~0.36..0.40 tilted horizontal ellipse!
+                double radX = _gateRad[i] * 0.45 + WaveSpreadH[i] * H * spread;
+                double radY = radX * aspectY;
+                double bandHalf = WaveThickH[i] * H * (1.0 - 0.38 * age);
+                double env = WavePeakAlpha[i] * Smooth(0.0, 0.05, age) * Math.Pow(1.0 - age, 1.38);
                 if (env <= 0.01) continue;
 
-                int crestRgb = (i == 0) ? 0xD8F4FF : ((i == 1) ? 0xE2C8FF : 0xFFF4D0);
-                int trailRgb = GatePrimaryRgb[i];
-                bool chromaSplit = (qualityTier == 0);
-                bool narrowBlade = (i == 2); // Gate 3 brightest on 1/3 forward arc!
-                double bladeCenterAng = _gateTiltAng[i];
-
-                // Fast scanline-split annular ring (skips interior hole completely!)
+                // Primary tilted 3D horizontal shockwave ring in the array's exact plane
                 RenderFastAnnularWave(
                     light, W, H, gx, gy,
-                    rad, rad * 0.92, bandHalf, env,
-                    liveT * (1.2 + 0.3 * i),
-                    crestRgb, trailRgb, chromaSplit, narrowBlade, bladeCenterAng);
+                    radX, radY, bandHalf, env,
+                    liveT * (1.35 + 0.25 * i),
+                    GateCrestRgb[i], GatePrimaryRgb[i], qualityTier == 0, false, 0.0);
 
-                // Up to 48 sparks per gate (L0=48, L1=32, L2=16) pushed cleanly outward along wavefront!
+                // Secondary crisp inner echo ring for intense cinema impact!
+                if (age < 0.72 && qualityTier <= 1)
+                {
+                    double a2 = age / 0.72;
+                    double rx2 = _gateRad[i] * 0.25 + WaveSpreadH[i] * 0.68 * H * EaseOutCubic(a2);
+                    RenderFastAnnularWave(
+                        light, W, H, gx, gy,
+                        rx2, rx2 * aspectY, bandHalf * 0.62, env * 0.72 * (1.0 - a2),
+                        -liveT * 1.6,
+                        0xFFF8DF, GatePrimaryRgb[i], false, false, 0.0);
+                }
+
+                // Up to 48 tilted-plane sparks bursting radially outward from the pierced array!
                 int sCount = (qualityTier == 0) ? 48 : ((qualityTier == 1) ? 32 : 16);
                 totalSparks += sCount;
                 double invAge = 1.0 - age;
-                double sparkFade = 0.78 * invAge * invAge * Smooth(0.0, 0.08, age);
+                double sparkFade = 0.88 * invAge * invAge * Smooth(0.0, 0.06, age);
                 for (int k = 0; k < sCount; k++)
                 {
                     double h1 = Frac(Math.Sin((i * 97.3 + k * 19.7) * 1.37) * 43758.5453);
                     double h2 = Frac(Math.Sin((i * 53.1 + k * 31.3) * 1.91) * 24634.6345);
-                    double ang = (k / (double)sCount) * TAU + (h1 - 0.5) * 0.16 + 0.25 * age * ((i % 2 == 0) ? 1.0 : -1.0);
-                    double rS = rad * (0.94 + 0.12 * h2);
+                    double ang = (k / (double)sCount) * TAU + (h1 - 0.5) * 0.16;
+                    double rS = radX * (0.90 + 0.16 * h2);
                     double px = gx + Math.Cos(ang) * rS;
-                    double py = gy + Math.Sin(ang) * rS * 0.92;
-                    int col = ScaleRgb(LerpRgb(crestRgb, trailRgb, h1 * 0.65), Math.Min(256, (int)(sparkFade * (0.65 + 0.35 * h2) * 256.0)));
+                    double py = gy + Math.Sin(ang) * rS * aspectY - (12.0 + 18.0 * h2) * age;
+                    int col = ScaleRgb(LerpRgb(GateCrestRgb[i], GatePrimaryRgb[i], h1 * 0.62), Math.Min(256, (int)(sparkFade * (0.68 + 0.32 * h2) * 256.0)));
                     if (k % 3 == 0 && qualityTier <= 1)
                     {
-                        double len = (6.0 + 14.0 * h2) * invAge * (H / 648.0);
-                        DrawAdditiveLine(light, W, H, px - Math.Cos(ang) * len, py - Math.Sin(ang) * len * 0.92, px, py, col, 0);
+                        double len = (8.0 + 16.0 * h2) * invAge * (H / 648.0);
+                        DrawAdditiveLine(light, W, H, px - Math.Cos(ang) * len, py - Math.Sin(ang) * len * aspectY, px, py, col, 0);
                     }
                     else
                     {
@@ -928,7 +835,7 @@ namespace GlassDesk
         /// <summary>
         /// High-speed scanline-split annular shockwave rasterizer using precomputed radial &amp; azimuthal LUTs.
         /// Skips the entire empty inner ellipse hole per row (cutting scanned pixels by ~70-85% vs full bounding-box scan!).
-        /// Shared by both Wait shockwaves and Triple Gate wavefronts!
+        /// Shared by Wait shockwaves, Click detonation, and Triple Celestial Array 3D tilted wavefronts!
         /// </summary>
         public static void RenderFastAnnularWave(
             int[] light, int W, int H,
@@ -936,7 +843,7 @@ namespace GlassDesk
             double phase, int crestRgb, int trailRgb, bool chromaSplit,
             bool arcFocused, double arcCenterAng)
         {
-            if (intensity <= 0.01 || rx < 8.0 || ry < 8.0 || bandHalf < 1.2) return;
+            if (intensity <= 0.01 || rx < 8.0 || ry < 6.0 || bandHalf < 1.2) return;
 
             double outerPad = bandHalf * 2.4 + 2.0;
             double innerClear = bandHalf * 3.0 + 2.0;
@@ -983,7 +890,6 @@ namespace GlassDesk
                     int rightB = Math.Min(W - 1, (int)Math.Ceiling(cx + spanOut));
                     if (leftA > rightB) continue;
 
-                    // Compute inner empty hole span to SKIP cleanly!
                     int holeL = rightB + 1;
                     int holeR = leftA - 1;
                     if (inRx > 4.0 && invInRy > 0.0)
@@ -1002,7 +908,6 @@ namespace GlassDesk
                     double dyN2 = dyN * dyN;
                     int row = y * W;
 
-                    // Process either 1 continuous strip (top/bottom caps) or 2 split strips (left & right arcs)
                     for (int pass = 0; pass < 2; pass++)
                     {
                         int xStart, xEnd;
@@ -1028,26 +933,16 @@ namespace GlassDesk
 
                             double crest = 0.0;
                             double absSharp = Math.Abs(dist) * sharpInv;
-                            if (absSharp < 3.99)
-                            {
-                                int li = (int)(absSharp * (511.0 / 4.0));
-                                crest = WaveCrestLut[li];
-                            }
+                            if (absSharp < 3.99) crest = WaveCrestLut[(int)(absSharp * (511.0 / 4.0))];
 
                             double trail = 0.0;
                             if (dist <= 0.04)
                             {
                                 double absTr = Math.Abs(dist + trailShift) * trailInv;
-                                if (absTr < 3.49)
-                                {
-                                    int ti = (int)(absTr * (511.0 / 3.5));
-                                    trail = WaveTrailLut[ti];
-                                }
+                                if (absTr < 3.49) trail = WaveTrailLut[(int)(absTr * (511.0 / 3.5))];
                             }
-
                             if (crest + trail < 0.014) continue;
 
-                            // Fast octant-approx angle index [0..255] without calling Math.Atan2 per pixel!
                             int aIdx = FastAngle256(dxN, dyN);
                             int wIdx = (aIdx + phaseOff) & 255;
                             double fWave = 0.66 + 0.22 * AzSin12Lut[wIdx] + 0.15 * AzCos7Lut[(aIdx - phaseOff) & 255];
@@ -1055,9 +950,7 @@ namespace GlassDesk
                             if (arcFocused)
                             {
                                 int dAng = Math.Abs(((aIdx - arcCenterIdx + 128) & 255) - 128);
-                                // Brightest along 1/3 forward arc (dAng <= 42), soft whisper elsewhere
-                                double arcMul = (dAng <= 42) ? (1.0 - (dAng / 42.0) * 0.35) : 0.28;
-                                fWave *= arcMul;
+                                fWave *= (dAng <= 42) ? (1.0 - (dAng / 42.0) * 0.35) : 0.28;
                             }
 
                             int idx = row + x;
@@ -1072,9 +965,7 @@ namespace GlassDesk
                                 light[idx] = AddSat(light[idx], add);
                                 if (chromaSplit && eC > 0.14)
                                 {
-                                    // Subtle 1px cold/warm edge dispersion strictly along wavefront crest!
-                                    int shift = (dxN >= 0.0) ? 1 : -1;
-                                    int nx = x + shift;
+                                    int nx = x + ((dxN >= 0.0) ? 1 : -1);
                                     if ((uint)nx < (uint)W)
                                     {
                                         light[row + nx] = AddSat(light[row + nx], ScaleRgb(trailRgb, Math.Min(160, (int)(eC * 120.0))));
@@ -1097,101 +988,34 @@ namespace GlassDesk
             double mx = (ax > ay) ? ax : ay;
             double a = (mx > 1e-9) ? (mn / mx) : 0.0;
             double s = a * a;
-            // Accurate ~0.2 deg polynomial atan approximation on [0..1]
             double r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a;
             if (ay > ax) r = 1.57079637 - r;
             if (x < 0.0) r = 3.14159274 - r;
             if (y < 0.0) r = -r;
-            int idx = (int)((r + PI) * (256.0 / TAU));
-            return idx & 255;
+            return ((int)((r + PI) * (256.0 / TAU))) & 255;
         }
 
         /// <summary>
-        /// Renders the same-trajectory wake tail (up to 0.20s historical sampling, smoothly fading out in final 120ms).
+        /// Stamps the high-resolution volumetric SIDE-PROFILE Fire Lotus (BtthArtisanFlamePainter.BakeVolumetricFireLotus)
+        /// directly onto the stage buffer with smooth bilinear scaling and exact calyx alignment at (pose.CalyxX, pose.CalyxY),
+        /// giving razor-sharp painted side-view heterofire petals all the way from Array 1 through Array 3 into Dock handoff!
         /// </summary>
-        public int RenderTrajectoryWake(
-            int[] light, int W, int H,
-            double v, double liveT, double camOx, double camOy,
-            int qualityTier, double[,] rnd)
-        {
-            if (!_initialized || qualityTier >= 3 || v <= EntryVSec + 0.02 || v >= ArriveVSec) return 0;
-
-            double tailFade = Smooth(EntryVSec, EntryVSec + 0.14, v) * (1.0 - Smooth(ArriveVSec - 0.12, ArriveVSec, v));
-            if (tailFade <= 0.01) return 0;
-
-            // Luminous twin golden-cyan trajectory energy thread curving along the exact Hermite wake (like 三重焰门莲舞.png!)
-            int ribSteps = (qualityTier == 0) ? 26 : 16;
-            double ribSpan = Math.Min(0.46, v - EntryVSec);
-            if (ribSpan > 0.03)
-            {
-                double pxA = 0, pyA = 0, pxB = 0, pyB = 0;
-                for (int s = 0; s <= ribSteps; s++)
-                {
-                    double u = (double)s / ribSteps;
-                    double sv = v - ribSpan * u;
-                    BtthLotusPose rp = SamplePose(sv);
-                    double sway = Math.Sin(u * 9.5 - liveT * 6.5) * Math.Min(10.0, rp.Radius * 0.18) * (0.25 + 0.75 * u);
-                    double ax = rp.CenterX + camOx;
-                    double ay = rp.CenterY + camOy + sway;
-                    double bx = rp.CenterX + camOx - sway * 0.45;
-                    double by = rp.CenterY + camOy - sway * 0.85;
-                    if (s > 0)
-                    {
-                        double fade = (1.0 - u) * (1.0 - u * 0.45) * tailFade;
-                        int gCol = ScaleRgb(LerpRgb(0xFFF0B8, 0xFF9438, u), Math.Min(256, (int)(fade * 215.0)));
-                        int cCol = ScaleRgb(LerpRgb(0x4CE4FF, 0x9B6BFF, u), Math.Min(256, (int)(fade * 175.0)));
-                        DrawAdditiveLine(light, W, H, pxA, pyA, ax, ay, gCol, (u < 0.35 && qualityTier == 0) ? 1 : 0);
-                        DrawAdditiveLine(light, W, H, pxB, pyB, bx, by, cCol, 0);
-                    }
-                    pxA = ax; pyA = ay; pxB = bx; pyB = by;
-                }
-            }
-
-            int count = (qualityTier == 0) ? 220 : ((qualityTier == 1) ? 132 : 64);
-            for (int j = 0; j < count; j++)
-            {
-                double u = Frac(1.85 * liveT + rnd[j, 0]);
-                double sampleV = Math.Max(EntryVSec, v - 0.20 * u);
-                BtthLotusPose hp = SamplePose(sampleV);
-                double spread = hp.Radius * (0.28 + 0.68 * u);
-                int dx = (int)(hp.CenterX + camOx + (rnd[j, 1] - 0.5) * spread);
-                int dy = (int)(hp.CenterY + camOy + (rnd[j, 2] - 0.5) * spread);
-                int col = (j % 3 == 0) ? 0x60CAFF : ((j % 3 == 1) ? 0xF97938 : 0xFFD073);
-                double a = (1.0 - u) * (1.0 - u) * tailFade;
-                int scaled = ScaleRgb(col, Math.Min(256, (int)(a * 238.0)));
-                PlotDot(light, W, H, dx, dy, scaled);
-                if (qualityTier == 0 && j % 5 == 0)
-                {
-                    int soft = ScaleRgb(scaled, 140);
-                    PlotDot(light, W, H, dx + 1, dy, soft);
-                    PlotDot(light, W, H, dx, dy + 1, soft);
-                }
-            }
-            return count;
-        }
-
-        /// <summary>
-        /// Stamps the exact cached side-profile volumetric Fire Lotus (BtthArtisanFlamePainter.BakeVolumetricFireLotus)
-        /// directly onto the stage buffer at the live pose calyx during final descent &amp; 100ms handoff,
-        /// ensuring ZERO double-lotus ghosting and pixel-exact calyx/size alignment with BtthDockedDecorElement!
-        /// </summary>
-        public bool StampSeatedCrownIntoBuffer(
+        public bool StampSideProfileFireLotus(
             int[] light, byte[] shardAlpha, int W, int H,
-            BtthLotusPose pose, double camOx, double camOy, double alpha)
+            BtthLotusPose pose, double camOx, double camOy, double alpha, double liveT)
         {
             if (alpha <= 0.01 || pose.CrownW < 16.0 || pose.CrownH < 8.0) return false;
-            EnsureSeatedCrownRaster();
-            if (_cachedCrownBgra == null || _cachedCrownBmpW <= 0 || _cachedCrownBmpH <= 0) return false;
+            EnsureMasterSideLotus();
+            if (_masterCrownBgra == null || _masterBmpW <= 0 || _masterBmpH <= 0) return false;
 
-            double scaleX = pose.CrownW / Math.Max(1.0, _targetCrownW);
-            double scaleY = pose.CrownH / Math.Max(1.0, _targetCrownH);
-            double drawW = (_targetCrownW + _cachedCrownPadX * 2.0) * scaleX;
-            double drawH = (_targetCrownH + _cachedCrownPadTop + _cachedCrownPadBot) * scaleY;
+            double scaleX = pose.CrownW / _masterCrownW;
+            double scaleY = pose.CrownH / _masterCrownH;
+            double drawW = (_masterCrownW + _masterPadX * 2.0) * scaleX;
+            double drawH = (_masterCrownH + _masterPadTop + _masterPadBot) * scaleY;
 
-            // Exact alignment with BtthDockedDecorElement:
-            // Top-left relative to calyx (pose.CalyxX, pose.CalyxY) is (-drawW/2, -(_targetCrownH + padTop)*scaleY)!
+            // Exact 1:1 calyx alignment matching BtthDockedDecorElement!
             double dstX0 = pose.CalyxX + camOx - drawW * 0.5;
-            double dstY0 = pose.CalyxY + camOy - (_targetCrownH + _cachedCrownPadTop) * scaleY;
+            double dstY0 = pose.CalyxY + camOy - (_masterCrownH + _masterPadTop) * scaleY;
 
             int x0 = Math.Max(0, (int)Math.Floor(dstX0));
             int x1 = Math.Min(W - 1, (int)Math.Ceiling(dstX0 + drawW));
@@ -1200,29 +1024,47 @@ namespace GlassDesk
             if (x0 > x1 || y0 > y1) return false;
 
             int aQ8 = Math.Min(256, Math.Max(0, (int)(alpha * 256.0)));
-            double invW = _cachedCrownBmpW / Math.Max(1.0, drawW);
-            double invH = _cachedCrownBmpH / Math.Max(1.0, drawH);
+            double invW = (_masterBmpW - 1) / Math.Max(1.0, drawW);
+            double invH = (_masterBmpH - 1) / Math.Max(1.0, drawH);
+            // Subtle radiant flame breath while diving through the arrays (settles cleanly to 1.00 at Dock handoff!)
+            double aerialBreath = 1.0 + 0.14 * (1.0 - Smooth(Gate3VSec, ArriveVSec, _lastSampledV)) * (0.7 + 0.3 * Math.Sin(liveT * 9.0));
+            int boostQ8 = Math.Min(310, (int)(aerialBreath * 256.0));
             bool wrote = false;
 
             for (int y = y0; y <= y1; y++)
             {
-                int sy = (int)((y - dstY0) * invH);
-                if ((uint)sy >= (uint)_cachedCrownBmpH) continue;
-                int srcRow = sy * _cachedCrownBmpW;
+                double fy = (y - dstY0) * invH;
+                int sy = (int)fy;
+                if ((uint)sy >= (uint)_masterBmpH) continue;
+                int srcRow = sy * _masterBmpW;
                 int dstRow = y * W;
                 for (int x = x0; x <= x1; x++)
                 {
                     int sx = (int)((x - dstX0) * invW);
-                    if ((uint)sx >= (uint)_cachedCrownBmpW) continue;
-                    int px = _cachedCrownBgra[srcRow + sx];
-                    int sa = (px >> 24) & 255;
-                    if (sa <= 2) continue;
+                    if ((uint)sx >= (uint)_masterBmpW) continue;
+                    int bgra = _masterCrownBgra[srcRow + sx];
+                    int sa = (bgra >> 24) & 255;
+                    if (sa < 2) continue;
 
                     int effA = (sa * aQ8) >> 8;
-                    if (effA <= 0) continue;
+                    if (effA < 2) continue;
+
+                    int r = (((bgra >> 16) & 255) * aQ8) >> 8;
+                    int g = (((bgra >> 8) & 255) * aQ8) >> 8;
+                    int b = ((bgra & 255) * aQ8) >> 8;
+                    if (boostQ8 != 256)
+                    {
+                        r = Math.Min(255, (r * boostQ8) >> 8);
+                        g = Math.Min(255, (g * boostQ8) >> 8);
+                        b = Math.Min(255, (b * boostQ8) >> 8);
+                    }
+
                     int idx = dstRow + x;
-                    int under = ScaleRgb(light[idx], 256 - effA);
-                    light[idx] = AddSat(under, ScaleRgb(px & 0xFFFFFF, aQ8));
+                    // Blend over background light using solid petal alpha so side-view lotus pops boldly over rear array discs!
+                    int keepQ8 = 256 - effA;
+                    int under = (keepQ8 > 0) ? ScaleRgb(light[idx], keepQ8) : 0;
+                    light[idx] = AddSat(under, (r << 16) | (g << 8) | b);
+
                     if (shardAlpha != null && effA > shardAlpha[idx])
                     {
                         shardAlpha[idx] = (byte)effA;
@@ -1233,114 +1075,25 @@ namespace GlassDesk
             return wrote;
         }
 
-        private void EnsureSeatedCrownRaster()
+        private static void EnsureMasterSideLotus()
         {
-            if (_cachedCrownBgra != null && Math.Abs(_cachedForW - _targetCrownW) < 1.0 && Math.Abs(_cachedForH - _targetCrownH) < 1.0)
+            if (_masterCrownBgra != null) return;
+            lock (MasterCrownLock)
             {
-                return;
-            }
-            _cachedForW = _targetCrownW;
-            _cachedForH = _targetCrownH;
-            try
-            {
-                BitmapSource bmp = BtthArtisanFlamePainter.BakeVolumetricFireLotus(
-                    _targetCrownW, _targetCrownH,
-                    out _cachedCrownPadX, out _cachedCrownPadTop, out _cachedCrownPadBot);
+                if (_masterCrownBgra != null) return;
+                double pl, pt, pb;
+                BitmapSource bmp = BtthArtisanFlamePainter.BakeVolumetricFireLotus(_masterCrownW, _masterCrownH, out pl, out pt, out pb);
                 if (bmp == null) return;
-                _cachedCrownBmpW = bmp.PixelWidth;
-                _cachedCrownBmpH = bmp.PixelHeight;
-                int[] pix = new int[_cachedCrownBmpW * _cachedCrownBmpH];
-                bmp.CopyPixels(pix, _cachedCrownBmpW * 4, 0);
-                _cachedCrownBgra = pix;
-            }
-            catch (Exception ex)
-            {
-                AppLog.Swallow(ex, "BtthTripleGateFx.CrownBake");
-            }
-        }
-
-        private static void DrawCarvedArcSegment(
-            int[] light, byte[] shardAlpha, int W, int H,
-            double x0, double y0, double x1, double y1,
-            double thickness, int rgb, byte occAlpha, out bool wroteOcc)
-        {
-            wroteOcc = false;
-            double dx = x1 - x0, dy = y1 - y0;
-            int steps = (int)Math.Max(Math.Abs(dx), Math.Abs(dy)) + 1;
-            if (steps <= 0 || steps > W * 2) return;
-            dx /= steps; dy /= steps;
-            int rad = Math.Max(1, (int)Math.Round(thickness * 0.5));
-            int keepQ8 = 256 - occAlpha;
-            for (int s = 0; s <= steps; s++)
-            {
-                int cx = (int)x0, cy = (int)y0;
-                for (int oy = -rad; oy <= rad; oy++)
-                {
-                    int py = cy + oy;
-                    if ((uint)py >= (uint)H) continue;
-                    int row = py * W;
-                    for (int ox = -rad; ox <= rad; ox++)
-                    {
-                        if (ox * ox + oy * oy > rad * rad + 1) continue;
-                        int px = cx + ox;
-                        if ((uint)px >= (uint)W) continue;
-                        int idx = row + px;
-                        light[idx] = AddSat(ScaleRgb(light[idx], keepQ8), rgb);
-                        if (shardAlpha != null && occAlpha > shardAlpha[idx])
-                        {
-                            shardAlpha[idx] = occAlpha;
-                            wroteOcc = true;
-                        }
-                    }
-                }
-                x0 += dx; y0 += dy;
-            }
-        }
-
-        private static void DrawAdditiveLine(int[] light, int W, int H, double ax, double ay, double bx, double by, int col, int wide)
-        {
-            double u = bx - ax, v = by - ay;
-            int n = (int)Math.Max(Math.Abs(u), Math.Abs(v)) + 1;
-            if (n <= 0 || n > W * 2) return;
-            u /= n; v /= n;
-            int half = ScaleRgb(col, 112);
-            for (int i = 0; i <= n; i++)
-            {
-                int x = (int)ax, y = (int)ay;
-                PlotDot(light, W, H, x, y, col);
-                if (wide > 0)
-                {
-                    PlotDot(light, W, H, x - 1, y, half);
-                    PlotDot(light, W, H, x + 1, y, half);
-                    PlotDot(light, W, H, x, y - 1, half);
-                    PlotDot(light, W, H, x, y + 1, half);
-                }
-                ax += u; ay += v;
-            }
-        }
-
-        private static void StampSoftDisc(int[] light, int W, int H, double cx, double cy, double rad, int col, double intensity)
-        {
-            if (rad < 1.0 || intensity <= 0.01) return;
-            int x0 = Math.Max(0, (int)(cx - rad)), x1 = Math.Min(W - 1, (int)(cx + rad));
-            int y0 = Math.Max(0, (int)(cy - rad)), y1 = Math.Min(H - 1, (int)(cy + rad));
-            double invR = 1.0 / rad;
-            for (int y = y0; y <= y1; y++)
-            {
-                double dy = (y - cy) * invR;
-                double py2 = 1.0 - dy * dy;
-                if (py2 <= 0.0) continue;
-                int row = y * W;
-                for (int x = x0; x <= x1; x++)
-                {
-                    double dx = (x - cx) * invR;
-                    double k = py2 - dx * dx;
-                    if (k > 0.0)
-                    {
-                        int g = Math.Min(256, (int)(256.0 * intensity * k * k));
-                        if (g > 0) light[row + x] = AddSat(light[row + x], ScaleRgb(col, g));
-                    }
-                }
+                int bw = bmp.PixelWidth;
+                int bh = bmp.PixelHeight;
+                int[] px = new int[bw * bh];
+                bmp.CopyPixels(px, bw * 4, 0);
+                _masterPadX = pl;
+                _masterPadTop = pt;
+                _masterPadBot = pb;
+                _masterBmpW = bw;
+                _masterBmpH = bh;
+                _masterCrownBgra = px;
             }
         }
 
@@ -1350,6 +1103,34 @@ namespace GlassDesk
             {
                 int idx = y * W + x;
                 light[idx] = AddSat(light[idx], col);
+            }
+        }
+
+        private static void DrawAdditiveLine(int[] light, int W, int H, double x0, double y0, double x1, double y1, int col, int wide)
+        {
+            double dx = x1 - x0, dy = y1 - y0;
+            int steps = (int)Math.Max(Math.Abs(dx), Math.Abs(dy)) + 1;
+            if (steps <= 0 || steps > W * 2) return;
+            dx /= steps; dy /= steps;
+            int half = ScaleRgb(col, 138);
+            int soft = ScaleRgb(col, 68);
+            for (int s = 0; s <= steps; s++)
+            {
+                int ix = (int)x0, iy = (int)y0;
+                PlotDot(light, W, H, ix, iy, col);
+                if (wide >= 1)
+                {
+                    PlotDot(light, W, H, ix - 1, iy, half);
+                    PlotDot(light, W, H, ix + 1, iy, half);
+                    PlotDot(light, W, H, ix, iy - 1, half);
+                    PlotDot(light, W, H, ix, iy + 1, half);
+                    if (wide >= 2)
+                    {
+                        for (int ox = -2; ox <= 2; ox += 4) PlotDot(light, W, H, ix + ox, iy, soft);
+                        for (int oy = -2; oy <= 2; oy += 4) PlotDot(light, W, H, ix, iy + oy, soft);
+                    }
+                }
+                x0 += dx; y0 += dy;
             }
         }
     }
