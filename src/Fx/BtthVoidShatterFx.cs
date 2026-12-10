@@ -51,16 +51,50 @@ namespace GlassDesk
         private readonly CrackRay[] _cracks = new CrackRay[20];
         private int _builtCycleIndex = -999;
 
+        // Reusable zero-allocation scratch polygon arrays for RasterizeBurningObsidianShard (eliminates 140 heap allocs/frame!)
+        private readonly double[] _sPx = new double[4];
+        private readonly double[] _sPy = new double[4];
+        private readonly double[] _sEx = new double[4];
+        private readonly double[] _sEy = new double[4];
+        private readonly double[] _sElen = new double[4];
+
+        private static readonly float[] SinLut = new float[256];
+        private static readonly float[] GaussLut = new float[256];
+
+        static BtthVoidShatterFx()
+        {
+            for (int i = 0; i < 256; i++)
+            {
+                SinLut[i] = (float)Math.Sin((i / 256.0) * TAU);
+                double v = (i / 255.0) * 4.0;
+                GaussLut[i] = (float)Math.Exp(-v * v);
+            }
+        }
+
+        private static double FastSin(double rad)
+        {
+            int idx = (int)(rad * (256.0 / TAU));
+            return SinLut[idx & 255];
+        }
+
+        private static double FastCos(double rad)
+        {
+            int idx = (int)(rad * (256.0 / TAU)) + 64;
+            return SinLut[idx & 255];
+        }
+
+        private static double FastGauss(double x, double invS)
+        {
+            double v = Math.Abs(x) * invS;
+            if (v >= 3.99) return 0.0;
+            return GaussLut[(int)(v * (255.0 / 4.0))];
+        }
+
         private static double Clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
         private static double Smooth(double a, double b, double x)
         {
             double u = Clamp01((x - a) / (b - a));
             return u * u * (3.0 - 2.0 * u);
-        }
-        private static double Gauss(double x, double s)
-        {
-            double v = x / s;
-            return (v > 4.0 || v < -4.0) ? 0.0 : Math.Exp(-v * v);
         }
         private static double Frac(double v) { return v - Math.Floor(v); }
 
@@ -233,8 +267,11 @@ namespace GlassDesk
                     double dy = (y - cy) * invR;
                     double py2 = 1.0 - dy * dy;
                     if (py2 <= 0.0) continue;
+                    double halfSpan = Math.Sqrt(py2) * rad;
+                    int rx0 = Math.Max(x0, (int)Math.Floor(cx - halfSpan));
+                    int rx1 = Math.Min(x1, (int)Math.Ceiling(cx + halfSpan));
                     int row = y * W;
-                    for (int x = x0; x <= x1; x++)
+                    for (int x = rx0; x <= rx1; x++)
                     {
                         double dx = (x - cx) * invR;
                         double k = py2 - dx * dx;
@@ -496,7 +533,7 @@ namespace GlassDesk
             }
         }
 
-        private static bool RasterizeBurningObsidianShard(
+        private bool RasterizeBurningObsidianShard(
             int[] light, byte[] shardAlpha, int W, int H,
             VoidShard sh,
             double cx, double cy, double radPx,
@@ -506,8 +543,8 @@ namespace GlassDesk
         {
             emittedEmbers = 0;
             int n = sh.VertCount;
-            double[] px = new double[n];
-            double[] py = new double[n];
+            double[] px = _sPx;
+            double[] py = _sPy;
 
             double cz = Math.Cos(rotZ), sz = Math.Sin(rotZ);
             double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
@@ -541,9 +578,9 @@ namespace GlassDesk
             double sign = (area2 >= 0.0) ? 1.0 : -1.0;
             double absArea = Math.Abs(area2) * 0.5;
 
-            double[] ex = new double[n];
-            double[] ey = new double[n];
-            double[] elen = new double[n];
+            double[] ex = _sEx;
+            double[] ey = _sEy;
+            double[] elen = _sElen;
             double perim = 0.0;
             for (int i = 0; i < n; i++)
             {
@@ -575,10 +612,17 @@ namespace GlassDesk
             if (absArea >= 6.0 && ix0 <= ix1 && iy0 <= iy1)
             {
                 double firePhase = liveT * 7.8 + sh.Seed * 2.1;
+                double invInRadius = 1.0 / inRadius;
+                double liveT48 = liveT * 4.8;
                 for (int y = iy0; y <= iy1; y++)
                 {
                     int row = y * W;
                     double ly = (y - cy) * invRad;
+                    double ly46s = ly * 4.6 + sh.Seed;
+                    double ly72t = ly * 7.2 + liveT48;
+                    double ly106p = firePhase - ly * 10.6;
+                    double ly84p = firePhase - ly * 8.4;
+                    double ly60s = ly * 0.60 - specShift;
                     for (int x = ix0; x <= ix1; x++)
                     {
                         double minD = 1e9;
@@ -590,10 +634,10 @@ namespace GlassDesk
                         if (minD < -2.0) continue;
 
                         double lx = (x - cx) * invRad;
-                        double inwardNorm = Math.Max(0.0, minD / inRadius);
+                        double inwardNorm = (minD > 0.0) ? (minD * invInRadius) : 0.0;
 
-                        double f1 = Math.Sin(lx * 6.4 + ly * 4.6 + sh.Seed) * Math.Cos(ly * 7.2 - lx * 3.8 + liveT * 4.8);
-                        double f2 = Math.Sin(lx * 13.0 - ly * 10.6 + firePhase) * 0.5;
+                        double f1 = FastSin(lx * 6.4 + ly46s) * FastCos(ly72t - lx * 3.8);
+                        double f2 = FastSin(lx * 13.0 + ly106p) * 0.5;
                         double flameNoise = 0.5 + 0.34 * f1 + 0.20 * f2;
 
                         double rem = inwardNorm + (flameNoise - 0.50) * 0.30 - burnFront;
@@ -602,7 +646,7 @@ namespace GlassDesk
                         {
                             if (rem > -0.06)
                             {
-                                double rimG = Gauss(minD, 1.55) * enterAlpha * (0.68 + 0.38 * flameNoise) * fireBoost;
+                                double rimG = FastGauss(minD, 1.0 / 1.55) * enterAlpha * (0.68 + 0.38 * flameNoise) * fireBoost;
                                 int idx = row + x;
                                 light[idx] = AddSat(light[idx], ScaleRgb(0xF6C65A, Math.Min(256, (int)(rimG * 195.0))));
                             }
@@ -630,9 +674,9 @@ namespace GlassDesk
                         int baseUnder = ScaleRgb(light[pIdx], keepQ8);
 
                         // Subtle dark obsidian crystal + crisp narrow diagonal glassy specular reflection glint!
-                        double diag = lx * 0.80 + ly * 0.60 - specShift;
-                        double specBand = Gauss(diag, 0.12) * (0.36 + 0.52 * facing) + Gauss(diag + 0.28, 0.045) * 0.32;
-                        double bevel = Gauss(minD, 1.45) * 0.88;
+                        double diag = lx * 0.80 + ly60s;
+                        double specBand = FastGauss(diag, 1.0 / 0.12) * (0.36 + 0.52 * facing) + FastGauss(diag + 0.28, 1.0 / 0.045) * 0.32;
+                        double bevel = FastGauss(minD, 1.0 / 1.45) * 0.88;
 
                         int obsR = 10 + (int)(specBand * 125.0 + bevel * 230.0);
                         int obsG = 13 + (int)(specBand * 136.0 + bevel * 196.0);
@@ -640,9 +684,8 @@ namespace GlassDesk
                         int shardCol = PackRgb(obsR, obsG, obsB);
 
                         // === SWEEPING PALE-GOLD SURFACE FLAMES ENGULFING THE OBSIDIAN ===
-                        // Translucent pale-gold fire sheets licking boldly across the fractured perimeter & dark obsidian face!
                         double burnBand = Smooth(0.76, 0.04, rem);
-                        double lickWave = Math.Max(0.0, 0.48 + 0.62 * Math.Sin(lx * 5.2 - ly * 8.4 + firePhase) + 0.34 * f2);
+                        double lickWave = Math.Max(0.0, 0.48 + 0.62 * FastSin(lx * 5.2 + ly84p) + 0.34 * f2);
                         double surfaceWash = Smooth(0.95, 0.15, rem) * Math.Max(0.0, 0.24 + 0.42 * f1) * 0.42;
                         double fireInt = Math.Min(1.32, (burnBand * (0.78 + 0.58 * lickWave) + Smooth(0.28, 0.03, rem) * 0.54 + surfaceWash) * enterAlpha * fireBoost);
 

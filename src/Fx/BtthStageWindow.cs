@@ -12,9 +12,10 @@ using Forms = System.Windows.Forms;
 namespace GlassDesk
 {
     /// <summary>
-    /// Monitor-scoped full-screen transparent stage driving the 3-act BTTH Flame Lotus entrance:
-    /// Enter (3.20s) -> Infinite Wait (cached lotus, <= 96 embers @ 10-15 Hz) -> Left-Click Transform &amp; Descend (4.00s).
-    /// Esc skips immediately directly to Docked without playing Transform.
+    /// Monitor-scoped full-screen transparent stage driving the BTTH Flame Lotus entrance:
+    /// Enter (3.20s) -&gt; Infinite Wait (rotating lotus + 2.80s shockwaves &amp; void-glass shatter)
+    /// -&gt; Left-Click Transform, Triple Seal Gates &amp; C1 Hermite Homing (6.40s, handoff 6.30..6.40s).
+    /// Esc skips immediately directly to Docked settled state without playing Transform or firing Landed.
     /// </summary>
     public sealed class BtthStageWindow : Window
     {
@@ -32,7 +33,9 @@ namespace GlassDesk
         private readonly BtthStageRenderer _renderer;
         private readonly WriteableBitmap _wb;
         private readonly Func<Point> _getLiveAnchorPx;
+        private readonly Func<Size> _getLiveCrownPx;
         private readonly Action<double> _onDockCrossfade;
+        private readonly Action<int> _onLanded; // fired strictly ONCE on natural contact (never on Esc skip / cancel!)
         private readonly Action<bool> _onFinished; // param: completedOrExplicitlySkipped
         private readonly Rect _monitorBoundsPx;
         private readonly Stopwatch _sw = new Stopwatch();
@@ -41,8 +44,10 @@ namespace GlassDesk
 
         private bool _hooked;
         private bool _disposed;
+        private bool _landedFired;
         private bool _escWasDown;
         private double _lastRenderT = -1.0;
+        private double _nextFrameDueT = 0.0;
         private double _pausedAtSec = -1.0;
         private double _totalPausedSec = 0.0;
         private BtthStagePhase _lastShownPhase = BtthStagePhase.Enter;
@@ -61,13 +66,28 @@ namespace GlassDesk
         }
 
         /// <summary>
+        /// Backward-compatible 5-arg overload.
+        /// </summary>
+        public static bool TryLaunch(
+            Window hostDockWindow,
+            Func<Point> getLiveAnchorPx,
+            Action<double> onDockCrossfade,
+            Action<bool> onFinished,
+            bool triggeredFromLongPress)
+        {
+            return TryLaunch(hostDockWindow, getLiveAnchorPx, null, onDockCrossfade, null, onFinished, triggeredFromLongPress);
+        }
+
+        /// <summary>
         /// Attempts to launch the BTTH Flame Lotus entrance on the target Dock's monitor.
         /// Returns false (without writing BtthIntroSeen!) if blocked by another stage, fullscreen app, or busy state.
         /// </summary>
         public static bool TryLaunch(
             Window hostDockWindow,
             Func<Point> getLiveAnchorPx,
+            Func<Size> getLiveCrownPx,
             Action<double> onDockCrossfade,
+            Action<int> onLanded,
             Action<bool> onFinished,
             bool triggeredFromLongPress)
         {
@@ -118,15 +138,18 @@ namespace GlassDesk
                     {
                         Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                         {
+                            // Section 11: abort cleanly without marking seen if theme switched or source host closed!
                             if (IsAnyActive || FestivalEasterEggStageWindow.IsAnyActive) return;
-                            ShowStageNow(monBoundsPx, monBoundsDip, initTier, leftAlreadyDown, getLiveAnchorPx, onDockCrossfade, onFinished);
+                            if (!FestivalEngine.IsBtthActive()) return;
+                            if (hostDockWindow != null && (!hostDockWindow.IsVisible || !hostDockWindow.IsLoaded)) return;
+                            ShowStageNow(monBoundsPx, monBoundsDip, initTier, leftAlreadyDown, getLiveAnchorPx, getLiveCrownPx, onDockCrossfade, onLanded, onFinished);
                         }));
                     }
                 });
                 return true;
             }
 
-            ShowStageNow(monBoundsPx, monBoundsDip, initTier, leftAlreadyDown, getLiveAnchorPx, onDockCrossfade, onFinished);
+            ShowStageNow(monBoundsPx, monBoundsDip, initTier, leftAlreadyDown, getLiveAnchorPx, getLiveCrownPx, onDockCrossfade, onLanded, onFinished);
             return true;
         }
 
@@ -136,10 +159,14 @@ namespace GlassDesk
             int initTier,
             bool leftAlreadyDown,
             Func<Point> getLiveAnchorPx,
+            Func<Size> getLiveCrownPx,
             Action<double> onDockCrossfade,
+            Action<int> onLanded,
             Action<bool> onFinished)
         {
-            BtthStageWindow win = new BtthStageWindow(monBoundsPx, monBoundsDip, initTier, leftAlreadyDown, getLiveAnchorPx, onDockCrossfade, onFinished);
+            BtthStageWindow win = new BtthStageWindow(
+                monBoundsPx, monBoundsDip, initTier, leftAlreadyDown,
+                getLiveAnchorPx, getLiveCrownPx, onDockCrossfade, onLanded, onFinished);
             _active = win;
             win.Show();
             try { win.Activate(); win.Focus(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
@@ -151,13 +178,17 @@ namespace GlassDesk
             int initialQualityTier,
             bool leftAlreadyDown,
             Func<Point> getLiveAnchorPx,
+            Func<Size> getLiveCrownPx,
             Action<double> onDockCrossfade,
+            Action<int> onLanded,
             Action<bool> onFinished)
         {
             _sessionId = System.Threading.Interlocked.Increment(ref _sessionSeq);
             _monitorBoundsPx = monBoundsPx;
             _getLiveAnchorPx = getLiveAnchorPx;
+            _getLiveCrownPx = getLiveCrownPx;
             _onDockCrossfade = onDockCrossfade;
+            _onLanded = onLanded;
             _onFinished = onFinished;
             _gate = new BtthEntranceGate(leftAlreadyDown);
             _renderer = new BtthStageRenderer((int)monBoundsPx.Width, (int)monBoundsPx.Height, initialQualityTier, 2026);
@@ -228,6 +259,8 @@ namespace GlassDesk
                 double t = GetEffectiveTimeSec();
                 if (_gate.TryPress(t))
                 {
+                    // Immediately align deadline so first Transform frame renders on the very next vsync tick!
+                    _nextFrameDueT = t;
                     if (_hintText != null) _hintText.Text = L.T("btth_hint_descend");
                 }
             };
@@ -247,6 +280,7 @@ namespace GlassDesk
             {
                 _escWasDown = ((GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0);
                 _sw.Restart();
+                _nextFrameDueT = 0.0;
                 StartLoop();
             };
 
@@ -275,6 +309,42 @@ namespace GlassDesk
             if (_disposed) return;
             _gate.Skip();
             CompleteAndClose(true);
+        }
+
+        private void SampleLiveHostMetrics(out double ax, out double ay, out double crownWBuf, out double crownHBuf)
+        {
+            ax = 0.50;
+            ay = 0.72;
+            crownWBuf = 0.0;
+            crownHBuf = 0.0;
+
+            double monW = Math.Max(1.0, _monitorBoundsPx.Width);
+            double monH = Math.Max(1.0, _monitorBoundsPx.Height);
+
+            if (_getLiveAnchorPx != null)
+            {
+                try
+                {
+                    Point pPx = _getLiveAnchorPx();
+                    ax = (pPx.X - _monitorBoundsPx.Left) / monW;
+                    ay = (pPx.Y - _monitorBoundsPx.Top) / monH;
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+            }
+
+            if (_getLiveCrownPx != null && _renderer != null)
+            {
+                try
+                {
+                    Size cPx = _getLiveCrownPx();
+                    if (!cPx.IsEmpty && cPx.Width > 1.0 && cPx.Height > 1.0)
+                    {
+                        crownWBuf = cPx.Width * (_renderer.W / monW);
+                        crownHBuf = cPx.Height * (_renderer.H / monH);
+                    }
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+            }
         }
 
         private void OnFrameTick(object sender, EventArgs e)
@@ -313,14 +383,35 @@ namespace GlassDesk
             BtthStagePhase phase = _gate.GetPhase(t);
             if (phase == BtthStagePhase.Docked)
             {
+                // Section 04 & 12.09: NEVER drop exact contact/Landed when frame jumps past 6.40s (e.g. 6.35 -> 6.48)!
+                if (!_gate.Skipped && _gate.ClickSec >= 0.0 && !_landedFired)
+                {
+                    double tEnd = _gate.ClickSec + BtthEntranceGate.DescentSec;
+                    double endAx, endAy, endCw, endCh;
+                    SampleLiveHostMetrics(out endAx, out endAy, out endCw, out endCh);
+
+                    // Sample exact v = 6.40s endpoint (catches any uncrossed gates monotonically & settles pose)
+                    _renderer.RenderFrame(_gate, tEnd, endAx, endAy, endCw, endCh, false, _wb);
+
+                    // Hand off visible lotus cleanly to Dock & emit strictly single Landed(sessionId) event!
+                    if (_onDockCrossfade != null)
+                    {
+                        try { _onDockCrossfade(1.0); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+                    }
+                    _landedFired = true;
+                    if (_onLanded != null)
+                    {
+                        try { _onLanded(_sessionId); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+                    }
+                }
                 CompleteAndClose(true);
                 return;
             }
 
-            // Throttle frame rate smartly per state:
-            // - Enter / Transform: 60 Hz ceiling
-            // - Wait: 14 Hz for first 10s, then 10 Hz indefinitely (L3 static -> 0 redraws once drawn!)
-            double minInterval;
+            // Section 09.9 & 09.10: Smart deadline/accumulator cadence (zero alternating-frame drops at 60Hz!):
+            // - Enter / Transform (including Triple Seal Gates): full 60 Hz
+            // - Wait: 60 Hz during active shockwave/void-shatter/gather windows; calm idle 14/10 Hz; L3 static 0 Hz!
+            double stepInterval;
             if (phase == BtthStagePhase.Wait)
             {
                 double waitAge = Math.Max(0.0, t - BtthEntranceGate.ArrivalSec);
@@ -328,15 +419,50 @@ namespace GlassDesk
                 {
                     return; // L3 Wait stops redrawing completely until Left-Click or Esc!
                 }
-                minInterval = (waitAge >= 10.0) ? (1.0 / 10.0) : (1.0 / 14.0);
+
+                bool waitFastMotion = false;
+                double cycleTime = waitAge - 0.45;
+                if (cycleTime >= 0.0)
+                {
+                    double u = (cycleTime % 2.80) / 2.80;
+                    double blastClock = waitAge - 0.45 - 0.22 * 2.80;
+                    double blastElapsed = (blastClock >= 0.0) ? (blastClock % 2.80) : 99.0;
+                    if (u < 0.22 || blastElapsed <= 2.28)
+                    {
+                        waitFastMotion = true;
+                    }
+                }
+
+                if (waitFastMotion)
+                {
+                    stepInterval = 1.0 / 60.0;
+                }
+                else
+                {
+                    stepInterval = (waitAge >= 10.0) ? (1.0 / 10.0) : (1.0 / 14.0);
+                }
             }
             else
             {
-                minInterval = 1.0 / 60.0;
+                stepInterval = 1.0 / 60.0;
             }
 
-            if (_lastRenderT >= 0.0 && (t - _lastRenderT) < minInterval) return;
+            // Deadline cadence with 2.5ms vsync jitter tolerance prevents 60Hz ticks at ~15.8ms from dropping to 30Hz!
+            const double JitterTol = 0.0025;
+            if (_lastRenderT >= 0.0 && (t + JitterTol) < _nextFrameDueT)
+            {
+                return;
+            }
             _lastRenderT = t;
+            if (_nextFrameDueT <= 0.0 || (t - _nextFrameDueT) > stepInterval * 2.5)
+            {
+                _nextFrameDueT = t + stepInterval;
+            }
+            else
+            {
+                _nextFrameDueT += stepInterval;
+                if (_nextFrameDueT < t) _nextFrameDueT = t + stepInterval;
+            }
 
             // Update bottom hint pill text & smooth visibility
             if (phase != _lastShownPhase)
@@ -357,27 +483,18 @@ namespace GlassDesk
                 _hintPill.Opacity = pillIn * pillOut * 0.90;
             }
 
-            // Read exact live Dock top-center physical pixel anchor relative to this monitor!
-            double ax = 0.50, ay = 0.72;
-            if (_getLiveAnchorPx != null)
-            {
-                try
-                {
-                    Point pPx = _getLiveAnchorPx();
-                    ax = (pPx.X - _monitorBoundsPx.Left) / Math.Max(1.0, _monitorBoundsPx.Width);
-                    ay = (pPx.Y - _monitorBoundsPx.Top) / Math.Max(1.0, _monitorBoundsPx.Height);
-                }
-                catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
-            }
+            // Read exact live Dock top-center physical pixel anchor & physical crown size relative to this monitor!
+            double ax, ay, cwBuf, chBuf;
+            SampleLiveHostMetrics(out ax, out ay, out cwBuf, out chBuf);
 
-            // Cross-fade Docked Fire Lotus smoothly during final 100ms (v = 3.90..4.00s) -> single bright core!
+            // Complementary handoff during final 100ms (v = 6.30..6.40s) -> single bright core, zero double-lotus!
             if (_onDockCrossfade != null)
             {
                 double dockAlpha = _gate.GetDockCrossfadeWeight(t);
                 try { _onDockCrossfade(dockAlpha); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
             }
 
-            _renderer.RenderFrame(_gate, t, ax, ay, true, _wb);
+            _renderer.RenderFrame(_gate, t, ax, ay, cwBuf, chBuf, true, _wb);
         }
 
         private void CompleteAndClose(bool completedOrSkipped)

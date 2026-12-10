@@ -34,6 +34,7 @@ namespace GlassDesk
         public TranslateTransform MediumWaveTransform { get; set; }
         public TranslateTransform[] RippleSliceTransforms { get; set; }
         public Border RunningDot { get; set; }
+        public BtthHoverRingElement BtthHover { get; set; }
         public double BaseX { get; set; }
     }
 
@@ -220,6 +221,7 @@ namespace GlassDesk
         private int _itemsPerPage = 1;
         private int _totalPages = 1;
         private double _pageSlideOffset = 0;
+        private string _btthSelectedItemPath = null;
         private double _pageFadeProgress = 1.0;
         private double _lastWheelPageTime = -10.0;
         private bool _isMouseOverDock = false;
@@ -2690,6 +2692,10 @@ namespace GlassDesk
             if (!fastDraft)
             {
                 string activeFestKey = FollowsFestival ? FestivalEngine.GetCurrentActiveKey() : "none";
+                if (!FestivalEngine.IsBtthKey(activeFestKey))
+                {
+                    ClearBtthSelectedSlot();
+                }
                 _festivalLayer.Configure(
                     activeFestKey,
                     opPct,
@@ -2746,7 +2752,9 @@ namespace GlassDesk
         public bool LaunchBtthEntrance(bool fromLongPress, Action<bool> onFinished)
         {
             if (!IsVisible) return false;
-            return BtthStageWindow.TryLaunch(
+            bool landedTriggered = false;
+            if (_frameDecor != null) _frameDecor.SetBtthAwaitingLanding(true);
+            bool launched = BtthStageWindow.TryLaunch(
                 this,
                 delegate
                 {
@@ -2754,15 +2762,44 @@ namespace GlassDesk
                     NativeMethods.GetVisualDpiScale(this, out sx, out sy);
                     if (sx <= 0.1) sx = 1.0;
                     if (sy <= 0.1) sy = 1.0;
-                    // Visible top-center anchor (D/2, 0) in physical screen pixels (handles negative secondary monitors!)
+                    // Visible top-center calyx anchor (D/2, 0) in physical screen pixels (handles negative secondary monitors & reflection!)
                     return new MediaPoint((Left + Width * 0.5) * sx, Top * sy);
+                },
+                delegate
+                {
+                    if (_frameDecor == null) return Size.Empty;
+                    Size dip = _frameDecor.GetBtthCrownSizeDip();
+                    if (dip.IsEmpty) return Size.Empty;
+                    double sx, sy;
+                    NativeMethods.GetVisualDpiScale(this, out sx, out sy);
+                    if (sx <= 0.1) sx = 1.0;
+                    if (sy <= 0.1) sy = 1.0;
+                    return new Size(dip.Width * sx, dip.Height * sy);
                 },
                 delegate(double crossfadeAlpha)
                 {
                     if (_frameDecor != null) _frameDecor.SetBtthCrossfadeAlpha(crossfadeAlpha);
                 },
-                onFinished,
+                delegate(int sessionId)
+                {
+                    landedTriggered = true;
+                    if (_frameDecor != null) _frameDecor.TriggerBtthLandingIgnition();
+                    UpdateRenderingLoopState();
+                },
+                delegate(bool completedOrSkipped)
+                {
+                    if (!landedTriggered && _frameDecor != null)
+                    {
+                        _frameDecor.SetBtthSettledFullState();
+                    }
+                    if (onFinished != null) onFinished(completedOrSkipped);
+                },
                 fromLongPress);
+            if (!launched && _frameDecor != null)
+            {
+                _frameDecor.SetBtthSettledFullState();
+            }
+            return launched;
         }
 
         private List<BlastIconSnapshot> CaptureVisibleIconsForBlast()
@@ -3467,6 +3504,7 @@ namespace GlassDesk
             RecalcPagination();
             if (_totalPages <= 1) return;
             _currentPage = (_currentPage + 1) % _totalPages;
+            ClearBtthSelectedSlot();
             _pageSlideOffset = 68.0;
             _pageFadeProgress = 0.0;
             UpdatePageControlsUI();
@@ -3481,6 +3519,7 @@ namespace GlassDesk
             RecalcPagination();
             if (_totalPages <= 1) return;
             _currentPage = (_currentPage - 1 + _totalPages) % _totalPages;
+            ClearBtthSelectedSlot();
             _pageSlideOffset = -68.0;
             _pageFadeProgress = 0.0;
             UpdatePageControlsUI();
@@ -3736,11 +3775,14 @@ namespace GlassDesk
             };
             inner.Children.Add(starryHover);
 
+            bool hideNames = _dockCfg.HideAppNames;
+            double iconPx = Math.Round((hideNames ? 46.0 : 40.0) * sc);
+
             BtthHoverRingElement btthHover = new BtthHoverRingElement
             {
                 Margin = new Thickness(2, 4, 2, 4)
             };
-            Panel.SetZIndex(btthHover, 2);
+            btthHover.SetIconMetrics(iconPx, hideNames);
             inner.Children.Add(btthHover);
 
             StackPanel sp = new StackPanel
@@ -3750,8 +3792,6 @@ namespace GlassDesk
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            bool hideNames = _dockCfg.HideAppNames;
-            double iconPx = Math.Round((hideNames ? 46.0 : 40.0) * sc);
             double reflH = ScaledReflectionVisualHeight;
             MediaImage img = new MediaImage
             {
@@ -3958,6 +3998,14 @@ namespace GlassDesk
             slot.HighlightBg = highlight;
             slot.Label = lbl;
             slot.RunningDot = runningDot;
+            slot.BtthHover = btthHover;
+            if (FollowsFestival && FestivalEngine.IsBtthActive()
+                && !string.IsNullOrEmpty(_btthSelectedItemPath)
+                && string.Equals(_btthSelectedItemPath, item.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                FestivalSettings fsetInit = FestivalEngine.EffectiveSettings;
+                btthHover.SetSelected(true, fsetInit != null && fsetInit.ReducedFlashMode);
+            }
 
             bool slotHovered = false;
             bool slotFocused = false;
@@ -4549,6 +4597,47 @@ namespace GlassDesk
             }
         }
 
+        private void SetBtthSelectedSlot(ConveyorSlot selectedSlot)
+        {
+            if (!(FollowsFestival && FestivalEngine.IsBtthActive()) || selectedSlot == null || selectedSlot.Item == null)
+            {
+                ClearBtthSelectedSlot();
+                return;
+            }
+            FestivalSettings fset = FestivalEngine.EffectiveSettings;
+            bool redM = (fset != null && fset.ReducedFlashMode);
+            _btthSelectedItemPath = selectedSlot.Item.Path;
+            for (int i = 0; i < _pinnedSlots.Count; i++)
+            {
+                if (_pinnedSlots[i].BtthHover != null)
+                {
+                    _pinnedSlots[i].BtthHover.SetSelected(_pinnedSlots[i] == selectedSlot, redM);
+                }
+            }
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                if (_slots[i].BtthHover != null)
+                {
+                    _slots[i].BtthHover.SetSelected(_slots[i] == selectedSlot, redM);
+                }
+            }
+        }
+
+        private void ClearBtthSelectedSlot()
+        {
+            _btthSelectedItemPath = null;
+            FestivalSettings fset = FestivalEngine.EffectiveSettings;
+            bool redM = (fset != null && fset.ReducedFlashMode);
+            for (int i = 0; i < _pinnedSlots.Count; i++)
+            {
+                if (_pinnedSlots[i].BtthHover != null) _pinnedSlots[i].BtthHover.SetSelected(false, redM);
+            }
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                if (_slots[i].BtthHover != null) _slots[i].BtthHover.SetSelected(false, redM);
+            }
+        }
+
         private void LaunchItem(DockItemConfig item)
         {
             LaunchItem(item, null);
@@ -4578,7 +4667,7 @@ namespace GlassDesk
             if (shiftHeld)
             {
                 PlayIconBounce(clickedSlot);
-                LaunchProcessDirect(item);
+                if (LaunchProcessDirect(item)) SetBtthSelectedSlot(clickedSlot);
                 return;
             }
 
@@ -4587,12 +4676,13 @@ namespace GlassDesk
             if (runningWins.Count == 0)
             {
                 PlayIconBounce(clickedSlot);
-                LaunchProcessDirect(item);
+                if (LaunchProcessDirect(item)) SetBtthSelectedSlot(clickedSlot);
                 return;
             }
 
             if (runningWins.Count == 1)
             {
+                SetBtthSelectedSlot(clickedSlot);
                 HandleSingleWindowToggle(item, runningWins[0], clickedSlot);
                 return;
             }
@@ -4608,12 +4698,13 @@ namespace GlassDesk
                 this,
                 delegate(TrackedAppWindow picked)
                 {
+                    SetBtthSelectedSlot(clickedSlot);
                     HandleSingleWindowToggle(item, picked, clickedSlot);
                 },
                 delegate
                 {
                     PlayIconBounce(clickedSlot);
-                    LaunchProcessDirect(item);
+                    if (LaunchProcessDirect(item)) SetBtthSelectedSlot(clickedSlot);
                 },
                 delegate
                 {
@@ -4622,24 +4713,26 @@ namespace GlassDesk
             _activeWindowPicker.Show();
         }
 
-        private void LaunchProcessDirect(DockItemConfig item)
+        private bool LaunchProcessDirect(DockItemConfig item)
         {
             try
             {
                 if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
                 {
                     MessageBox.Show(L.F("dlg_shortcut_missing_msg", item.Path), L.T("dlg_shortcut_missing_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
+                    return false;
                 }
                 ProcessStartInfo psi = new ProcessStartInfo { FileName = item.Path, UseShellExecute = true };
                 string dir = Path.GetDirectoryName(item.Path);
                 if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) psi.WorkingDirectory = dir;
                 Process.Start(psi);
                 ScheduleRunningDotRefreshSoon(650);
+                return true;
             }
             catch (Exception ex)
             {
                 MessageBox.Show(L.F("dlg_open_fail_msg", item.Name, ex.Message), L.T("dlg_launch_fail_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                return false;
             }
         }
 

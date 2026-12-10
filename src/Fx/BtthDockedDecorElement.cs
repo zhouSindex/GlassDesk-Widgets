@@ -37,11 +37,17 @@ namespace GlassDesk
         private double _kindleStartSec = -10.0;
         private int _kindleTipIndex = 0;
 
-        // 0.55s long-press charge & 1.0s outward flame release state
+        // 0.55s long-press charge & 1.0s outward flame release state (+ 0.12s smooth cancel fade)
         private bool _holdActive = false;
         private double _holdElapsed = 0.0;
         private bool _releaseActive = false;
         private double _releaseElapsed = 0.0;
+        private double _holdCancelFade = 0.0;
+
+        // 0.70s two-stage post-landing ignition state:
+        // < 0.0 = awaiting Fire Lotus landing (unlit relief only); 0..0.70 = active ignition; >= 0.70 = settled full state
+        private double _ignitionSec = 99.0;
+        private readonly BtthReliefBorderCache _reliefCache = new BtthReliefBorderCache();
 
         // Pre-sampled 192-point contour table around lotus crown silhouette (rebuilt ONLY on size change)
         private const int ContourSamples = 192;
@@ -68,6 +74,41 @@ namespace GlassDesk
         public bool IsCrownHidden { get { return _hideCrown; } }
         public double CrossfadeAlpha { get { return _crossfadeAlpha; } }
         public bool IsHoldOrReleaseActive { get { return _holdActive || _releaseActive; } }
+        public double IgnitionElapsedSec { get { return _ignitionSec; } }
+        public bool IsIgnitionSettled { get { return _ignitionSec >= 0.70; } }
+        public int ReliefCacheRebuildCount { get { return _reliefCache.RebuildCount; } }
+
+        public Point GetLotusAnchorLocal()
+        {
+            return new Point(_ox + _dockW * 0.5, _oy);
+        }
+
+        public void SetAwaitingLanding(bool awaiting)
+        {
+            _ignitionSec = awaiting ? -1.0 : 99.0;
+            InvalidateVisual();
+        }
+
+        public void TriggerLandingIgnition()
+        {
+            if (_reducedMotion)
+            {
+                _ignitionSec = 99.0;
+            }
+            else
+            {
+                _ignitionSec = 0.0;
+                // Align lotus breathing phase cleanly at landing contact!
+                _clockSec = 0.0;
+            }
+            InvalidateVisual();
+        }
+
+        public void SetSettledFullState()
+        {
+            _ignitionSec = 99.0;
+            InvalidateVisual();
+        }
 
         public BtthDockedDecorElement()
         {
@@ -227,11 +268,6 @@ namespace GlassDesk
             return (nx * nx + ny * ny) <= 1.0;
         }
 
-        public Point GetLotusAnchorLocal()
-        {
-            return new Point(_ox + _dockW * 0.5, _oy);
-        }
-
         public void BeginHoldCharge()
         {
             _holdActive = true;
@@ -260,6 +296,7 @@ namespace GlassDesk
         {
             if (_holdActive || _releaseActive)
             {
+                if (_holdActive && _holdElapsed > 0.04) _holdCancelFade = Math.Min(1.0, _holdElapsed / 0.55);
                 _holdActive = false;
                 _releaseActive = false;
                 _holdElapsed = 0.0;
@@ -272,6 +309,20 @@ namespace GlassDesk
         {
             if (dt <= 0.0 || _reducedMotion) return;
             _clockSec += dt;
+
+            // Advance 0.70s two-stage post-landing ignition at full refresh cadence!
+            if (_ignitionSec >= 0.0 && _ignitionSec < 0.70)
+            {
+                _ignitionSec = Math.Min(0.75, _ignitionSec + dt);
+                InvalidateVisual();
+                return;
+            }
+
+            if (_holdCancelFade > 0.0)
+            {
+                _holdCancelFade = Math.Max(0.0, _holdCancelFade - dt / 0.12);
+                InvalidateVisual();
+            }
 
             if (_releaseActive)
             {
@@ -365,18 +416,39 @@ namespace GlassDesk
             double ax = _ox + _dockW * 0.5;
             double ay = _oy;
 
-            // Subtle glass downward dip during 0.55s long-press charge/release (decorator-only, never moves window!)
+            // Subtle glass downward dip during 0.55s long-press charge/release (0.40s tactile confirm + 120ms cancel fade!)
             double dipY = 0.0;
             double holdHeat = 0.0;
             if (_holdActive)
             {
-                holdHeat = BtthPolarArt.Smooth(0.12, 0.55, _holdElapsed);
-                dipY = 1.5 * holdHeat;
+                if (_holdElapsed < 0.12)
+                {
+                    holdHeat = 0.0;
+                    dipY = 0.0;
+                }
+                else if (_holdElapsed < 0.40)
+                {
+                    double u = (_holdElapsed - 0.12) / 0.28;
+                    holdHeat = 0.55 * u;
+                    dipY = 0.70 * u;
+                }
+                else
+                {
+                    // 0.40s..0.55s tactile confirmation pulse before 0.55s replay threshold!
+                    double u = Math.Min(1.0, (_holdElapsed - 0.40) / 0.15);
+                    holdHeat = 0.55 + 0.45 * u;
+                    dipY = 0.70 + 0.80 * u;
+                }
             }
             else if (_releaseActive)
             {
                 double u = Math.Min(1.0, _releaseElapsed);
                 dipY = 1.5 * Math.Exp(-7.0 * u) * Math.Cos(11.0 * u);
+            }
+            else if (_holdCancelFade > 0.005)
+            {
+                holdHeat = _holdCancelFade * 0.45;
+                dipY = 0.70 * _holdCancelFade;
             }
 
             // Warm golden contact illumination shining downward from the lotus heart onto the smoked glass behind center icons
@@ -670,7 +742,9 @@ namespace GlassDesk
                 isDock,
                 _reducedMotion,
                 clearHalfW,
-                isDock ? _dockScale : 1.0);
+                isDock ? _dockScale : 1.0,
+                isDock ? _ignitionSec : 99.0,
+                isDock ? _reliefCache : null);
         }
     }
 }

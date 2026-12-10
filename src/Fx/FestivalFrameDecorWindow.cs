@@ -542,6 +542,7 @@ namespace GlassDesk
         private double _btthDockScale = 1.0;
         private double _btthHeadroomDip = 120.0;
         private double _btthCrossfadeAlpha = 1.0;
+        private bool _btthAwaitingLanding = false;
         private bool _forcePanelMode = false;
         private bool _btthHoldActive = false;
         private bool _btthHoldFired = false;
@@ -607,6 +608,34 @@ namespace GlassDesk
             if (_btthDecorHost != null) _btthDecorHost.SetCrossfadeAlpha(_btthCrossfadeAlpha);
         }
 
+        public Size GetBtthCrownSizeDip()
+        {
+            if (_btthDecorHost == null || _btthDecorHost.IsCrownHidden) return Size.Empty;
+            return new Size(_btthDecorHost.CrownWidthDip, _btthDecorHost.CrownHeightDip);
+        }
+
+        public void SetBtthAwaitingLanding(bool awaiting)
+        {
+            _btthAwaitingLanding = awaiting;
+            if (_btthDecorHost != null) _btthDecorHost.SetAwaitingLanding(awaiting);
+        }
+
+        public void TriggerBtthLandingIgnition()
+        {
+            _btthAwaitingLanding = false;
+            if (_btthDecorHost != null) _btthDecorHost.TriggerLandingIgnition();
+            if (_wakeHostLoop != null)
+            {
+                try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+            }
+        }
+
+        public void SetBtthSettledFullState()
+        {
+            _btthAwaitingLanding = false;
+            if (_btthDecorHost != null) _btthDecorHost.SetSettledFullState();
+        }
+
         public void SetForcePanelMode(bool forcePanel)
         {
             _forcePanelMode = forcePanel;
@@ -630,7 +659,9 @@ namespace GlassDesk
             get
             {
                 return _burstParticles.Count > 0 || _starryClickBoost > 0.01 || _holdActive || _creeperFuseActive
-                    || _btthHoldActive || (_btthDecorHost != null && _btthDecorHost.IsHoldOrReleaseActive);
+                    || _btthHoldActive
+                    || (_btthDecorHost != null && (_btthDecorHost.IsHoldOrReleaseActive
+                        || (_btthDecorHost.IgnitionElapsedSec >= 0.0 && !_btthDecorHost.IsIgnitionSettled)));
             }
         }
 
@@ -919,6 +950,7 @@ namespace GlassDesk
         public void HideDecor()
         {
             _activeKey = "none";
+            _btthAwaitingLanding = false;
             ClearScene();
             if (IsVisible) Hide();
         }
@@ -1577,6 +1609,7 @@ namespace GlassDesk
             BtthDockedDecorElement host = new BtthDockedDecorElement();
             host.Configure(ox, oy, w, h, cornerRadius, _btthDockScale, _userScale, _btthHeadroomDip, opScale, isDockPanel, reducedMotion);
             host.SetCrossfadeAlpha(_btthCrossfadeAlpha);
+            if (_btthAwaitingLanding) host.SetAwaitingLanding(true);
             Canvas.SetLeft(host, 0);
             Canvas.SetTop(host, 0);
             _canvas.Children.Add(host);

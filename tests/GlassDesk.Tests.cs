@@ -503,16 +503,16 @@ namespace GlassDeskTests
                     Assert(g.ClickSec < 0.0 && Math.Abs(g.GetMaterialTau(86400.0) - 1.05) < 0.0001, "24h Wait must hold strictly at tau=1.05");
                     Assert(g.GetPhase(86400.0) == BtthStagePhase.Wait, "24h Wait must remain in Wait phase");
 
-                    // 2) First valid press at 86400s commits once; double-click at 86401s is ignored; exact 4.00s descent!
+                    // 2) First valid press at 86400s commits once; double-click at 86401s is ignored; exact 6.40s descent (incl. Triple Seal Gates)!
                     Assert(g.TryPress(86400.0), "valid press in Wait must succeed");
                     Assert(!g.TryPress(86401.0), "second press during Transform must be ignored");
                     Assert(Math.Abs(g.ClickSec - 86400.0) < 0.0001, "ClickSec must lock to first valid press");
-                    Assert(!g.IsDone(86403.99), "must not finish at +3.99s");
-                    Assert(g.IsDone(86404.00) && g.GetPhase(86404.00) == BtthStagePhase.Docked, "must finish cleanly at +4.00s");
-                    Assert(g.GetDockCrossfadeWeight(86403.85) == 0.0, "docked lotus must stay hidden until v=3.90s");
-                    double xfMid = g.GetDockCrossfadeWeight(86403.95);
+                    Assert(!g.IsDone(86406.39), "must not finish at +6.39s");
+                    Assert(g.IsDone(86406.40) && g.GetPhase(86406.40) == BtthStagePhase.Docked, "must finish cleanly at +6.40s");
+                    Assert(g.GetDockCrossfadeWeight(86406.25) == 0.0, "docked lotus must stay hidden until v=6.30s");
+                    double xfMid = g.GetDockCrossfadeWeight(86406.35);
                     Assert(xfMid > 0.45 && xfMid < 0.55, "crossfade midpoint expected ~0.5, got " + xfMid);
-                    Assert(g.GetDockCrossfadeWeight(86404.00) == 1.0, "crossfade must reach 1.0 at v=4.00s");
+                    Assert(g.GetDockCrossfadeWeight(86406.40) == 1.0, "crossfade must reach 1.0 at v=6.40s");
 
                     // 3) Mouse already held from long-press replay MUST observe release before accepting a new press!
                     BtthEntranceGate gHeld = new BtthEntranceGate(true);
@@ -541,9 +541,9 @@ namespace GlassDeskTests
                     Assert(hr0 == 0x3C && hg0 == 0xE8 && hb0 == 0xD6, "heterofire q=0.0 must be Jade-Cyan #3CE8D6");
                     Assert(hr0 == hr1 && hg0 == hg1 && hb0 == hb1, "heterofire LUT must wrap seamlessly at 0.0 == 1.0");
 
-                    // 2) Hermite descent curve lands on exact destination anchor at v=3.90s (error <= 0.01 px)
+                    // 2) Hermite descent curve lands on exact destination anchor at v=6.30s (error <= 0.01 px)
                     Point dest = new Point(960.0, 760.0);
-                    Point landed = BtthStageRenderer.ComputeDescentCurve(900.0, 420.0, dest.X, dest.Y, 1080.0, 3.90);
+                    Point landed = BtthStageRenderer.ComputeDescentCurve(900.0, 420.0, dest.X, dest.Y, 1080.0, BtthEntranceGate.HandoffStartVSec);
                     Assert(Math.Abs(landed.X - dest.X) < 0.01 && Math.Abs(landed.Y - dest.Y) < 0.01, "Hermite curve endpoint drift");
 
                     // 3) Stage renderer budgets across L0..L3 + Wait rotating shockwave burst <= MaxWaitParticles + no premature L3 drop
@@ -620,6 +620,112 @@ namespace GlassDeskTests
                     {
                         decorWin.ForceClose();
                     }
+                });
+
+                Run("G4_BtthTripleGatesHermiteAndLandingIgnition", delegate
+                {
+                    // 1) Ordered 3-gate crossings (1->2->3), diameter ratios (.72/.46/.28 * D0), C1 continuity & exact calyx landing!
+                    BtthTripleGateFx fx = new BtthTripleGateFx();
+                    int bw = 1152, bh = 648;
+                    double entryX = 580.0, entryY = 240.0, entryVx = 42.0, entryVy = 28.0, entryR0 = 175.0;
+                    double targetX = 576.0, targetY = 532.0, targetCw = 192.0, targetCh = 82.0;
+                    fx.InitializeFromEntry(bw, bh, entryX, entryY, entryVx, entryVy, entryR0, 0.0, 0.0, 0.0, targetX, targetY, targetCw, targetCh);
+
+                    double d0 = entryR0 * 2.0;
+                    int prevHits = 0;
+                    for (double v = BtthTripleGateFx.EntryVSec; v <= BtthTripleGateFx.HandoffEndVSec + 0.001; v += 1.0 / 60.0)
+                    {
+                        fx.AdvanceGateCrossings(v);
+                        Assert(fx.HitGateCount >= prevHits, "gate HitGateCount must be monotonic");
+                        prevHits = fx.HitGateCount;
+                    }
+                    Assert(fx.HitGateCount == 3, "all 3 gates must be crossed, got " + fx.HitGateCount);
+                    Assert(fx.GetGateHitTime(0) > BtthTripleGateFx.EntryVSec && fx.GetGateHitTime(0) < fx.GetGateHitTime(1) && fx.GetGateHitTime(1) < fx.GetGateHitTime(2),
+                        "gate hit timestamps must strictly ascend 1->2->3");
+
+                    // Diameter ratios after each gate's +/-0.12s shrink window
+                    BtthLotusPose pAfter1 = fx.SamplePose(fx.GetGateHitTime(0) + 0.13);
+                    BtthLotusPose pAfter2 = fx.SamplePose(fx.GetGateHitTime(1) + 0.13);
+                    BtthLotusPose pAfter3 = fx.SamplePose(fx.GetGateHitTime(2) + 0.13);
+                    double r1 = (pAfter1.Radius * 2.0) / d0;
+                    double r2 = (pAfter2.Radius * 2.0) / d0;
+                    double r3 = (pAfter3.Radius * 2.0) / d0;
+                    Assert(Math.Abs(r1 - 0.72) <= 0.025, "Gate 1 ratio expected ~0.72, got " + r1);
+                    Assert(Math.Abs(r2 - 0.46) <= 0.025, "Gate 2 ratio expected ~0.46, got " + r2);
+                    Assert(Math.Abs(r3 - 0.28) <= 0.025, "Gate 3 ratio expected ~0.28, got " + r3);
+
+                    // C1 position & velocity continuity across Gate 3 knot (v = 4.56s)
+                    double eps = 0.001;
+                    BtthLotusPose pBeforeG3 = fx.SamplePose(BtthTripleGateFx.Gate3VSec - eps);
+                    BtthLotusPose pAtG3 = fx.SamplePose(BtthTripleGateFx.Gate3VSec);
+                    BtthLotusPose pAfterG3 = fx.SamplePose(BtthTripleGateFx.Gate3VSec + eps);
+                    double posJump = Math.Sqrt(Math.Pow((pBeforeG3.CalyxX + pAfterG3.CalyxX) * 0.5 - pAtG3.CalyxX, 2)
+                                             + Math.Pow((pBeforeG3.CalyxY + pAfterG3.CalyxY) * 0.5 - pAtG3.CalyxY, 2));
+                    double velDiff = Math.Sqrt(Math.Pow(pAfterG3.Vx - pBeforeG3.Vx, 2) + Math.Pow(pAfterG3.Vy - pBeforeG3.Vy, 2));
+                    double refSpd = Math.Max(100.0, Math.Sqrt(pAtG3.Vx * pAtG3.Vx + pAtG3.Vy * pAtG3.Vy));
+                    Assert(posJump <= 0.25, "Gate 3 C0/C1 position kink too large: " + posJump);
+                    Assert(velDiff <= Math.Max(4.0, refSpd * 0.05), "Gate 3 velocity kink too large: " + velDiff + " vs ref " + refSpd);
+
+                    // Visible post-Gate-3 flight distance >= 0.18*H and exact stationary calyx landing at v=6.30s
+                    double postG3Dist = Math.Sqrt(Math.Pow(targetX - pAtG3.CalyxX, 2) + Math.Pow(targetY - pAtG3.CalyxY, 2));
+                    Assert(postG3Dist >= bh * 0.18, "post-Gate-3 flight distance too short: " + postG3Dist);
+                    BtthLotusPose pLand = fx.SamplePose(BtthTripleGateFx.ArriveVSec);
+                    double landErr = Math.Sqrt(Math.Pow(pLand.CalyxX - targetX, 2) + Math.Pow(pLand.CalyxY - targetY, 2));
+                    double landSpd = Math.Sqrt(pLand.Vx * pLand.Vx + pLand.Vy * pLand.Vy);
+                    Assert(landErr <= 1.0, "calyx landing error > 1px: " + landErr);
+                    Assert(landSpd <= 2.0, "terminal speed must be <= 2 px/s, got " + landSpd);
+                    Assert(Math.Abs(pLand.CrownW - targetCw) <= 1.0 && Math.Abs(pLand.CrownH - targetCh) <= 1.0,
+                        "seated crown dimensions drifted from host target");
+
+                    // 2) Dropped-frame multi-gate jump (single jump 2.82 -> 5.00 must cross all 3 gates with ordered wave ages)
+                    BtthTripleGateFx fxDrop = new BtthTripleGateFx();
+                    fxDrop.InitializeFromEntry(bw, bh, entryX, entryY, entryVx, entryVy, entryR0, 0.0, 0.0, 0.0, targetX, targetY, targetCw, targetCh);
+                    fxDrop.AdvanceGateCrossings(5.00);
+                    Assert(fxDrop.HitGateCount == 3, "dropped-frame jump must settle all 3 gates, got " + fxDrop.HitGateCount);
+                    double a0 = 5.00 - fxDrop.GetGateHitTime(0);
+                    double a1 = 5.00 - fxDrop.GetGateHitTime(1);
+                    double a2 = 5.00 - fxDrop.GetGateHitTime(2);
+                    Assert(a0 > a1 && a1 > a2 && a2 > 0.0, "dropped-frame wave ages must remain strictly ordered");
+
+                    // 3) Mid-flight Dock drag replanning after Gate 3 must NOT rewind HitGateCount and must land on NEW anchor!
+                    BtthLotusPose preDrag = fxDrop.SamplePose(5.10);
+                    fxDrop.UpdateLiveTarget(5.10, 740.0, 490.0, targetCw, targetCh);
+                    BtthLotusPose postDrag = fxDrop.SamplePose(5.10);
+                    Assert(fxDrop.HitGateCount == 3, "mid-flight replan must never rewind Gate 3");
+                    Assert(Math.Abs(preDrag.CalyxX - postDrag.CalyxX) <= 0.25 && Math.Abs(preDrag.CalyxY - postDrag.CalyxY) <= 0.25,
+                        "mid-flight replan caused position jump");
+                    BtthLotusPose newLand = fxDrop.SamplePose(BtthTripleGateFx.ArriveVSec);
+                    double newErr = Math.Sqrt(Math.Pow(newLand.CalyxX - 740.0, 2) + Math.Pow(newLand.CalyxY - 490.0, 2));
+                    Assert(newErr <= 1.0, "replanned target landing error > 1px: " + newErr);
+
+                    // 4) Dock 0.70s 2-stage landing ignition state machine & Esc settled-state bypass
+                    BtthDockedDecorElement dockEl = new BtthDockedDecorElement();
+                    dockEl.Configure(112, 148, 720, 92, 24, 1.0, 1.0, 140, 1.0, true, false);
+                    dockEl.SetAwaitingLanding(true);
+                    Assert(dockEl.IgnitionElapsedSec < 0.0 && !dockEl.IsIgnitionSettled, "awaiting state must hold ignition < 0");
+                    dockEl.TriggerLandingIgnition();
+                    dockEl.Step(0.25);
+                    Assert(dockEl.IgnitionElapsedSec >= 0.24 && dockEl.IgnitionElapsedSec < 0.70 && !dockEl.IsIgnitionSettled,
+                        "mid-ignition must stay unsettled");
+                    dockEl.Step(0.50);
+                    Assert(dockEl.IsIgnitionSettled, "ignition must settle at >= 0.70s");
+                    dockEl.SetAwaitingLanding(true);
+                    dockEl.SetSettledFullState();
+                    Assert(dockEl.IsIgnitionSettled, "SetSettledFullState must bypass ignition directly to settled");
+
+                    // 5) Full BtthStageRenderer Triple-Gate sweep stays strictly within L0 cap (<= 2480) & settles all 3 gates
+                    BtthStageRenderer sr = new BtthStageRenderer(1920, 1080, 0, 2026);
+                    BtthEntranceGate sg = new BtthEntranceGate(false);
+                    Assert(sg.TryPress(4.77), "stage click must succeed");
+                    double[] samples = new double[] { 2.82, 3.24, 3.86, 4.56, 5.50, 6.35 };
+                    for (int i = 0; i < samples.Length; i++)
+                    {
+                        sr.RenderFrame(sg, 4.77 + samples[i], 0.50, 0.80, 192.0, 82.0, false, null);
+                        Assert(sr.LastActiveParticleCount <= BtthStageRenderer.MaxStageParticlesL0,
+                            "Triple-Gate frame v=" + samples[i] + " exceeded L0 cap: " + sr.LastActiveParticleCount);
+                    }
+                    Assert(sr.TripleGate.HitGateCount == 3, "stage renderer must cross all 3 gates");
+                    sr.ReleaseBuffers();
                 });
             }
             finally
