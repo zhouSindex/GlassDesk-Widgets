@@ -566,20 +566,28 @@ namespace GlassDesk
         public void GetCameraShake(double v, int qualityTier, out double ox, out double oy)
         {
             ox = 0.0; oy = 0.0;
-            if (qualityTier >= 2 || v >= ArriveVSec - 0.15) return;
+            if (qualityTier >= 2) return;
             double scale = _H / 648.0;
             for (int i = 0; i < GateCount; i++)
             {
                 if (_gateHit[i] && _gateHitV[i] > 0.0)
                 {
                     double dt = v - _gateHitV[i];
-                    if (dt >= 0.0 && dt < 0.26)
+                    if (dt >= 0.0 && dt < 0.34)
                     {
-                        double amp = (2.2 + 0.7 * i) * scale * Math.Exp(-dt / 0.048);
-                        ox += amp * Math.Sin(dt * (115.0 + 12.0 * i));
-                        oy += amp * 0.85 * Math.Cos(dt * (98.0 + 10.0 * i));
+                        double amp = (3.4 + 1.4 * i) * scale * Math.Exp(-dt / 0.062);
+                        ox += amp * Math.Sin(dt * (122.0 + 14.0 * i));
+                        oy += amp * 0.88 * Math.Cos(dt * (104.0 + 11.0 * i));
                     }
                 }
+            }
+            // Pre-touchdown seismic buildup as the descending Fire Lotus slams into the Dock seat (v = 5.66..5.80s)!
+            if (v >= ArriveVSec - 0.04)
+            {
+                double u = Clamp01((v - (ArriveVSec - 0.04)) / 0.14);
+                double slamAmp = 14.5 * scale * u * u;
+                ox += slamAmp * Math.Sin(v * 148.0);
+                oy += slamAmp * 0.92 * Math.Cos(v * 126.0) + 6.5 * scale * u * u;
             }
         }
 

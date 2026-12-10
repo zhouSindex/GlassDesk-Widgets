@@ -21,9 +21,18 @@ namespace GlassDesk
     {
         private const int VK_ESCAPE = 0x1B;
         private const int VK_LBUTTON = 0x01;
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+        private const double LandingAftermathSec = 1.15;
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
 
         private static BtthStageWindow _active;
         private static int _sessionSeq = 0;
@@ -45,6 +54,8 @@ namespace GlassDesk
         private bool _hooked;
         private bool _disposed;
         private bool _landedFired;
+        private bool _aftermathActive;
+        private double _aftermathStartT = -1.0;
         private bool _escWasDown;
         private double _lastRenderT = -1.0;
         private double _nextFrameDueT = 0.0;
@@ -347,6 +358,22 @@ namespace GlassDesk
             }
         }
 
+        private void MakeWindowClickThrough()
+        {
+            IsHitTestVisible = false;
+            if (_hintPill != null) _hintPill.Opacity = 0.0;
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                    SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT);
+                }
+            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+        }
+
         private void OnFrameTick(object sender, EventArgs e)
         {
             if (_disposed) return;
@@ -380,17 +407,37 @@ namespace GlassDesk
             }
 
             double t = GetEffectiveTimeSec();
+            if (_aftermathActive)
+            {
+                double aftElapsed = Math.Max(0.0, t - _aftermathStartT);
+                if (aftElapsed >= LandingAftermathSec)
+                {
+                    CompleteAndClose(true);
+                    return;
+                }
+                const double AftStep = 1.0 / 60.0;
+                const double AftTol = 0.0025;
+                if (_lastRenderT >= 0.0 && (t + AftTol) < _nextFrameDueT) return;
+                _lastRenderT = t;
+                _nextFrameDueT = t + AftStep;
+
+                double aftAx, aftAy, aftCw, aftCh;
+                SampleLiveHostMetrics(out aftAx, out aftAy, out aftCw, out aftCh);
+                _renderer.RenderLandingAftermath(aftElapsed, t, aftAx, aftAy, aftCw, aftCh, _wb);
+                return;
+            }
+
             BtthStagePhase phase = _gate.GetPhase(t);
             if (phase == BtthStagePhase.Docked)
             {
-                // Section 04 & 12.09: NEVER drop exact contact/Landed when frame jumps past 6.40s (e.g. 6.35 -> 6.48)!
+                // Section 04 & 12.09: NEVER drop exact contact/Landed when frame jumps past DescentSec!
                 if (!_gate.Skipped && _gate.ClickSec >= 0.0 && !_landedFired)
                 {
                     double tEnd = _gate.ClickSec + BtthEntranceGate.DescentSec;
                     double endAx, endAy, endCw, endCh;
                     SampleLiveHostMetrics(out endAx, out endAy, out endCw, out endCh);
 
-                    // Sample exact v = 6.40s endpoint (catches any uncrossed gates monotonically & settles pose)
+                    // Sample exact v = DescentSec endpoint (catches any uncrossed gates monotonically & settles pose)
                     _renderer.RenderFrame(_gate, tEnd, endAx, endAy, endCw, endCh, false, _wb);
 
                     // Hand off visible lotus cleanly to Dock & emit strictly single Landed(sessionId) event!
@@ -402,6 +449,18 @@ namespace GlassDesk
                     if (_onLanded != null)
                     {
                         try { _onLanded(_sessionId); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "BtthStageWindow"); }
+                    }
+
+                    // Launch 1.15s click-through Cataclysmic Landing Shockwave & Full-Screen Earthquake Aftermath (L0..L2)!
+                    if (_renderer.QualityTier < 3)
+                    {
+                        _aftermathActive = true;
+                        _aftermathStartT = t;
+                        _lastRenderT = t;
+                        _nextFrameDueT = t + (1.0 / 60.0);
+                        MakeWindowClickThrough();
+                        _renderer.RenderLandingAftermath(0.0, t, endAx, endAy, endCw, endCh, _wb);
+                        return;
                     }
                 }
                 CompleteAndClose(true);

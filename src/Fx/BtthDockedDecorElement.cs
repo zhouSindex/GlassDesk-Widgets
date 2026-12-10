@@ -76,11 +76,6 @@ namespace GlassDesk
         public bool IsIgnitionSettled { get { return _ignitionSec >= 0.70; } }
         public int ReliefCacheRebuildCount { get { return _reliefCache.RebuildCount; } }
 
-        public Point GetLotusAnchorLocal()
-        {
-            return new Point(_ox + _dockW * 0.5, _oy);
-        }
-
         public void SetAwaitingLanding(bool awaiting)
         {
             _ignitionSec = awaiting ? -1.0 : 99.0;

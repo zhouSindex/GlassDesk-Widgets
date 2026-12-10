@@ -231,6 +231,10 @@ namespace GlassDesk
         private double _lastHighWaveUpdate = 0;
         private double _lastMediumWaveUpdate = 0;
         private bool _isDraggingWindow = false;
+        private bool _btthQuakeActive = false;
+        private double _btthQuakeElapsed = 0.0;
+        private double _btthQuakeBaseLeft = 0.0;
+        private double _btthQuakeBaseTop = 0.0;
         private bool _themeDirtyWhileHidden = false;
         private MediaBrush _currentPrimaryTextBrush = MediaBrushes.White;
 
@@ -1990,7 +1994,7 @@ namespace GlassDesk
         private bool NeedsRenderingLoop()
         {
             if (RenderPerformance.IsPausedForLock) return false;
-            if (_drawerAnimating) return true;
+            if (_drawerAnimating || _btthQuakeActive) return true;
             if (!IsVisible) return false;
             bool themeTick = ShouldTickThemeAnimations();
             if (themeTick && _festivalLayer != null && _festivalLayer.IsActive) return true;
@@ -2784,6 +2788,7 @@ namespace GlassDesk
                 {
                     landedTriggered = true;
                     if (_frameDecor != null) _frameDecor.TriggerBtthLandingIgnition();
+                    StartBtthLandingQuake();
                     UpdateRenderingLoopState();
                 },
                 delegate(bool completedOrSkipped)
@@ -4267,6 +4272,15 @@ namespace GlassDesk
             LayoutSlots();
         }
 
+        private void StartBtthLandingQuake()
+        {
+            if (RenderPerformance.AllowStaticGlassOnly || _isDraggingWindow || _isResizingWidth || _drawerAnimating || !IsVisible) return;
+            _btthQuakeBaseLeft = Left;
+            _btthQuakeBaseTop = Top;
+            _btthQuakeElapsed = 0.0;
+            _btthQuakeActive = true;
+        }
+
         private void OnCompositionRendering(object sender, EventArgs e)
         {
             if (_isDraggingWindow || _isResizingWidth) return;
@@ -4315,6 +4329,38 @@ namespace GlassDesk
             {
                 UpdateRenderingLoopState();
                 return;
+            }
+
+            if (_btthQuakeActive)
+            {
+                const double QuakeDur = 0.62;
+                _btthQuakeElapsed += dt;
+                if (_btthQuakeElapsed >= QuakeDur || _drawerAnimating)
+                {
+                    _btthQuakeActive = false;
+                    Left = _btthQuakeBaseLeft;
+                    Top = _btthQuakeBaseTop;
+                    if (_frameDecor != null && _frameDecor.IsVisible)
+                    {
+                        _frameDecor.SyncPositionOnly(Left, Top, IsVisible, Opacity);
+                    }
+                }
+                else
+                {
+                    double qt = _btthQuakeElapsed;
+                    double dScale = Math.Max(0.70, Math.Min(1.45, EffectiveScalePercent / 100.0));
+                    double decay = Math.Exp(-qt * 6.4);
+                    double amp = 9.0 * dScale * decay;
+                    double slamDrop = 10.5 * dScale * Math.Exp(-qt * 15.5) * Math.Cos(qt * 28.0);
+                    double qx = Math.Round(amp * (Math.Sin(qt * 142.0) * 0.72 + Math.Cos(qt * 224.0) * 0.32));
+                    double qy = Math.Round(amp * (Math.Cos(qt * 118.0) * 0.65 + Math.Sin(qt * 196.0) * 0.30) + slamDrop);
+                    Left = _btthQuakeBaseLeft + qx;
+                    Top = _btthQuakeBaseTop + qy;
+                    if (_frameDecor != null && _frameDecor.IsVisible)
+                    {
+                        _frameDecor.SyncPositionOnly(Left, Top, IsVisible, Opacity);
+                    }
+                }
             }
 
             if (_themeDirtyWhileHidden)
@@ -5077,6 +5123,12 @@ namespace GlassDesk
 
         private void StartWindowDrag()
         {
+            if (_btthQuakeActive)
+            {
+                _btthQuakeActive = false;
+                Left = _btthQuakeBaseLeft;
+                Top = _btthQuakeBaseTop;
+            }
             DismissAllIconsPopup(false);
             _isDraggingWindow = true;
             try

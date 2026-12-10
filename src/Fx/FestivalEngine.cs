@@ -2983,38 +2983,6 @@ namespace GlassDesk
             return root;
         }
 
-        private void AddComicTextParticle(double w, double h, string text)
-        {
-            TextBlock tb = new TextBlock
-            {
-                Text = text,
-                FontSize = 11 + _rng.Next(5),
-                FontWeight = FontWeights.ExtraBold,
-                FontFamily = new System.Windows.Media.FontFamily("Microsoft YaHei UI"),
-                Foreground = new SolidColorBrush((text == "⚡") ? MediaColor.FromRgb(255, 244, 102) : MediaColor.FromRgb(220, 255, 112)),
-                IsHitTestVisible = false
-            };
-            TranslateTransform tf = new TranslateTransform();
-            RotateTransform rot = new RotateTransform(0, 6, 6);
-            TransformGroup tg = new TransformGroup(); tg.Children.Add(rot); tg.Children.Add(tf);
-            tb.RenderTransform = tg;
-
-            double px = 12.0 + _rng.NextDouble() * Math.Max(20.0, w - 24.0);
-            double py = _rng.NextDouble() * h;
-            tf.X = px; tf.Y = py;
-            double baseOp = 0.42 + _rng.NextDouble() * 0.38;
-            tb.Opacity = baseOp;
-            FgCanvas.Children.Add(tb);
-
-            ParticleNode p = new ParticleNode();
-            p.Visual = tb; p.Translate = tf; p.Rotate = rot; p.BaseX = px; p.X = px; p.Y = py;
-            p.Vy = -(10.0 + _rng.NextDouble() * 12.0);
-            p.DriftAmp = 6.0 + _rng.NextDouble() * 8.0; p.DriftFreq = 1.1 + _rng.NextDouble() * 0.8; p.DriftPhase = _rng.NextDouble() * 6.28;
-            p.RotSpeed = (_rng.Next(2) == 0 ? 1.0 : -1.0) * (16.0 + _rng.NextDouble() * 20.0);
-            p.BaseOpacity = baseOp; p.Kind = 0;
-            _particles.Add(p);
-        }
-
         private void SpawnNaiwaLaughBurst()
         {
             string[] burstSprites = new string[]
@@ -3231,40 +3199,6 @@ namespace GlassDesk
             node.Phase = idx * 1.9 + _rng.NextDouble(); node.Speed = 3.8 + (idx % 3) * 0.9;
             node.BaseHaloOpacity = 0.78;
             _nodes.Add(node);
-        }
-
-        private static Canvas CreatePixelCreeperWatermark(double sz)
-        {
-            double u = sz / 8.0;
-            Canvas g = new Canvas { Width = sz, Height = sz, Opacity = 0.28, SnapsToDevicePixels = true, IsHitTestVisible = false };
-            // 8x8 pixel green Creeper head background
-            Rectangle bg = new Rectangle
-            {
-                Width = sz, Height = sz,
-                Fill = new SolidColorBrush(MediaColor.FromRgb(82, 186, 68)),
-                Stroke = new SolidColorBrush(MediaColor.FromRgb(152, 248, 128)),
-                StrokeThickness = 1.2
-            };
-            g.Children.Add(bg);
-
-            // Classic Minecraft Creeper face black pixel rectangles
-            SolidColorBrush blk = new SolidColorBrush(MediaColor.FromRgb(18, 32, 18));
-            double[,] rects = new double[,]
-            {
-                { 1, 2, 2, 2 }, // left eye
-                { 5, 2, 2, 2 }, // right eye
-                { 3, 4, 2, 2 }, // nose
-                { 2, 5, 4, 2 }, // mouth top
-                { 2, 6, 1, 2 }, // mouth left fang
-                { 5, 6, 1, 2 }  // mouth right fang
-            };
-            for (int i = 0; i < 6; i++)
-            {
-                Rectangle r = new Rectangle { Width = rects[i, 2] * u, Height = rects[i, 3] * u, Fill = blk };
-                Canvas.SetLeft(r, rects[i, 0] * u); Canvas.SetTop(r, rects[i, 1] * u);
-                g.Children.Add(r);
-            }
-            return g;
         }
 
         private void AddPixelCubeParticle(double w, double h, MediaColor color)

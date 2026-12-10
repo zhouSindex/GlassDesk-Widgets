@@ -122,26 +122,12 @@ namespace GlassDesk
             return (FlameR[idx] << 16) | (FlameG[idx] << 8) | FlameB[idx];
         }
 
-        public static Color SampleFlameColor(double q, byte alpha)
-        {
-            byte r, g, b;
-            SampleFlameRgb(q, out r, out g, out b);
-            return Color.FromArgb(alpha, r, g, b);
-        }
-
         public static void SampleBorderRgb(double q, out byte r, out byte g, out byte b)
         {
             int idx = (int)Math.Round(Math.Max(0.0, Math.Min(1.0, q)) * 255.0);
             r = BorderR[idx];
             g = BorderG[idx];
             b = BorderB[idx];
-        }
-
-        public static Color SampleBorderColor(double q, byte alpha)
-        {
-            byte r, g, b;
-            SampleBorderRgb(q, out r, out g, out b);
-            return Color.FromArgb(alpha, r, g, b);
         }
 
         public static void SampleHeterofireRgb(double q, out byte r, out byte g, out byte b)
@@ -151,13 +137,6 @@ namespace GlassDesk
             r = HeteroR[idx];
             g = HeteroG[idx];
             b = HeteroB[idx];
-        }
-
-        public static int SampleHeterofireRgb24(double q)
-        {
-            double w = q - Math.Floor(q);
-            int idx = (int)Math.Round(w * 255.0) & 255;
-            return (HeteroR[idx] << 16) | (HeteroG[idx] << 8) | HeteroB[idx];
         }
 
         public static Color SampleHeterofireColor(double q, byte alpha)
@@ -1335,6 +1314,13 @@ namespace GlassDesk
             }
 
             double r = baseR * (1.0 + gatherScale + reboundScale);
+            // Crisp damped screen micro-quake on every Wait shockwave blast (enhances spacetime fracture punch!)
+            if (waveProg >= 0.0 && waveProg < 0.34 && q <= 1)
+            {
+                double qAmp = (q == 0 ? 7.8 : 4.2) * (H / 648.0) * Math.Exp(-waveProg * 11.5);
+                x += qAmp * Math.Sin(waveProg * 115.0);
+                y += qAmp * 0.86 * Math.Cos(waveProg * 96.0);
+            }
             double angleBase = 0.025 * drift + 0.05 + 0.18 * Math.Sin(1.05 * 1.5) + 0.32 * S(0.8, 2.1, 1.05);
             double spinOuter = waitSpin * 0.58;
             double spinMid = waitSpin * 0.84;
@@ -1717,20 +1703,193 @@ namespace GlassDesk
                     LastActiveParticleCount += detDust;
                 }
             }
+        }
 
-            if (tau > 4.10)
+        /// <summary>
+        /// Renders the 1.15s transparent Cataclysmic Landing Shockwave &amp; Full-Screen Earthquake Aftermath
+        /// right after the Fire Lotus slams into its Docked calyx seat (v = 5.80s .. 6.95s):
+        /// - Heavy multi-axis seismic screen shake decaying cleanly over 0.75s
+        /// - 3 colossal full-screen shockwave fronts (Molten-Gold/Crimson blast + Electric Cyan/Violet spacetime ring + Dock rail pressure wave)
+        /// - 22 jagged branching spacetime fracture cracks spider-webbing out from touchdown across the desktop
+        /// - Supernova touchdown core flash + edge-to-edge horizontal anamorphic flare + 280 supersonic streaking embers!
+        /// </summary>
+        public void RenderLandingAftermath(
+            double aftermathSec, double liveT,
+            double anchorNormX, double anchorNormY,
+            double targetCrownWBuf, double targetCrownHBuf,
+            WriteableBitmap targetBitmap)
+        {
+            if (_light == null || _outBgra == null) return;
+            Array.Clear(_light, 0, _light.Length);
+            if (_hasShardAlpha && _shardAlpha != null)
             {
-                double lp = Math.Min(1.0, (tau - 4.10) / 0.36);
-                double lpe = 1.0 - Math.Pow(1.0 - lp, 2.1);
-                double lfade = Math.Pow(1.0 - lp, 1.1) * S(0.0, 0.12, lp);
-                if (q <= 1 && lfade > 0.02)
-                {
-                    double lrx = H * (0.04 + 0.32 * lpe);
-                    double lry = H * (0.015 + 0.075 * lpe);
-                    RenderShockwaveRing(destX, destY + H * 0.008, lrx, lry, H * 0.014, lfade * 0.94, liveT * 1.4, 0x14DAFF, 0xFF2A18, 0.2 + lp * 0.4);
-                }
-                Glow(destX, destY + H * 0.012, H * (0.082 + 0.04 * lpe), H * 0.022, 0xFF9642, 0.68 * S(4.10, 4.38, tau));
+                Array.Clear(_shardAlpha, 0, _shardAlpha.Length);
+                _hasShardAlpha = false;
             }
+
+            int q = QualityTier;
+            if (q >= 3 || aftermathSec < 0.0 || aftermathSec > 1.20)
+            {
+                CompositeAndCommit(0.0, targetBitmap);
+                return;
+            }
+
+            double hScale = H / 648.0;
+            double destX = W * Math.Max(0.02, Math.Min(0.98, anchorNormX));
+            double destY = H * Math.Max(0.02, Math.Min(0.98, anchorNormY));
+            double crownW = Math.Max(42.0, targetCrownWBuf);
+
+            // 1) Heavy multi-axis damped seismic earthquake camera shake (downward slam + roaring horizontal/vertical tremor!)
+            double shakeOx = 0.0, shakeOy = 0.0;
+            if (aftermathSec < 0.78)
+            {
+                double decay = Math.Exp(-aftermathSec * 5.0);
+                double amp = (q == 0 ? 22.0 : 12.0) * hScale * decay;
+                double slamDrop = (q == 0 ? 14.0 : 8.0) * hScale * Math.Exp(-aftermathSec * 14.0);
+                shakeOx = amp * (Math.Sin(aftermathSec * 136.0) * 0.72 + Math.Cos(aftermathSec * 218.0) * 0.34);
+                shakeOy = amp * (Math.Cos(aftermathSec * 114.0) * 0.68 + Math.Sin(aftermathSec * 192.0) * 0.32) + slamDrop;
+            }
+
+            double ox = destX + shakeOx;
+            double oy = destY + shakeOy;
+            double diagSpan = Math.Sqrt((double)W * W + (double)H * H);
+
+            // 2) Blinding Touchdown Supernova Core + Full-Width Anamorphic Cyan-Gold Flare + Volumetric Radial Burst Cones (0.00..0.48s)
+            double flashEnv = Math.Exp(-aftermathSec * 6.8) * S(0.0, 0.015, aftermathSec + 0.015);
+            if (flashEnv > 0.01)
+            {
+                Glow(ox, oy, H * (0.30 + 0.56 * aftermathSec), H * (0.22 + 0.36 * aftermathSec), 0xFF8A22, flashEnv * 1.18);
+                Glow(ox, oy, H * (0.15 + 0.25 * aftermathSec), H * (0.13 + 0.19 * aftermathSec), 0xFFFCE8, flashEnv * 1.48);
+                // Edge-to-edge horizontal anamorphic impact flare streaking full-width along the Dock rail!
+                Glow(ox, oy, W * (0.60 + 0.78 * Math.Min(1.0, aftermathSec * 5.0)), Math.Max(2.5, H * 0.024 * flashEnv), 0xFFE294, flashEnv * 1.34);
+                Glow(ox, oy, W * (0.46 + 0.56 * Math.Min(1.0, aftermathSec * 4.2)), Math.Max(1.8, H * 0.012 * flashEnv), 0x42EAFF, flashEnv * 0.98);
+                // Vertical fiery recoil plume kicking high upward out of the lotus seat!
+                Glow(ox, oy - H * 0.18 * Math.Min(1.0, aftermathSec * 3.8), crownW * 0.40, H * (0.36 + 0.38 * aftermathSec), 0xFFBA52, flashEnv * 0.85);
+            }
+
+            // 3) WAVE 1 — Colossal Primary Molten-Gold -> Blazing Crimson Supersonic Blast Ring sweeping smoothly across ENTIRE monitor (0.00..1.02s)!
+            double r1 = 0.0, fade1 = 0.0;
+            if (aftermathSec <= 1.02)
+            {
+                double u1 = aftermathSec / 1.02;
+                double e1 = 1.0 - Math.Pow(1.0 - u1, 2.05);
+                fade1 = Math.Pow(1.0 - u1, 1.15) * S(0.0, 0.02, u1);
+                r1 = crownW * 0.20 + diagSpan * 1.06 * e1;
+                double th1 = H * (0.038 + 0.034 * (1.0 - u1 * 0.50));
+                BtthTripleGateFx.RenderFastAnnularWave(
+                    _light, W, H, ox, oy, r1, r1 * 0.92, th1, fade1 * 1.22,
+                    liveT * 2.2, 0xFFF7DA, 0xFF4C18, true, false, 0.0);
+            }
+
+            // 4) WAVE 2 — Secondary Electric Ice-Cyan & Royal-Violet Spacetime Distortion Shockwave trailing across the whole monitor (0.07..1.14s)!
+            double r2 = 0.0, fade2 = 0.0;
+            if (aftermathSec >= 0.07 && aftermathSec <= 1.14)
+            {
+                double u2 = (aftermathSec - 0.07) / 1.07;
+                double e2 = 1.0 - Math.Pow(1.0 - u2, 1.95);
+                fade2 = Math.Pow(1.0 - u2, 1.20) * S(0.0, 0.035, u2);
+                r2 = crownW * 0.16 + diagSpan * 0.98 * e2;
+                double th2 = H * (0.028 + 0.028 * (1.0 - u2 * 0.50));
+                BtthTripleGateFx.RenderFastAnnularWave(
+                    _light, W, H, ox, oy, r2, r2 * 0.90, th2, fade2 * 1.12,
+                    -liveT * 2.6, 0x7CF4FF, 0x9C4EFF, true, false, 0.0);
+            }
+
+            // 5) WAVE 3 — Ground-Skimming Horizontal Perspective Dock-Rail Blast ripping left & right across the Dock (0.00..0.86s)!
+            if (aftermathSec <= 0.86)
+            {
+                double u3 = aftermathSec / 0.86;
+                double e3 = 1.0 - Math.Pow(1.0 - u3, 2.05);
+                double fade3 = Math.Pow(1.0 - u3, 1.12) * S(0.0, 0.025, u3);
+                double rx3 = crownW * 0.24 + W * 0.96 * e3;
+                double ry3 = rx3 * 0.21;
+                double th3 = H * (0.030 * (1.0 - u3 * 0.42));
+                BtthTripleGateFx.RenderFastAnnularWave(
+                    _light, W, H, ox, oy + H * 0.010, rx3, ry3, th3, fade3 * 1.16,
+                    liveT * 3.1, 0xFFF5CC, 0x26D8FF, true, false, 0.0);
+            }
+
+            // 6) WAVE 4 — Delayed Golden-Violet Aftershock Reverberation Wave pulsing out from seated Fire Lotus (0.20..1.14s)!
+            if (aftermathSec >= 0.20 && aftermathSec <= 1.14)
+            {
+                double u4 = (aftermathSec - 0.20) / 0.94;
+                double e4 = 1.0 - Math.Pow(1.0 - u4, 1.90);
+                double fade4 = Math.Pow(1.0 - u4, 1.25) * S(0.0, 0.05, u4);
+                double r4 = crownW * 0.14 + diagSpan * 0.78 * e4;
+                double th4 = H * (0.022 * (1.0 - u4 * 0.45));
+                BtthTripleGateFx.RenderFastAnnularWave(
+                    _light, W, H, ox, oy, r4, r4 * 0.92, th4, fade4 * 0.95,
+                    liveT * 2.8, 0xFFE8A4, 0xB86BFF, true, false, 0.0);
+            }
+
+            // 7) Translucent Razor-Fine Crystalline Spacetime Fracture Veins flashing ONLY inside the sweeping Wave 1 & Wave 2 rims (ZERO stick-lines!)
+            if (q <= 1 && (fade1 > 0.04 || fade2 > 0.04))
+            {
+                _voidShatter.ApplyLandingWaveFractureShimmer(_light, W, H, ox, oy, r1, fade1 * 0.92, r2, fade2 * 0.88, liveT);
+            }
+
+            // 7) 280 Supersonic Impact Shockwave Sparks & Streaking Embers exploding across the entire monitor (0.00..1.14s)!
+            if (aftermathSec <= 1.14)
+            {
+                double uP = aftermathSec / 1.14;
+                double easeP = 1.0 - Math.Pow(1.0 - uP, 2.35);
+                double fadeP = Math.Pow(1.0 - uP, 1.15) * S(0.0, 0.03, uP);
+                int sparkN = (q == 0) ? 280 : ((q == 1) ? 160 : 80);
+                for (int i = 0; i < sparkN; i++)
+                {
+                    double h1 = Frac(Math.Sin(i * 12.9898 + 19.3) * 43758.5453);
+                    double h2 = Frac(Math.Sin(i * 78.233 + 7.7) * 24634.6345);
+                    // Fan across upper sky & horizontally along Dock edges
+                    double ang = -Math.PI * 0.06 - (i / (double)sparkN) * (Math.PI * 1.08) + (h1 - 0.5) * 0.24;
+                    if (i % 6 == 0) ang = (i % 12 == 0) ? (0.04 + 0.14 * h2) : (Math.PI - 0.04 - 0.14 * h2);
+
+                    double dist = crownW * 0.12 + diagSpan * (0.24 + 0.86 * h2) * easeP;
+                    double px = ox + Math.Cos(ang) * dist;
+                    double py = oy + Math.Sin(ang) * dist * 0.88 - H * 0.05 * uP * uP;
+                    int rgb = (i % 4 == 0) ? 0xFFFCE2 : ((i % 4 == 1) ? 0x36E8FF : ((i % 4 == 2) ? 0xFF6B24 : 0xB86BFF));
+                    int col = ScaleRgb(rgb, Math.Min(256, (int)(fadeP * (0.72 + 0.28 * h1) * 256.0)));
+
+                    if (i < (sparkN * 2) / 5)
+                    {
+                        double len = (14.0 + 30.0 * h2) * hScale * (1.0 - uP * 0.58);
+                        double x0 = px - Math.Cos(ang) * len;
+                        double y0 = py - Math.Sin(ang) * len;
+                        int steps = (int)Math.Max(Math.Abs(px - x0), Math.Abs(py - y0)) + 1;
+                        if (steps > 0 && steps < W)
+                        {
+                            double sxStep = (px - x0) / steps;
+                            double syStep = (py - y0) / steps;
+                            double cxS = x0, cyS = y0;
+                            for (int s = 0; s <= steps; s++)
+                            {
+                                int ix = (int)cxS, iy = (int)cyS;
+                                if ((uint)ix < (uint)W && (uint)iy < (uint)H)
+                                {
+                                    int idx = iy * W + ix;
+                                    _light[idx] = AddSat(_light[idx], col);
+                                }
+                                cxS += sxStep; cyS += syStep;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        int ix = (int)px, iy = (int)py;
+                        if ((uint)ix < (uint)W && (uint)iy < (uint)H)
+                        {
+                            int idx = iy * W + ix;
+                            _light[idx] = AddSat(_light[idx], col);
+                            if (ix > 0) _light[idx - 1] = AddSat(_light[idx - 1], ScaleRgb(col, 132));
+                            if (ix + 1 < W) _light[idx + 1] = AddSat(_light[idx + 1], ScaleRgb(col, 132));
+                            if (iy > 0) _light[idx - W] = AddSat(_light[idx - W], ScaleRgb(col, 132));
+                            if (iy + 1 < H) _light[idx + W] = AddSat(_light[idx + W], ScaleRgb(col, 132));
+                        }
+                    }
+                }
+            }
+
+            // Strictly transparent over live desktop (darkVeilAlpha = 0.0) so the newly-ignited Dock shines right beneath!
+            CompositeAndCommit(0.0, targetBitmap);
         }
 
         /// <summary>

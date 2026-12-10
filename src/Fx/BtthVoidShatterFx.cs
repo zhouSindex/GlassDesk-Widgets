@@ -1,62 +1,51 @@
 using System;
+using System.Threading.Tasks;
 
 namespace GlassDesk
 {
     /// <summary>
-    /// Cinema-grade spatial void-glass shatter VFX for the BTTH Flame Lotus Wait shockwave &amp; Click eruption:
-    /// - Organic jagged multi-segment branching crystalline glass fissures radiating around the Fire Lotus ring
-    /// - 28 razor-sharp faceted 3D-tumbling obsidian void-glass shards (elongated jagged triangles &amp; glass wedges
-    ///   with deep velvety obsidian interiors, sharp diagonal glass-prism specular flashes, and bright bevels)
-    /// - Sweeping pale-gold surface fire (#FFF8D8 -> #FFE288 -> #E89E30) with soft billowing upward flame plumes
-    ///   eroding each shard inward from its fractured edges into shimmering pale-gold ember dust
-    /// - Left-click simultaneous detonation: surviving obsidian shards shudder then burst into golden stardust!
+    /// Cinema-grade Spacetime Turbulence &amp; Dimensional Fracture VFX engine (时空紊乱 + 空间碎裂):
+    /// 1) Bilinearly-interpolated half-res Voronoi Mirror-Dimension tessellation (36 interlocking reality panes,
+    ///    ZERO blocky stair-stepping — razor-fine crystalline glass fracture veins!)
+    /// 2) High-speed LUT-driven post-process gravitational wave warp + RGB chromatic prism dispersion + glitch shear
+    /// 3) 6 needle-sharp jagged Abyssal Void Tears (虚空裂缝) with ethereal violet/cyan plasma aura &amp; crackling spatial arcs
+    /// 4) Click-to-advance dimensional collapse &amp; prismatic burst + Landing shockwave fracture-vein shimmer!
     /// </summary>
     internal sealed class BtthVoidShatterFx
     {
-        public const int ShardCount = 28;
+        public const int ShardCount = 36;
+        private const int RiftCount = 6;
         private const double PI = Math.PI;
         private const double TAU = 2.0 * Math.PI;
 
-        private struct VoidShard
+        private struct FacetCell
         {
-            public double BaseAngle;
-            public double BaseRadiusNorm;
-            public double SizePxNorm;
-            public double SpawnDelay;
-            public double RadialSpeed;
-            public double DriftY;
-            public double RotZ0, SpinZ;
-            public double Pitch0, PitchSpd;
-            public double Yaw0, YawSpd;
-            public double BurnRate;
-            public double Seed;
-            public int VertCount;
-            public double[] Vx;
-            public double[] Vy;
+            public double SeedX, SeedY;
+            public double DirX, DirY;
+            public double ShiftMag, ShearMag, ChromaMag;
+            public double GlintPhase, VoidEdgeWeight, SpawnDelay;
+            public int TintRgb;
         }
 
-        private struct CrackRay
+        private struct VoidRift
         {
-            public double Angle;
-            public double Reach;
-            public double Kink1, Kink2, Kink3;
-            public double BranchAngle;
-            public double BranchPos;
-            public double BranchLen;
-            public double CrossAngle;
-            public bool HasCross;
+            public double Angle, RadiusNorm, LengthNorm, WidthNorm, TiltAngle, Kink1, Kink2, Seed;
+            public int EdgeRgb;
         }
 
-        private readonly VoidShard[] _shards = new VoidShard[ShardCount];
-        private readonly CrackRay[] _cracks = new CrackRay[20];
+        private readonly FacetCell[] _cells = new FacetCell[ShardCount];
+        private readonly VoidRift[] _rifts = new VoidRift[RiftCount];
+        private readonly double[] _cOffX = new double[ShardCount];
+        private readonly double[] _cOffY = new double[ShardCount];
+        private readonly double[] _cChroma = new double[ShardCount];
+        private readonly double[] _cGlint = new double[ShardCount];
+        private readonly double[] _cCrackLit = new double[ShardCount];
+
         private int _builtCycleIndex = -999;
-
-        // Reusable zero-allocation scratch polygon arrays for RasterizeBurningObsidianShard (eliminates 140 heap allocs/frame!)
-        private readonly double[] _sPx = new double[4];
-        private readonly double[] _sPy = new double[4];
-        private readonly double[] _sEx = new double[4];
-        private readonly double[] _sEy = new double[4];
-        private readonly double[] _sElen = new double[4];
+        private int _gridW, _gridH;
+        private byte[] _vorCell;
+        private byte[] _vorSeam;
+        private int[] _warpSrc;
 
         private static readonly float[] SinLut = new float[256];
         private static readonly float[] GaussLut = new float[256];
@@ -71,25 +60,6 @@ namespace GlassDesk
             }
         }
 
-        private static double FastSin(double rad)
-        {
-            int idx = (int)(rad * (256.0 / TAU));
-            return SinLut[idx & 255];
-        }
-
-        private static double FastCos(double rad)
-        {
-            int idx = (int)(rad * (256.0 / TAU)) + 64;
-            return SinLut[idx & 255];
-        }
-
-        private static double FastGauss(double x, double invS)
-        {
-            double v = Math.Abs(x) * invS;
-            if (v >= 3.99) return 0.0;
-            return GaussLut[(int)(v * (255.0 / 4.0))];
-        }
-
         private static double Clamp01(double v) { return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); }
         private static double Smooth(double a, double b, double x)
         {
@@ -97,6 +67,12 @@ namespace GlassDesk
             return u * u * (3.0 - 2.0 * u);
         }
         private static double Frac(double v) { return v - Math.Floor(v); }
+        private static double FastSin(double rad) { return SinLut[((int)(rad * (256.0 / TAU))) & 255]; }
+        private static double FastGauss(double vAbs)
+        {
+            if (vAbs >= 3.98) return 0.0;
+            return GaussLut[(int)(vAbs * (255.0 / 4.0))];
+        }
 
         private static int AddSat(int a, int b)
         {
@@ -113,100 +89,671 @@ namespace GlassDesk
             return ((((c & 0xFF00FF) * f) >> 8) & 0xFF00FF) | (((c & 0x00FF00) * f >> 8) & 0x00FF00);
         }
 
-        private static int PackRgb(int r, int g, int b)
+        private static int LerpRgb(int c0, int c1, double t)
         {
-            if (r < 0) r = 0; else if (r > 255) r = 255;
-            if (g < 0) g = 0; else if (g > 255) g = 255;
-            if (b < 0) b = 0; else if (b > 255) b = 255;
-            return (r << 16) | (g << 8) | b;
+            double u = Clamp01(t);
+            int r0 = (c0 >> 16) & 255, g0 = (c0 >> 8) & 255, b0 = c0 & 255;
+            int r1 = (c1 >> 16) & 255, g1 = (c1 >> 8) & 255, b1 = c1 & 255;
+            return ((int)(r0 + (r1 - r0) * u) << 16) | ((int)(g0 + (g1 - g0) * u) << 8) | (int)(b0 + (b1 - b0) * u);
         }
 
-        private void EnsureCycleLayout(int cycleIndex)
+        private void EnsureCycleVoronoi(int cycleIndex, int W, int H, double cx, double cy)
         {
-            if (_builtCycleIndex == cycleIndex) return;
+            // Half-resolution (e.g. 576x324) + bilinear seam sampling -> silky anti-aliased hairline glass fissures!
+            int gw = Math.Max(160, W >> 1);
+            int gh = Math.Max(90, H >> 1);
+            if (_builtCycleIndex == cycleIndex && _gridW == gw && _gridH == gh && _vorCell != null) return;
+
             _builtCycleIndex = cycleIndex;
-
-            Random rng = new Random(202609 + cycleIndex * 7919);
-
-            // 20 organic jagged branching glass fissure rays (NO regular geometric outer polygon!)
-            for (int c = 0; c < 20; c++)
+            _gridW = gw;
+            _gridH = gh;
+            if (_vorCell == null || _vorCell.Length != gw * gh)
             {
-                _cracks[c] = new CrackRay
-                {
-                    Angle = (c / 20.0) * TAU + (rng.NextDouble() - 0.5) * 0.26 + cycleIndex * 0.43,
-                    Reach = 1.55 + 1.08 * rng.NextDouble(),
-                    Kink1 = (rng.NextDouble() - 0.5) * 0.20,
-                    Kink2 = (rng.NextDouble() - 0.5) * 0.24,
-                    Kink3 = (rng.NextDouble() - 0.5) * 0.20,
-                    BranchAngle = ((rng.NextDouble() > 0.5) ? 1.0 : -1.0) * (0.28 + 0.44 * rng.NextDouble()),
-                    BranchPos = 0.24 + 0.36 * rng.NextDouble(),
-                    BranchLen = 0.34 + 0.48 * rng.NextDouble(),
-                    CrossAngle = 0.14 + 0.18 * rng.NextDouble(),
-                    HasCross = (rng.NextDouble() > 0.36)
-                };
+                _vorCell = new byte[gw * gh];
+                _vorSeam = new byte[gw * gh];
             }
 
-            // 28 razor-sharp faceted obsidian glass triangles & asymmetric spear wedges!
+            Random rng = new Random(202611 + cycleIndex * 9973);
+            double aspect = (double)W / Math.Max(1, H);
+            double cnx = cx / Math.Max(1, W);
+            double cny = cy / Math.Max(1, H);
+
+            int[] palette = new int[] { 0x38D8FF, 0x9C58FF, 0xFFB856, 0x548CFF, 0xD268FF, 0xFF6B3D };
             for (int i = 0; i < ShardCount; i++)
             {
-                bool inner = (i < 12);
-                double baseAng = inner
-                    ? ((i / 12.0) * TAU + (rng.NextDouble() - 0.5) * 0.34 + cycleIndex * 0.55)
-                    : (((i - 12) / 16.0) * TAU + (rng.NextDouble() - 0.5) * 0.30 + 0.17 + cycleIndex * 0.55);
-                double radNorm = inner
-                    ? (0.90 + 0.42 * rng.NextDouble())
-                    : (1.28 + 0.78 * rng.NextDouble());
-
-                double szNorm;
-                if (i < 6) szNorm = 0.058 + 0.032 * rng.NextDouble();       // 6 heroic dramatic glass blades
-                else if (i < 16) szNorm = 0.036 + 0.024 * rng.NextDouble(); // 10 medium sharp glass shards
-                else szNorm = 0.020 + 0.018 * rng.NextDouble();             // 12 crisp flying glass splinters
-
-                // Mostly razor-sharp 3-vertex asymmetric glass shards (65%) & jagged 4-vertex wedges (35%)!
-                int vCount = (i % 3 == 0) ? 4 : 3;
-                double[] vx = new double[vCount];
-                double[] vy = new double[vCount];
-                if (vCount == 3)
+                double ang, rH;
+                if (i < 10)
                 {
-                    // Razor-sharp asymmetric elongated glass triangle!
-                    double wSpread = 0.28 + 0.26 * rng.NextDouble();
-                    double skew = (rng.NextDouble() - 0.5) * 0.42;
-                    vx[0] = 1.08 + 0.22 * rng.NextDouble();      vy[0] = (rng.NextDouble() - 0.5) * 0.18;
-                    vx[1] = -0.68 - 0.28 * rng.NextDouble();     vy[1] = wSpread + skew * 0.35;
-                    vx[2] = -0.45 - 0.35 * rng.NextDouble();     vy[2] = -wSpread + skew * 0.35;
+                    ang = (i / 10.0) * TAU + (rng.NextDouble() - 0.5) * 0.44 + cycleIndex * 0.37;
+                    rH = 0.16 + 0.14 * rng.NextDouble();
+                }
+                else if (i < 24)
+                {
+                    ang = ((i - 10) / 14.0) * TAU + (rng.NextDouble() - 0.5) * 0.36 + 0.21 + cycleIndex * 0.51;
+                    rH = 0.34 + 0.22 * rng.NextDouble();
                 }
                 else
                 {
-                    // Sharp asymmetric 4-vertex glass blade / chisel wedge!
-                    double w1 = 0.26 + 0.22 * rng.NextDouble();
-                    double w2 = 0.20 + 0.24 * rng.NextDouble();
-                    vx[0] = 1.05 + 0.20 * rng.NextDouble();      vy[0] = (rng.NextDouble() - 0.5) * 0.14;
-                    vx[1] = 0.08 + 0.28 * rng.NextDouble();      vy[1] = w1;
-                    vx[2] = -0.92 - 0.20 * rng.NextDouble();     vy[2] = (rng.NextDouble() - 0.5) * 0.24;
-                    vx[3] = -0.22 + 0.30 * rng.NextDouble();     vy[3] = -w2;
+                    ang = ((i - 24) / 12.0) * TAU + (rng.NextDouble() - 0.5) * 0.38 + 0.11 + cycleIndex * 0.67;
+                    rH = 0.60 + 0.36 * rng.NextDouble();
                 }
-
-                _shards[i] = new VoidShard
+                double dx = Math.Cos(ang);
+                double dy = Math.Sin(ang);
+                _cells[i] = new FacetCell
                 {
-                    BaseAngle = baseAng,
-                    BaseRadiusNorm = radNorm,
-                    SizePxNorm = szNorm,
-                    SpawnDelay = 0.03 + Math.Max(0.0, (radNorm - 0.84) * 0.13) + rng.NextDouble() * 0.05,
-                    RadialSpeed = (inner ? 0.12 : 0.18) + 0.13 * rng.NextDouble(),
-                    DriftY = -0.022 - 0.044 * rng.NextDouble(),
-                    RotZ0 = baseAng + (rng.NextDouble() - 0.5) * 1.4,
-                    SpinZ = (rng.NextDouble() - 0.5) * 1.35,
-                    Pitch0 = (rng.NextDouble() - 0.5) * 0.75,
-                    PitchSpd = (rng.NextDouble() - 0.5) * 1.65,
-                    Yaw0 = (rng.NextDouble() - 0.5) * 0.75,
-                    YawSpd = (rng.NextDouble() - 0.5) * 1.75,
-                    BurnRate = 0.82 + 0.34 * rng.NextDouble(),
-                    Seed = rng.NextDouble() * 40.0,
-                    VertCount = vCount,
-                    Vx = vx,
-                    Vy = vy
+                    SeedX = Clamp01(cnx + (dx * rH) / Math.Max(0.5, aspect)),
+                    SeedY = Clamp01(cny + dy * rH),
+                    DirX = dx,
+                    DirY = dy,
+                    ShiftMag = (i < 10 ? 18.0 : (i < 24 ? 13.0 : 8.5)) * (0.65 + 0.70 * rng.NextDouble()),
+                    ShearMag = (rng.NextDouble() - 0.5) * 15.0,
+                    ChromaMag = 3.5 + 6.5 * rng.NextDouble(),
+                    GlintPhase = rng.NextDouble() * TAU,
+                    VoidEdgeWeight = (i < 20) ? (0.55 + 0.45 * rng.NextDouble()) : (0.18 + 0.32 * rng.NextDouble()),
+                    SpawnDelay = Math.Max(0.0, (rH - 0.12) * 0.20),
+                    TintRgb = palette[i % palette.Length]
                 };
             }
+
+            // 6 razor-thin, needle-tipped Abyssal Void Tears around the Fire Lotus
+            for (int r = 0; r < RiftCount; r++)
+            {
+                double ang = (r / (double)RiftCount) * TAU + (rng.NextDouble() - 0.5) * 0.44 + cycleIndex * 0.85;
+                _rifts[r] = new VoidRift
+                {
+                    Angle = ang,
+                    RadiusNorm = 0.96 + 0.58 * rng.NextDouble(),
+                    LengthNorm = 0.17 + 0.13 * rng.NextDouble(),
+                    WidthNorm = 0.0052 + 0.0044 * rng.NextDouble(), // Needle-sharp sleek spatial rift!
+                    TiltAngle = ang + 1.38 + (rng.NextDouble() - 0.5) * 0.92,
+                    Kink1 = (rng.NextDouble() - 0.5) * 0.22,
+                    Kink2 = (rng.NextDouble() - 0.5) * 0.20,
+                    Seed = rng.NextDouble() * 50.0,
+                    EdgeRgb = (r % 3 == 0) ? 0xA84EFF : ((r % 3 == 1) ? 0x24DEFF : 0xFFC45C)
+                };
+            }
+
+            // Build half-res jagged crystalline Voronoi fracture field once per cycle (~3.5 ms)
+            double invGw = 1.0 / gw;
+            double invGh = 1.0 / gh;
+            FacetCell[] cells = _cells;
+            byte[] vCell = _vorCell;
+            byte[] vSeam = _vorSeam;
+            Parallel.For(0, gh, delegate(int gy)
+            {
+                double ny = (gy + 0.5) * invGh;
+                int row = gy * gw;
+                for (int gx = 0; gx < gw; gx++)
+                {
+                    double nx = (gx + 0.5) * invGw;
+                    double w1 = FastSin(nx * 39.0 + ny * 25.0 + cycleIndex * 1.9) * 0.0075
+                              + FastSin(nx * 83.0 - ny * 67.0) * 0.0034;
+                    double w2 = FastSin(ny * 43.0 - nx * 31.0 + cycleIndex * 2.7) * 0.0075
+                              + FastSin(ny * 89.0 + nx * 57.0) * 0.0034;
+                    double qx = nx + w1;
+                    double qy = ny + w2;
+
+                    double d1 = 1e9, d2 = 1e9;
+                    int bestId = 0;
+                    for (int c = 0; c < ShardCount; c++)
+                    {
+                        double ddx = (qx - cells[c].SeedX) * aspect;
+                        double ddy = (qy - cells[c].SeedY);
+                        double dd = ddx * ddx + ddy * ddy;
+                        if (dd < d1) { d2 = d1; d1 = dd; bestId = c; }
+                        else if (dd < d2) { d2 = dd; }
+                    }
+
+                    double edge = Math.Sqrt(d2) - Math.Sqrt(d1);
+                    int seamByte = (int)(edge * 3400.0);
+                    if (seamByte < 0) seamByte = 0; else if (seamByte > 255) seamByte = 255;
+                    vCell[row + gx] = (byte)bestId;
+                    vSeam[row + gx] = (byte)seamByte;
+                }
+            });
+        }
+
+        private void EnsureWarpBuffer(int len)
+        {
+            if (_warpSrc == null || _warpSrc.Length != len) _warpSrc = new int[len];
+        }
+
+        public bool RenderWaitVoidShatter(
+            int[] light, byte[] shardAlpha, int W, int H,
+            double cx, double cy, double lotusR,
+            int cycleIndex, double blastElapsedSec, double liveT,
+            out int activeDustParticles)
+        {
+            activeDustParticles = 0;
+            if (blastElapsedSec < 0.0 || blastElapsedSec > 2.30) return false;
+            EnsureCycleVoronoi(cycleIndex, W, H, cx, cy);
+            EnsureWarpBuffer(W * H);
+
+            bool wroteVoid = ApplySpacetimeFracturePass(
+                light, shardAlpha, W, H, cx, cy, lotusR,
+                blastElapsedSec, liveT, 1.0, false);
+
+            if (blastElapsedSec <= 2.15)
+            {
+                if (RenderAbyssalVoidRifts(light, shardAlpha, W, H, cx, cy, lotusR, blastElapsedSec, liveT, 1.0))
+                {
+                    wroteVoid = true;
+                }
+            }
+
+            activeDustParticles = RenderDimensionalSparks(light, W, H, cx, cy, lotusR, blastElapsedSec, liveT, cycleIndex, 1.0);
+            return wroteVoid;
+        }
+
+        public bool RenderClickDetonation(
+            int[] light, byte[] shardAlpha, int W, int H,
+            double cx, double cy, double lotusR,
+            int cycleIndex, double blastElapsedAtClick, double vSec, double liveT,
+            out int activeDustParticles)
+        {
+            activeDustParticles = 0;
+            if (vSec < 0.0 || vSec > 1.24) return false;
+            EnsureCycleVoronoi(cycleIndex, W, H, cx, cy);
+            EnsureWarpBuffer(W * H);
+
+            bool wroteVoid = false;
+            if (vSec < 0.24)
+            {
+                double charge = vSec / 0.24;
+                wroteVoid = ApplySpacetimeFracturePass(
+                    light, shardAlpha, W, H, cx, cy, lotusR,
+                    Math.Min(1.2, Math.Max(0.18, blastElapsedAtClick)), liveT, 1.25 + charge * 0.95, true);
+                if (RenderAbyssalVoidRifts(light, shardAlpha, W, H, cx, cy, lotusR, Math.Min(0.8, Math.Max(0.2, blastElapsedAtClick)), liveT, 1.15 + charge * 0.85))
+                {
+                    wroteVoid = true;
+                }
+                activeDustParticles = RenderDimensionalSparks(light, W, H, cx, cy, lotusR, 0.35, liveT, cycleIndex, 1.35);
+            }
+            else
+            {
+                double dp = (vSec - 0.24) / 0.96;
+                if (dp >= 1.0) return false;
+                double waveFade = Math.Pow(1.0 - dp, 1.35) * Smooth(0.0, 0.05, dp);
+                wroteVoid = ApplySpacetimeFracturePass(
+                    light, shardAlpha, W, H, cx, cy, lotusR,
+                    0.12 + dp * 1.65, liveT * 1.4, waveFade * 1.55, false);
+
+                double ease = 1.0 - Math.Pow(1.0 - dp, 2.2);
+                double hScale = H / 648.0;
+                const int burstN = 220;
+                for (int k = 0; k < burstN; k++)
+                {
+                    double h1 = Frac(Math.Sin(cycleIndex * 19.3 + k * 12.9898) * 43758.5453);
+                    double h2 = Frac(Math.Sin(cycleIndex * 31.7 + k * 78.233) * 24634.6345);
+                    double ang = (k / (double)burstN) * TAU + (h1 - 0.5) * 0.28 + (k % 2 == 0 ? 0.22 : -0.22) * dp;
+                    double rad = lotusR * 0.45 + (0.16 + 0.86 * h2) * H * ease;
+                    double px = cx + Math.Cos(ang) * rad;
+                    double py = cy + Math.Sin(ang) * rad * 0.92 - (0.04 + 0.12 * h1) * H * dp * dp;
+                    int rgb = (k % 3 == 0) ? 0xFFF8D6 : ((k % 3 == 1) ? 0x36E8FF : 0xB86BFF);
+                    int col = ScaleRgb(rgb, Math.Min(256, (int)(waveFade * (0.72 + 0.28 * h1) * 256.0)));
+                    if (k < 76)
+                    {
+                        double len = (14.0 + 26.0 * h2) * hScale * (1.0 - dp * 0.55);
+                        DrawSoftLine(light, W, H, px - Math.Cos(ang) * len, py - Math.Sin(ang) * len, px, py, col, ScaleRgb(col, 145));
+                    }
+                    else
+                    {
+                        PlotDot(light, W, H, (int)px, (int)py, col, k < 156);
+                    }
+                }
+                activeDustParticles = burstN;
+            }
+            return wroteVoid;
+        }
+
+        private bool ApplySpacetimeFracturePass(
+            int[] light, byte[] shardAlpha, int W, int H,
+            double cx, double cy, double lotusR,
+            double blastSec, double liveT, double intensityScale, bool glitchSurge)
+        {
+            double env = Smooth(0.0, 0.06, blastSec) * (1.0 - Smooth(1.38, 2.28, blastSec)) * intensityScale;
+            if (env <= 0.015) return false;
+
+            Array.Copy(light, _warpSrc, W * H);
+
+            int gw = _gridW, gh = _gridH;
+            double hScale = H / 648.0;
+
+            double waveEase = 1.0 - Math.Pow(1.0 - Clamp01(blastSec / 1.15), 2.35);
+            double waveR = lotusR * 0.42 + H * 1.12 * waveEase;
+            double waveBand = H * (0.085 + 0.055 * (1.0 - waveEase));
+            double invWaveBand = 1.0 / Math.Max(4.0, waveBand);
+            double waveStrength = (1.0 - Smooth(0.42, 1.32, blastSec)) * intensityScale;
+
+            double fractureAmp = Smooth(0.02, 0.18, blastSec) * (1.0 - Smooth(1.20, 2.22, blastSec)) * intensityScale;
+            double healFlash = FastGauss(Math.Abs(blastSec - 1.66) * 4.2) * 0.50;
+            double glitchEnv = glitchSurge
+                ? (0.95 * intensityScale)
+                : (Smooth(0.0, 0.03, blastSec) * (1.0 - Smooth(0.16, 0.44, blastSec)) * intensityScale);
+
+            double maxReach = waveR + waveBand * 1.25;
+            double maxReach2 = maxReach * maxReach;
+            double radialFadeSpan = H * 0.88;
+
+            for (int c = 0; c < ShardCount; c++)
+            {
+                FacetCell fc = _cells[c];
+                double cAge = blastSec - fc.SpawnDelay;
+                double cAct = Smooth(0.0, 0.14, cAge) * fractureAmp;
+                double vib = FastSin(liveT * (26.0 + (c & 7) * 4.5) + fc.GlintPhase) * (0.14 + 0.25 * glitchEnv);
+                double disp = (fc.ShiftMag * cAct * (1.0 + vib)) * hScale;
+                double shear = (fc.ShearMag * cAct * FastSin(blastSec * 2.8 + fc.GlintPhase)) * hScale;
+
+                _cOffX[c] = fc.DirX * disp - fc.DirY * shear;
+                _cOffY[c] = fc.DirY * disp + fc.DirX * shear;
+                _cChroma[c] = (fc.ChromaMag * (0.45 + 0.85 * waveStrength) * cAct + 3.2 * glitchEnv) * hScale;
+                _cGlint[c] = (0.5 + 0.5 * FastSin(blastSec * 5.2 + fc.GlintPhase)) * cAct * (0.52 + 0.42 * fc.VoidEdgeWeight);
+                _cCrackLit[c] = Clamp01(cAct * (0.95 + 0.52 * waveStrength + healFlash));
+            }
+
+            int[] src = _warpSrc;
+            byte[] vCell = _vorCell;
+            byte[] vSeam = _vorSeam;
+            FacetCell[] cells = _cells;
+            double[] cOffX = _cOffX, cOffY = _cOffY, cChroma = _cChroma, cGlint = _cGlint, cCrackLit = _cCrackLit;
+            bool anyVoid = false;
+            int strips = Math.Min(12, Math.Max(4, Environment.ProcessorCount));
+
+            Parallel.For(0, strips, delegate(int st)
+            {
+                int y0 = (H * st) / strips;
+                int y1 = (H * (st + 1)) / strips;
+                bool localVoid = false;
+
+                for (int y = y0; y < y1; y++)
+                {
+                    double dy = y - cy;
+                    double dy2 = dy * dy;
+
+                    double rowGlitch = 0.0;
+                    if (glitchEnv > 0.05)
+                    {
+                        double bandN = FastSin(y * 0.21 + liveT * 62.0) * FastSin(y * 0.073 - liveT * 38.0);
+                        if (bandN > 0.62 || bandN < -0.62) rowGlitch = bandN * 14.0 * glitchEnv * hScale;
+                    }
+
+                    // Fast row span culling when no glitch ribbon is active
+                    int xStart = 0, xEnd = W - 1;
+                    if (rowGlitch == 0.0)
+                    {
+                        double rem2 = maxReach2 - dy2;
+                        if (rem2 <= 0.0) continue;
+                        double spanX = Math.Sqrt(rem2);
+                        xStart = Math.Max(0, (int)(cx - spanX));
+                        xEnd = Math.Min(W - 1, (int)(cx + spanX));
+                    }
+
+                    // Bilinear Y coords on half-res Voronoi grid (0.5x)
+                    int gy0 = y >> 1; if (gy0 >= gh - 1) gy0 = gh - 2;
+                    int fyOdd = y & 1;
+                    int gRow0 = gy0 * gw;
+                    int gRow1 = gRow0 + gw;
+                    int row = y * W;
+
+                    for (int x = xStart; x <= xEnd; x++)
+                    {
+                        double dx = x - cx;
+                        double d2 = dx * dx + dy2;
+                        if (d2 > maxReach2 && rowGlitch == 0.0) continue;
+                        double dist = Math.Sqrt(d2);
+
+                        double insideFront = Smooth(waveR + waveBand * 1.15, waveR - waveBand * 0.35, dist);
+                        if (insideFront <= 0.01 && rowGlitch == 0.0) continue;
+
+                        int gx0 = x >> 1; if (gx0 >= gw - 1) gx0 = gw - 2;
+                        int fxOdd = x & 1;
+                        int g00 = gRow0 + gx0;
+                        int cid = vCell[g00];
+
+                        // Silky bilinear interpolation of half-res Voronoi seam distance (ZERO 4x4 stair-stepping!)
+                        int seam;
+                        if (fxOdd == 0 && fyOdd == 0) seam = vSeam[g00];
+                        else if (fxOdd == 1 && fyOdd == 0) seam = (vSeam[g00] + vSeam[g00 + 1]) >> 1;
+                        else if (fxOdd == 0) seam = (vSeam[g00] + vSeam[gRow1 + gx0]) >> 1;
+                        else seam = (vSeam[g00] + vSeam[g00 + 1] + vSeam[gRow1 + gx0] + vSeam[gRow1 + gx0 + 1]) >> 2;
+
+                        double coreShield = Smooth(lotusR * 0.36, lotusR * 0.92, dist);
+                        double paneW = insideFront * (0.28 + 0.72 * coreShield);
+
+                        // 1) Fast LUT gravitational wave distortion along shockwave front
+                        double dWave = (dist - waveR) * invWaveBand;
+                        double lensOffX = 0.0, lensOffY = 0.0, lensChroma = 0.0;
+                        if (dWave > -2.4 && dWave < 2.4 && waveStrength > 0.02 && dist > 4.0)
+                        {
+                            double wProfile = FastGauss(Math.Abs(dWave) * 1.35) * FastSin(dWave * 2.6) * waveStrength;
+                            double push = wProfile * 26.0 * hScale;
+                            double invD = 1.0 / dist;
+                            lensOffX = dx * invD * push;
+                            lensOffY = dy * invD * push;
+                            lensChroma = Math.Abs(wProfile) * 10.5 * hScale;
+                        }
+
+                        // 2) Full-screen Mirror-Dimension facet shift + RGB chromatic prism split!
+                        double sx = x - (cOffX[cid] * paneW + lensOffX + rowGlitch);
+                        double sy = y - (cOffY[cid] * paneW + lensOffY);
+                        double chr = cChroma[cid] * paneW + lensChroma + Math.Abs(rowGlitch) * 0.45;
+
+                        int idx = row + x;
+                        int outRgb;
+                        if (chr > 0.65)
+                        {
+                            int rx = (int)(sx + chr); if (rx < 0) rx = 0; else if (rx >= W) rx = W - 1;
+                            int gxP = (int)sx;        if (gxP < 0) gxP = 0; else if (gxP >= W) gxP = W - 1;
+                            int bx = (int)(sx - chr); if (bx < 0) bx = 0; else if (bx >= W) bx = W - 1;
+                            int iy = (int)sy;         if (iy < 0) iy = 0; else if (iy >= H) iy = H - 1;
+                            int sRow = iy * W;
+                            outRgb = (src[sRow + rx] & 0xFF0000) | (src[sRow + gxP] & 0x00FF00) | (src[sRow + bx] & 0x0000FF);
+                        }
+                        else
+                        {
+                            int ix = (int)sx; if (ix < 0) ix = 0; else if (ix >= W) ix = W - 1;
+                            int iy = (int)sy; if (iy < 0) iy = 0; else if (iy >= H) iy = H - 1;
+                            outRgb = src[iy * W + ix];
+                        }
+
+                        // 3) Subtle beveled Mirror-Dimension prism sheen across displaced spatial glass facets
+                        double radialAtten = Smooth(radialFadeSpan, lotusR * 0.65, dist);
+                        double glint = cGlint[cid] * coreShield * insideFront * (0.25 + 0.75 * radialAtten);
+                        if (glint > 0.04)
+                        {
+                            double diag = FastSin((dx * 0.017 + dy * 0.013) + cells[cid].GlintPhase + blastSec * 2.4);
+                            double sheen = (0.18 + 0.82 * Math.Max(0.0, diag)) * glint * 0.22;
+                            if (sheen > 0.012) outRgb = AddSat(outRgb, ScaleRgb(cells[cid].TintRgb, (int)(sheen * 256.0)));
+                        }
+
+                        // 4) RAZOR-FINE ANTI-ALIASED CRYSTALLINE GLASS FRACTURE VEINS (glowing violet/cyan/gold, tapering cleanly outward!)
+                        if (seam < 38)
+                        {
+                            double wavePulse = FastGauss(Math.Abs(dWave) * 1.1) * 0.75 * waveStrength;
+                            double crackPow = cCrackLit[cid] * coreShield * insideFront * (radialAtten * 0.88 + wavePulse);
+                            if (crackPow > 0.04)
+                            {
+                                double voidW = cells[cid].VoidEdgeWeight;
+                                int voidThresh = (int)(7.0 * voidW * crackPow * radialAtten);
+                                if (seam < voidThresh && shardAlpha != null)
+                                {
+                                    outRgb = 0x060212;
+                                    byte va = (byte)Math.Min(245, (int)(238.0 * crackPow));
+                                    if (va > shardAlpha[idx]) shardAlpha[idx] = va;
+                                    localVoid = true;
+                                }
+                                else
+                                {
+                                    double uEdge = 1.0 - (seam / 38.0);
+                                    double u2 = uEdge * uEdge;
+                                    double eTot = (u2 * uEdge * 1.08 + u2 * 0.36) * crackPow;
+                                    if (eTot > 0.02)
+                                    {
+                                        int seamRgb = (seam < 11)
+                                            ? 0xFFF8E8
+                                            : ((x < cx) ? LerpRgb(0x20D6FF, 0xA858FF, uEdge) : LerpRgb(0xFF9838, 0xB460FF, uEdge));
+                                        outRgb = AddSat(outRgb, ScaleRgb(seamRgb, Math.Min(256, (int)(eTot * 256.0))));
+                                    }
+                                }
+                            }
+                        }
+
+                        light[idx] = outRgb;
+                    }
+                }
+                if (localVoid) anyVoid = true;
+            });
+
+            return anyVoid;
+        }
+
+        /// <summary>
+        /// Flashes delicate razor-fine crystalline spacetime fracture veins ONLY inside the sweeping Landing Shockwave bands
+        /// (ZERO broom-bristle stick-lines — authentic translucent dimensional shatter ripple over the live desktop!).
+        /// </summary>
+        public void ApplyLandingWaveFractureShimmer(
+            int[] light, int W, int H,
+            double ox, double oy,
+            double wave1R, double wave1Gain,
+            double wave2R, double wave2Gain,
+            double liveT)
+        {
+            if (wave1Gain <= 0.02 && wave2Gain <= 0.02) return;
+            EnsureCycleVoronoi(77, W, H, ox, oy);
+
+            int gw = _gridW, gh = _gridH;
+            byte[] vSeam = _vorSeam;
+            double band1 = H * 0.075;
+            double band2 = H * 0.068;
+            double invB1 = 1.0 / Math.Max(4.0, band1);
+            double invB2 = 1.0 / Math.Max(4.0, band2);
+            int strips = Math.Min(10, Math.Max(4, Environment.ProcessorCount));
+
+            Parallel.For(0, strips, delegate(int st)
+            {
+                int y0 = (H * st) / strips;
+                int y1 = (H * (st + 1)) / strips;
+                for (int y = y0; y < y1; y++)
+                {
+                    double dy = y - oy;
+                    double dy2 = dy * dy;
+                    int gy0 = y >> 1; if (gy0 >= gh - 1) gy0 = gh - 2;
+                    int fyOdd = y & 1;
+                    int gRow0 = gy0 * gw;
+                    int gRow1 = gRow0 + gw;
+                    int row = y * W;
+
+                    for (int x = 0; x < W; x++)
+                    {
+                        int gx0 = x >> 1; if (gx0 >= gw - 1) gx0 = gw - 2;
+                        int g00 = gRow0 + gx0;
+                        // Ultra-fast reject: skip >82% of pixels immediately if NOT on a Voronoi fracture seam!
+                        if (vSeam[g00] > 42 && vSeam[g00 + 1] > 42) continue;
+
+                        double dx = x - ox;
+                        double dist = Math.Sqrt(dx * dx + dy2);
+                        double e1 = (wave1Gain > 0.02) ? (FastGauss(Math.Abs(dist - wave1R) * invB1 * 1.45) * wave1Gain) : 0.0;
+                        double e2 = (wave2Gain > 0.02) ? (FastGauss(Math.Abs(dist - wave2R) * invB2 * 1.45) * wave2Gain) : 0.0;
+                        double eBand = (e1 > e2) ? e1 : e2;
+                        if (eBand <= 0.04) continue;
+
+                        int fxOdd = x & 1;
+                        int seam = (fxOdd == 0 && fyOdd == 0) ? vSeam[g00]
+                            : ((fxOdd == 1 && fyOdd == 0) ? ((vSeam[g00] + vSeam[g00 + 1]) >> 1)
+                            : ((fxOdd == 0) ? ((vSeam[g00] + vSeam[gRow1 + gx0]) >> 1)
+                            : ((vSeam[g00] + vSeam[g00 + 1] + vSeam[gRow1 + gx0] + vSeam[gRow1 + gx0 + 1]) >> 2)));
+                        if (seam >= 34) continue;
+
+                        double uEdge = 1.0 - (seam / 34.0);
+                        double u2 = uEdge * uEdge;
+                        double p = (u2 * uEdge * 1.15 + u2 * 0.35) * eBand;
+                        if (p > 0.02)
+                        {
+                            int col = (seam < 10) ? 0xFFFBE6 : ((e1 >= e2) ? 0xFFB044 : 0x5EE8FF);
+                            light[row + x] = AddSat(light[row + x], ScaleRgb(col, Math.Min(256, (int)(p * 256.0))));
+                        }
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// Renders 6 needle-sharp, jagged Abyssal Void Tears (虚空裂缝) in parallel with ethereal plasma glow &amp; crackling arcs!
+        /// </summary>
+        private bool RenderAbyssalVoidRifts(
+            int[] light, byte[] shardAlpha, int W, int H,
+            double cx, double cy, double lotusR,
+            double blastSec, double liveT, double gain)
+        {
+            double openEnv = Smooth(0.04, 0.22, blastSec) * (1.0 - Smooth(1.30, 2.12, blastSec)) * gain;
+            if (openEnv <= 0.02) return false;
+
+            bool anyWrote = false;
+            double hScale = H / 648.0;
+
+            Parallel.For(0, RiftCount, delegate(int r)
+            {
+                VoidRift rf = _rifts[r];
+                double rAge = blastSec - 0.04 - r * 0.028;
+                if (rAge <= 0.0) return;
+                double rEnv = Smooth(0.0, 0.16, rAge) * (1.0 - Smooth(1.22, 2.05, rAge)) * gain;
+                if (rEnv <= 0.02) return;
+
+                double rad = lotusR * rf.RadiusNorm + H * 0.06 * (1.0 - Math.Exp(-rAge * 2.2));
+                double rx = cx + Math.Cos(rf.Angle) * rad;
+                double ry = cy + Math.Sin(rf.Angle) * rad * 0.90;
+                double halfLen = rf.LengthNorm * H * (0.42 + 0.58 * Math.Min(1.0, rAge / 0.22));
+                double maxHalfW = rf.WidthNorm * H * rEnv * (0.86 + 0.22 * FastSin(liveT * 18.0 + rf.Seed));
+
+                double dirX = Math.Cos(rf.TiltAngle);
+                double dirY = Math.Sin(rf.TiltAngle);
+                double normX = -dirY;
+                double normY = dirX;
+
+                const int segs = 10;
+                double[] spX = new double[segs + 1];
+                double[] spY = new double[segs + 1];
+                double[] spW = new double[segs + 1];
+                double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+                double pad = maxHalfW * 3.0 + 7.5 * hScale;
+
+                for (int i = 0; i <= segs; i++)
+                {
+                    double u = (i / (double)segs) * 2.0 - 1.0;
+                    double jagged = (rf.Kink1 * Math.Sin(u * PI * 2.0) + rf.Kink2 * Math.Sin(u * PI * 4.5 + rf.Seed)) * halfLen * 0.36;
+                    double px = rx + dirX * (u * halfLen) + normX * jagged;
+                    double py = ry + dirY * (u * halfLen) + normY * jagged;
+                    spX[i] = px; spY[i] = py;
+                    double t1 = Math.Max(0.0, 1.0 - u * u);
+                    spW[i] = maxHalfW * t1 * t1; // Needle-sharp pointed rift tips!
+                    if (px - pad < minX) minX = px - pad;
+                    if (px + pad > maxX) maxX = px + pad;
+                    if (py - pad < minY) minY = py - pad;
+                    if (py + pad > maxY) maxY = py + pad;
+                }
+
+                int ix0 = Math.Max(0, (int)Math.Floor(minX));
+                int ix1 = Math.Min(W - 1, (int)Math.Ceiling(maxX));
+                int iy0 = Math.Max(0, (int)Math.Floor(minY));
+                int iy1 = Math.Min(H - 1, (int)Math.Ceiling(maxY));
+                if (ix0 > ix1 || iy0 > iy1) return;
+
+                double invLip = 1.0 / Math.Max(1.0, 1.5 * hScale);
+                double invAura = 1.0 / Math.Max(2.0, 5.2 * hScale);
+                double rimPad = 6.8 * hScale;
+                bool localWrote = false;
+
+                for (int y = iy0; y <= iy1; y++)
+                {
+                    int row = y * W;
+                    for (int x = ix0; x <= ix1; x++)
+                    {
+                        double bestD2 = 1e9;
+                        double localW = 0.0;
+                        for (int i = 0; i < segs; i++)
+                        {
+                            double ax = spX[i], ay = spY[i];
+                            double bx = spX[i + 1], by = spY[i + 1];
+                            double vx = bx - ax, vy = by - ay;
+                            double v2 = vx * vx + vy * vy;
+                            double proj = (v2 > 1e-6) ? Clamp01(((x - ax) * vx + (y - ay) * vy) / v2) : 0.0;
+                            double ddx = x - (ax + vx * proj);
+                            double ddy = y - (ay + vy * proj);
+                            double d2 = ddx * ddx + ddy * ddy;
+                            if (d2 < bestD2)
+                            {
+                                bestD2 = d2;
+                                localW = spW[i] + (spW[i + 1] - spW[i]) * proj;
+                            }
+                        }
+                        double maxR = localW + rimPad;
+                        if (bestD2 > maxR * maxR) continue;
+                        double d = Math.Sqrt(bestD2);
+
+                        int idx = row + x;
+                        if (d < localW * 0.84 && localW > 0.8)
+                        {
+                            double innerRim = Smooth(localW * 0.25, localW * 0.84, d);
+                            light[idx] = ScaleRgb(rf.EdgeRgb, (int)(innerRim * 72.0 * rEnv));
+                            if (shardAlpha != null)
+                            {
+                                byte va = (byte)Math.Min(252, (int)(248.0 * Smooth(0.02, 0.20, rEnv)));
+                                if (va > shardAlpha[idx]) shardAlpha[idx] = va;
+                                localWrote = true;
+                            }
+                        }
+                        else
+                        {
+                            double ed = Math.Abs(d - localW);
+                            double coreLip = FastGauss(ed * invLip);
+                            double outerGlow = FastGauss(ed * invAura) * 0.58;
+                            double p = (coreLip * 1.12 + outerGlow) * rEnv;
+                            if (p > 0.02)
+                            {
+                                int c = (coreLip > 0.55) ? 0xFFFBF0 : rf.EdgeRgb;
+                                light[idx] = AddSat(light[idx], ScaleRgb(c, Math.Min(256, (int)(p * 256.0))));
+                            }
+                        }
+                    }
+                }
+
+                double arcPulse = 0.5 + 0.5 * FastSin(liveT * 34.0 + rf.Seed * 3.1);
+                if (arcPulse > 0.35 && rEnv > 0.15)
+                {
+                    int arcCore = ScaleRgb(0xFFFDF6, Math.Min(256, (int)(rEnv * arcPulse * 240.0)));
+                    int arcGlow = ScaleRgb(rf.EdgeRgb, Math.Min(256, (int)(rEnv * arcPulse * 185.0)));
+                    double px0 = spX[1], py0 = spY[1];
+                    for (int k = 1; k <= 4; k++)
+                    {
+                        int si = 1 + k * 2;
+                        double jit = FastSin(liveT * 75.0 + k * 4.3 + rf.Seed) * (maxHalfW * 2.0 + 3.2 * hScale);
+                        double px1 = spX[si] + normX * jit;
+                        double py1 = spY[si] + normY * jit;
+                        DrawSoftLine(light, W, H, px0, py0, px1, py1, arcCore, arcGlow);
+                        px0 = px1; py0 = py1;
+                    }
+                }
+                if (localWrote) anyWrote = true;
+            });
+            return anyWrote;
+        }
+
+        private int RenderDimensionalSparks(
+            int[] light, int W, int H,
+            double cx, double cy, double lotusR,
+            double blastSec, double liveT, int cycleIndex, double gain)
+        {
+            double fade = Smooth(0.0, 0.08, blastSec) * (1.0 - Smooth(1.45, 2.28, blastSec)) * gain;
+            if (fade <= 0.02) return 0;
+
+            double hScale = H / 648.0;
+            const int count = 188;
+            for (int i = 0; i < count; i++)
+            {
+                double h1 = Frac(Math.Sin(cycleIndex * 17.1 + i * 12.9898) * 43758.5453);
+                double h2 = Frac(Math.Sin(cycleIndex * 29.3 + i * 78.233) * 24634.6345);
+                double h3 = Frac(Math.Sin(cycleIndex * 43.7 + i * 37.719) * 19384.2317);
+
+                double ang = (i / (double)count) * TAU + (h1 - 0.5) * 0.25 + (i % 2 == 0 ? 0.18 : -0.18) * blastSec;
+                double expand = 1.0 - Math.Exp(-blastSec * (1.6 + 1.4 * h2));
+                double rad = lotusR * (0.78 + 0.85 * h3) + H * (0.14 + 0.42 * h2) * expand;
+                double px = cx + Math.Cos(ang) * rad;
+                double py = cy + Math.Sin(ang) * rad * 0.92 - (0.04 + 0.12 * h1) * H * blastSec * 0.45;
+
+                int rgb = (i % 4 == 0) ? 0xFFF8DC : ((i % 4 == 1) ? 0x36E8FF : ((i % 4 == 2) ? 0xB86BFF : 0xFFA842));
+                double tw = 0.65 + 0.35 * FastSin(liveT * 11.0 + i * 2.1);
+                int col = ScaleRgb(rgb, Math.Min(256, (int)(fade * tw * 250.0)));
+                if (i < 44)
+                {
+                    double len = (7.0 + 16.0 * h2) * hScale * (1.0 - blastSec * 0.32);
+                    DrawSoftLine(light, W, H, px - Math.Cos(ang) * len, py - Math.Sin(ang) * len, px, py, col, ScaleRgb(col, 130));
+                }
+                else
+                {
+                    PlotDot(light, W, H, (int)px, (int)py, col, i < 120);
+                }
+            }
+            return count;
         }
 
         private static void DrawSoftLine(int[] light, int W, int H, double x0, double y0, double x1, double y1, int coreRgb, int glowRgb)
@@ -234,58 +781,6 @@ namespace GlassDesk
             }
         }
 
-        /// <summary>
-        /// Draws a soft feathered billowing S-curved pale-gold fire tongue directly into the emission buffer
-        /// (gives authentic rising liquid-gold flames licking off each burning obsidian glass shard!).
-        /// </summary>
-        private static void StampFlamePlume(
-            int[] light, int W, int H,
-            double bx, double by, double tipX, double tipY,
-            double baseR, double intensity, int coreRgb, int veilRgb)
-        {
-            if (intensity <= 0.03 || baseR < 1.2) return;
-            const int puffs = 7;
-            double dxAll = tipX - bx;
-            double dyAll = tipY - by;
-            for (int p = 0; p < puffs; p++)
-            {
-                double u = p / (double)(puffs - 1);
-                double sway = Math.Sin(u * PI * 1.45) * (dxAll * 0.36 + (baseR * 0.35));
-                double cx = bx + dxAll * u + sway;
-                double cy = by + dyAll * u;
-                double rad = baseR * (1.18 - 0.78 * Math.Pow(u, 0.85));
-                double fade = intensity * (1.0 - 0.58 * u) * (0.72 + 0.28 * Math.Sin(u * PI));
-                int col = (u < 0.36) ? coreRgb : veilRgb;
-
-                int x0 = Math.Max(0, (int)(cx - rad));
-                int x1 = Math.Min(W - 1, (int)(cx + rad));
-                int y0 = Math.Max(0, (int)(cy - rad));
-                int y1 = Math.Min(H - 1, (int)(cy + rad));
-                double invR = 1.0 / Math.Max(1.0, rad);
-                for (int y = y0; y <= y1; y++)
-                {
-                    double dy = (y - cy) * invR;
-                    double py2 = 1.0 - dy * dy;
-                    if (py2 <= 0.0) continue;
-                    double halfSpan = Math.Sqrt(py2) * rad;
-                    int rx0 = Math.Max(x0, (int)Math.Floor(cx - halfSpan));
-                    int rx1 = Math.Min(x1, (int)Math.Ceiling(cx + halfSpan));
-                    int row = y * W;
-                    for (int x = rx0; x <= rx1; x++)
-                    {
-                        double dx = (x - cx) * invR;
-                        double k = py2 - dx * dx;
-                        if (k > 0.0)
-                        {
-                            int g = (int)(256.0 * fade * k * k);
-                            if (g > 256) g = 256;
-                            if (g > 0) light[row + x] = AddSat(light[row + x], ScaleRgb(col, g));
-                        }
-                    }
-                }
-            }
-        }
-
         private static void PlotDot(int[] light, int W, int H, int x, int y, int col, bool halo)
         {
             if ((uint)x >= (uint)W || (uint)y >= (uint)H) return;
@@ -304,447 +799,6 @@ namespace GlassDesk
                 if (y > 1) light[idx - 2 * W] = AddSat(light[idx - 2 * W], h2);
                 if (y + 2 < H) light[idx + 2 * W] = AddSat(light[idx + 2 * W], h2);
             }
-        }
-
-        public bool RenderWaitVoidShatter(
-            int[] light, byte[] shardAlpha, int W, int H,
-            double cx, double cy, double lotusR,
-            int cycleIndex, double blastElapsedSec, double liveT,
-            out int activeDustParticles)
-        {
-            activeDustParticles = 0;
-            if (blastElapsedSec < 0.0 || blastElapsedSec > 2.28) return false;
-            EnsureCycleLayout(cycleIndex);
-
-            // 1. Organic jagged branching glass fissures radiating outward with shockwave (0.00..0.44s)
-            if (blastElapsedSec <= 0.44)
-            {
-                RenderCrackWeb(light, W, H, cx, cy, lotusR, blastElapsedSec);
-            }
-
-            // 2. 28 razor-sharp 3D-tumbling obsidian void-glass shards + billowing pale-gold flames + golden dust!
-            bool wroteObsidian = false;
-            int dustCount = 0;
-
-            for (int i = 0; i < ShardCount; i++)
-            {
-                VoidShard sh = _shards[i];
-                double age = blastElapsedSec - sh.SpawnDelay;
-                if (age <= 0.0) continue;
-
-                double maxLife = 2.02 / sh.BurnRate;
-                if (age >= maxLife) continue;
-                double ageNorm = age / maxLife;
-
-                double sx, sy, rotZ, pitch, yaw;
-                EvalShardPose(sh, cx, cy, lotusR, H, age, out sx, out sy, out rotZ, out pitch, out yaw);
-
-                double pxRadius = sh.SizePxNorm * H;
-                int embers;
-                if (RasterizeBurningObsidianShard(
-                    light, shardAlpha, W, H, sh,
-                    sx, sy, pxRadius, rotZ, pitch, yaw,
-                    ageNorm, liveT, 1.0, out embers))
-                {
-                    wroteObsidian = true;
-                }
-                dustCount += embers;
-            }
-
-            activeDustParticles = dustCount;
-            return wroteObsidian;
-        }
-
-        public bool RenderClickDetonation(
-            int[] light, byte[] shardAlpha, int W, int H,
-            double cx, double cy, double lotusR,
-            int cycleIndex, double blastElapsedAtClick, double vSec, double liveT,
-            out int activeDustParticles)
-        {
-            activeDustParticles = 0;
-            if (vSec < 0.0 || vSec > 1.24) return false;
-            if (blastElapsedAtClick < 0.02 || blastElapsedAtClick > 2.20) return false;
-            EnsureCycleLayout(cycleIndex);
-
-            bool wroteObsidian = false;
-            int dustTotal = 0;
-
-            for (int i = 0; i < ShardCount; i++)
-            {
-                VoidShard sh = _shards[i];
-                double clickAge = blastElapsedAtClick - sh.SpawnDelay;
-                if (clickAge <= 0.0) continue;
-                double maxLife = 2.02 / sh.BurnRate;
-                if (clickAge >= maxLife) continue;
-                double clickAgeNorm = clickAge / maxLife;
-
-                double sx, sy, rotZ, pitch, yaw;
-                EvalShardPose(sh, cx, cy, lotusR, H, clickAge, out sx, out sy, out rotZ, out pitch, out yaw);
-
-                if (vSec < 0.24)
-                {
-                    double charge = vSec / 0.24;
-                    double jit = (1.5 + 3.5 * charge) * (H / 648.0);
-                    double jx = sx + Math.Sin(vSec * 92.0 + sh.Seed) * jit;
-                    double jy = sy + Math.Cos(vSec * 84.0 + sh.Seed * 1.7) * jit;
-                    int emb;
-                    if (RasterizeBurningObsidianShard(
-                        light, shardAlpha, W, H, sh,
-                        jx, jy, sh.SizePxNorm * H, rotZ, pitch, yaw,
-                        Math.Min(0.92, clickAgeNorm + charge * 0.14), liveT, 1.0 + charge * 1.2, out emb))
-                    {
-                        wroteObsidian = true;
-                    }
-                    dustTotal += emb;
-                }
-                else
-                {
-                    double dp = (vSec - 0.24) / 0.96;
-                    if (dp >= 1.0) continue;
-                    double ease = 1.0 - Math.Pow(1.0 - dp, 2.25);
-                    double fade = Math.Pow(1.0 - dp, 1.18) * Smooth(0.0, 0.04, dp);
-                    double hScale = H / 648.0;
-
-                    // Brief golden burst flash right where each obsidian shard shattered!
-                    if (dp < 0.32)
-                    {
-                        double bFlash = (1.0 - dp / 0.32) * 0.85;
-                        StampFlamePlume(light, W, H, sx, sy, sx, sy - 14.0 * hScale, (9.0 + 7.0 * dp) * hScale, bFlash, 0xFFFCE4, 0xF6BE4A);
-                    }
-
-                    int subCount = 14;
-                    dustTotal += subCount;
-                    double outAngBase = Math.Atan2(sy - cy, sx - cx);
-                    for (int k = 0; k < subCount; k++)
-                    {
-                        double h1 = Frac(Math.Sin(sh.Seed * 13.7 + k * 7.3) * 43758.5453);
-                        double h2 = Frac(Math.Sin(sh.Seed * 29.1 + k * 11.9) * 24634.6345);
-                        double swirl = (k % 2 == 0 ? 1.0 : -1.0) * 0.36 * dp;
-                        double ang = outAngBase + (h1 - 0.5) * 1.55 + swirl;
-                        double dist = (0.04 + 0.34 * h2) * H * ease;
-                        double rise = (0.07 + 0.18 * h1) * H * dp * dp;
-                        double px = sx + Math.Cos(ang) * dist;
-                        double py = sy + Math.Sin(ang) * dist - rise;
-
-                        int rgb = (k % 3 == 0) ? 0xFFFBE2 : ((k % 3 == 1) ? 0xFFE690 : 0xF8BD4C);
-                        int col = ScaleRgb(rgb, Math.Min(256, (int)(fade * (0.76 + 0.24 * h1) * 256.0)));
-                        if (k < 6)
-                        {
-                            double len = (1.0 - dp * 0.62) * (12.0 + 20.0 * h2) * hScale;
-                            DrawSoftLine(light, W, H, px - Math.Cos(ang) * len, py - Math.Sin(ang) * len, px, py, col, ScaleRgb(col, 145));
-                        }
-                        else
-                        {
-                            PlotDot(light, W, H, (int)px, (int)py, col, k < 11);
-                        }
-                    }
-                }
-            }
-
-            activeDustParticles = dustTotal;
-            return wroteObsidian;
-        }
-
-        private void EvalShardPose(
-            VoidShard sh, double cx, double cy, double lotusR, int H, double age,
-            out double sx, out double sy, out double rotZ, out double pitch, out double yaw)
-        {
-            double disp = sh.RadialSpeed * H * (1.0 - Math.Exp(-age * 2.15)) / 2.15;
-            double rNow = lotusR * sh.BaseRadiusNorm + disp;
-            sx = cx + Math.Cos(sh.BaseAngle) * rNow;
-            sy = cy + Math.Sin(sh.BaseAngle) * rNow * 0.94 + sh.DriftY * H * age;
-            rotZ = sh.RotZ0 + sh.SpinZ * age;
-            pitch = sh.Pitch0 + sh.PitchSpd * age;
-            yaw = sh.Yaw0 + sh.YawSpd * age;
-        }
-
-        private void RenderCrackWeb(int[] light, int W, int H, double cx, double cy, double r, double blastSec)
-        {
-            double grow = 1.0 - Math.Pow(1.0 - Math.Min(1.0, blastSec / 0.16), 2.3);
-            double fade = Smooth(0.0, 0.035, blastSec) * (1.0 - Smooth(0.18, 0.44, blastSec));
-            if (fade <= 0.01) return;
-
-            int coreCol = ScaleRgb(0xFFFCF0, (int)(fade * 255.0));
-            int midCol = ScaleRgb(0xFFE8A2, (int)(fade * 220.0));
-            int fineCol = ScaleRgb(0xF2BD58, (int)(fade * 165.0));
-            int glowCol = ScaleRgb(0xE8AA3E, (int)(fade * 140.0));
-
-            for (int c = 0; c < 20; c++)
-            {
-                CrackRay cr = _cracks[c];
-                double rStart = r * 0.78;
-                double span = r * Math.Max(0.45, cr.Reach - 0.78) * grow;
-
-                // 4-segment jagged real broken-glass fracture line shooting cleanly past the shockwave ring!
-                double r1 = rStart + span * 0.27;
-                double r2 = rStart + span * 0.56;
-                double r3 = rStart + span * 0.81;
-                double r4 = rStart + span * 1.00;
-
-                double a0 = cr.Angle;
-                double a1 = a0 + cr.Kink1 * 0.45;
-                double a2 = a1 + cr.Kink2 * 0.55;
-                double a3 = a2 - cr.Kink3 * 0.48;
-                double a4 = a3 + cr.Kink1 * 0.35;
-
-                double x0 = cx + Math.Cos(a0) * rStart, y0 = cy + Math.Sin(a0) * rStart * 0.94;
-                double x1 = cx + Math.Cos(a1) * r1,     y1 = cy + Math.Sin(a1) * r1 * 0.94;
-                double x2 = cx + Math.Cos(a2) * r2,     y2 = cy + Math.Sin(a2) * r2 * 0.94;
-                double x3 = cx + Math.Cos(a3) * r3,     y3 = cy + Math.Sin(a3) * r3 * 0.94;
-                double x4 = cx + Math.Cos(a4) * r4,     y4 = cy + Math.Sin(a4) * r4 * 0.94;
-
-                DrawSoftLine(light, W, H, x0, y0, x1, y1, coreCol, glowCol);
-                DrawSoftLine(light, W, H, x1, y1, x2, y2, midCol, ScaleRgb(glowCol, 175));
-                if (grow > 0.32)
-                {
-                    DrawSoftLine(light, W, H, x2, y2, x3, y3, midCol, ScaleRgb(glowCol, 115));
-                    DrawSoftLine(light, W, H, x3, y3, x4, y4, fineCol, 0);
-                }
-
-                // Organic fork fissure branching sharply off mid-crack (classic broken safety-glass fracture!)
-                if (grow > 0.28)
-                {
-                    double bx0 = x1 + (x2 - x1) * cr.BranchPos;
-                    double by0 = y1 + (y2 - y1) * cr.BranchPos;
-                    double bLen = r * cr.BranchLen * grow;
-                    double ba1 = a2 + cr.BranchAngle;
-                    double ba2 = ba1 + cr.Kink3 * 0.75;
-                    double bx1 = bx0 + Math.Cos(ba1) * (bLen * 0.55);
-                    double by1 = by0 + Math.Sin(ba1) * (bLen * 0.55) * 0.94;
-                    double bx2 = bx1 + Math.Cos(ba2) * (bLen * 0.45);
-                    double by2 = by1 + Math.Sin(ba2) * (bLen * 0.45) * 0.94;
-                    DrawSoftLine(light, W, H, bx0, by0, bx1, by1, midCol, ScaleRgb(glowCol, 110));
-                    DrawSoftLine(light, W, H, bx1, by1, bx2, by2, fineCol, 0);
-                }
-
-                // Localized short cross-fracture near impact ring ONLY (never long outer spiderweb chords!)
-                if (cr.HasCross && grow > 0.20)
-                {
-                    int next = (c + 1) % 20;
-                    double na = _cracks[next].Angle + _cracks[next].Kink1 * 0.4;
-                    double nr = rStart + span * (0.20 + 0.14 * Frac(c * 0.37));
-                    double nx = cx + Math.Cos(na) * nr;
-                    double ny = cy + Math.Sin(na) * nr * 0.94;
-                    double mx = (x1 + nx) * 0.5 + (y1 - ny) * 0.10;
-                    double my = (y1 + ny) * 0.5 + (nx - x1) * 0.10;
-                    DrawSoftLine(light, W, H, x1, y1, mx, my, midCol, ScaleRgb(glowCol, 95));
-                    DrawSoftLine(light, W, H, mx, my, nx, ny, fineCol, 0);
-                }
-            }
-        }
-
-        private bool RasterizeBurningObsidianShard(
-            int[] light, byte[] shardAlpha, int W, int H,
-            VoidShard sh,
-            double cx, double cy, double radPx,
-            double rotZ, double pitch, double yaw,
-            double ageNorm, double liveT, double fireBoost,
-            out int emittedEmbers)
-        {
-            emittedEmbers = 0;
-            int n = sh.VertCount;
-            double[] px = _sPx;
-            double[] py = _sPy;
-
-            double cz = Math.Cos(rotZ), sz = Math.Sin(rotZ);
-            double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
-            double cyw = Math.Cos(yaw), syw = Math.Sin(yaw);
-
-            double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
-            for (int i = 0; i < n; i++)
-            {
-                double x1 = sh.Vx[i] * cz - sh.Vy[i] * sz;
-                double y1 = sh.Vx[i] * sz + sh.Vy[i] * cz;
-                double y2 = y1 * cp;
-                double z2 = y1 * sp;
-                double x3 = x1 * cyw + z2 * syw;
-                double z3 = -x1 * syw + z2 * cyw;
-                double persp = 1.0 / (1.0 - z3 * 0.22);
-
-                px[i] = cx + x3 * radPx * persp;
-                py[i] = cy + y2 * radPx * persp;
-                if (px[i] < minX) minX = px[i];
-                if (px[i] > maxX) maxX = px[i];
-                if (py[i] < minY) minY = py[i];
-                if (py[i] > maxY) maxY = py[i];
-            }
-
-            double area2 = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                int j = (i + 1) % n;
-                area2 += px[i] * py[j] - px[j] * py[i];
-            }
-            double sign = (area2 >= 0.0) ? 1.0 : -1.0;
-            double absArea = Math.Abs(area2) * 0.5;
-
-            double[] ex = _sEx;
-            double[] ey = _sEy;
-            double[] elen = _sElen;
-            double perim = 0.0;
-            for (int i = 0; i < n; i++)
-            {
-                int j = (i + 1) % n;
-                double dx = px[j] - px[i];
-                double dy = py[j] - py[i];
-                double l = Math.Sqrt(dx * dx + dy * dy);
-                elen[i] = Math.Max(0.5, l);
-                perim += l;
-                ex[i] = -sign * dy / elen[i];
-                ey[i] = sign * dx / elen[i];
-            }
-            double inRadius = Math.Max(2.2, (2.0 * absArea) / Math.Max(4.0, perim));
-
-            double facing = Math.Abs(cp * cyw);
-            double specShift = Math.Sin(pitch * 1.4 + yaw * 1.1) * 0.85;
-
-            // Smooth edge-inward ablation marching across shard lifetime!
-            double burnFront = Smooth(0.14, 0.98, ageNorm);
-            double enterAlpha = Smooth(0.0, 0.06, ageNorm);
-            double invRad = 1.0 / Math.Max(4.0, radPx);
-
-            int ix0 = Math.Max(0, (int)Math.Floor(minX - 2.0));
-            int ix1 = Math.Min(W - 1, (int)Math.Ceiling(maxX + 2.0));
-            int iy0 = Math.Max(0, (int)Math.Floor(minY - 2.0));
-            int iy1 = Math.Min(H - 1, (int)Math.Ceiling(maxY + 2.0));
-
-            bool wroteAny = false;
-            if (absArea >= 6.0 && ix0 <= ix1 && iy0 <= iy1)
-            {
-                double firePhase = liveT * 7.8 + sh.Seed * 2.1;
-                double invInRadius = 1.0 / inRadius;
-                double liveT48 = liveT * 4.8;
-                for (int y = iy0; y <= iy1; y++)
-                {
-                    int row = y * W;
-                    double ly = (y - cy) * invRad;
-                    double ly46s = ly * 4.6 + sh.Seed;
-                    double ly72t = ly * 7.2 + liveT48;
-                    double ly106p = firePhase - ly * 10.6;
-                    double ly84p = firePhase - ly * 8.4;
-                    double ly60s = ly * 0.60 - specShift;
-                    for (int x = ix0; x <= ix1; x++)
-                    {
-                        double minD = 1e9;
-                        for (int e = 0; e < n; e++)
-                        {
-                            double d = (x - px[e]) * ex[e] + (y - py[e]) * ey[e];
-                            if (d < minD) minD = d;
-                        }
-                        if (minD < -2.0) continue;
-
-                        double lx = (x - cx) * invRad;
-                        double inwardNorm = (minD > 0.0) ? (minD * invInRadius) : 0.0;
-
-                        double f1 = FastSin(lx * 6.4 + ly46s) * FastCos(ly72t - lx * 3.8);
-                        double f2 = FastSin(lx * 13.0 + ly106p) * 0.5;
-                        double flameNoise = 0.5 + 0.34 * f1 + 0.20 * f2;
-
-                        double rem = inwardNorm + (flameNoise - 0.50) * 0.30 - burnFront;
-
-                        if (minD < 0.0)
-                        {
-                            if (rem > -0.06)
-                            {
-                                double rimG = FastGauss(minD, 1.0 / 1.55) * enterAlpha * (0.68 + 0.38 * flameNoise) * fireBoost;
-                                int idx = row + x;
-                                light[idx] = AddSat(light[idx], ScaleRgb(0xF6C65A, Math.Min(256, (int)(rimG * 195.0))));
-                            }
-                            continue;
-                        }
-
-                        if (rem < -0.08) continue;
-
-                        int pIdx = row + x;
-                        if (rem < 0.03)
-                        {
-                            double ashE = Smooth(-0.08, 0.02, rem) * enterAlpha * (0.85 + 0.45 * flameNoise) * fireBoost;
-                            light[pIdx] = AddSat(light[pIdx], ScaleRgb(0xFFE68E, Math.Min(256, (int)(ashE * 235.0))));
-                            continue;
-                        }
-
-                        // === DEEP VELVETY DARK OBSIDIAN VOID-GLASS FACE ===
-                        double obsAlpha = Smooth(0.03, 0.14, rem) * enterAlpha * (0.86 + 0.14 * facing);
-                        byte oaByte = (byte)Math.Min(255, (int)(obsAlpha * 244.0));
-                        if (oaByte > shardAlpha[pIdx]) shardAlpha[pIdx] = oaByte;
-                        wroteAny = true;
-
-                        // Deep obsidian occlusion of background light (makes shard silhouette razor-sharp & dramatic!)
-                        int keepQ8 = 256 - (int)(obsAlpha * 236.0);
-                        int baseUnder = ScaleRgb(light[pIdx], keepQ8);
-
-                        // Subtle dark obsidian crystal + crisp narrow diagonal glassy specular reflection glint!
-                        double diag = lx * 0.80 + ly60s;
-                        double specBand = FastGauss(diag, 1.0 / 0.12) * (0.36 + 0.52 * facing) + FastGauss(diag + 0.28, 1.0 / 0.045) * 0.32;
-                        double bevel = FastGauss(minD, 1.0 / 1.45) * 0.88;
-
-                        int obsR = 10 + (int)(specBand * 125.0 + bevel * 230.0);
-                        int obsG = 13 + (int)(specBand * 136.0 + bevel * 196.0);
-                        int obsB = 26 + (int)(specBand * 165.0 + bevel * 118.0);
-                        int shardCol = PackRgb(obsR, obsG, obsB);
-
-                        // === SWEEPING PALE-GOLD SURFACE FLAMES ENGULFING THE OBSIDIAN ===
-                        double burnBand = Smooth(0.76, 0.04, rem);
-                        double lickWave = Math.Max(0.0, 0.48 + 0.62 * FastSin(lx * 5.2 + ly84p) + 0.34 * f2);
-                        double surfaceWash = Smooth(0.95, 0.15, rem) * Math.Max(0.0, 0.24 + 0.42 * f1) * 0.42;
-                        double fireInt = Math.Min(1.32, (burnBand * (0.78 + 0.58 * lickWave) + Smooth(0.28, 0.03, rem) * 0.54 + surfaceWash) * enterAlpha * fireBoost);
-
-                        int fireRgb = 0;
-                        if (fireInt > 0.05)
-                        {
-                            int fCol;
-                            if (rem < 0.12) fCol = 0xFFF9DC;      // Blazing pale-gold incandescent burn rim
-                            else if (rem < 0.38) fCol = 0xFFDF7E; // Rich luminous pale-gold flame sheet
-                            else fCol = 0xE59B2E;                 // Warm translucent pale-gold surface lick
-                            fireRgb = ScaleRgb(fCol, Math.Min(256, (int)(fireInt * 238.0)));
-                        }
-
-                        light[pIdx] = AddSat(AddSat(baseUnder, ScaleRgb(shardCol, (int)(obsAlpha * 256.0))), fireRgb);
-                    }
-                }
-            }
-
-            // === SOFT BILLOWING RISING PALE-GOLD FLAME PLUMES & INCINERATION GOLD DUST ===
-            double emberFade = enterAlpha * (1.0 - Smooth(0.84, 1.0, ageNorm));
-            if (emberFade > 0.04)
-            {
-                int plumeCount = (radPx > 22.0) ? 4 : 3;
-                double hScale = H / 648.0;
-                for (int f = 0; f < plumeCount; f++)
-                {
-                    int vIdx = f % n;
-                    double blendV = (f == 0) ? 0.35 : 0.68;
-                    double fx = px[vIdx] * blendV + cx * (1.0 - blendV);
-                    double fy = py[vIdx] * blendV + cy * (1.0 - blendV);
-                    double flen = (20.0 + 28.0 * Frac(sh.Seed * 0.37 + f * 0.29)) * (0.58 + 0.68 * (1.0 - ageNorm)) * hScale;
-                    double sway = Math.Sin(liveT * 7.6 + sh.Seed + f * 2.1) * (8.5 * hScale);
-                    double baseR = (5.4 + 4.0 * Frac(sh.Seed * 0.53 + f * 0.19)) * (0.68 + 0.45 * (1.0 - ageNorm)) * hScale;
-                    StampFlamePlume(
-                        light, W, H,
-                        fx, fy, fx + sway, fy - flen,
-                        baseR, emberFade * 0.88 * fireBoost,
-                        0xFFF2B6, 0xE59B2E);
-                }
-
-                // 8 shimmering pale-gold incineration dust embers drifting upward from each dissolving shard!
-                int eCount = 8;
-                emittedEmbers = eCount;
-                for (int k = 0; k < eCount; k++)
-                {
-                    double h1 = Frac(sh.Seed * 0.71 + k * 0.37);
-                    double h2 = Frac(sh.Seed * 1.13 + k * 0.59);
-                    double eLife = Frac(h1 + liveT * (0.85 + 0.55 * h2));
-                    double eFade = Math.Sin(PI * eLife) * emberFade;
-                    if (eFade < 0.06) continue;
-
-                    double embX = cx + (h1 - 0.5) * radPx * 1.85 + Math.Sin(liveT * 3.8 + k * 2.3 + sh.Seed) * (7.0 * hScale);
-                    double embY = cy + (h2 - 0.5) * radPx * 1.10 - eLife * (28.0 + 38.0 * h2) * hScale;
-                    int ec = ScaleRgb((k % 2 == 0) ? 0xFFF5CC : 0xF5C254, Math.Min(256, (int)(eFade * 246.0)));
-                    PlotDot(light, W, H, (int)embX, (int)embY, ec, k < 3);
-                }
-            }
-
-            return wroteAny;
         }
     }
 }
