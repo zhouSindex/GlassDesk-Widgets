@@ -1098,7 +1098,7 @@ aiq_mgr_alias	Account Nickname
 aiq_mgr_visible	Show this account on desktop widget
 aiq_mgr_cred_ok	Credentials detected (auto-sync ready)
 aiq_mgr_cred_missing	Not signed in yet — click One-Click Official Login below
-aiq_mgr_prof_default	Profile: System default CLI directory (~/.codex / ~/.claude / ~/.gemini)
+aiq_mgr_prof_default	Credentials: Default CLI (Antigravity CLI agy / ~/.codex / ~/.claude)
 aiq_mgr_prof_isolated	Isolated Profile: {0}
 aiq_mgr_btn_login	One-Click Official Login
 aiq_mgr_btn_refresh_one	Refresh Now
@@ -1112,3 +1112,5 @@ wn_v230_2_t	Tile All Accounts OR Switch via Compact Tabs
 wn_v230_2_d	Toggle with one click between displaying all accounts side-by-side or switching accounts with sleek pill tabs per platform, plus show/hide and custom aliases per slot.
 wn_v230_3_t	100% Honest Remaining-Quota Reporting
 wn_v230_3_d	Energy bars display true remaining quota (%) with zero guessed numbers; unlinked slots cleanly show --% until signed in or manually calibrated.
+wn_v230_4_t	Gemini Live Sync Upgraded to Official Antigravity CLI (agy)
+wn_v230_4_d	Migrated personal Gemini sync & one-click login from deprecated gemini-cli to official Antigravity CLI (agy usage --json) for exact live 5-hour & 7-day remaining quotas, plus clear inline connection diagnostics.

@@ -1098,7 +1098,7 @@ aiq_mgr_alias	账号备注名称
 aiq_mgr_visible	在桌面组件中显示此账号
 aiq_mgr_cred_ok	已检测到本机登录凭据（可自动同步真实余量）
 aiq_mgr_cred_missing	尚未登录 — 点击下方「一键官方登录」即可绑定此账号
-aiq_mgr_prof_default	凭据目录：本机默认 CLI 目录（~/.codex / ~/.claude / ~/.gemini）
+aiq_mgr_prof_default	凭据来源：本机默认 CLI（Antigravity CLI agy / ~/.codex / ~/.claude）
 aiq_mgr_prof_isolated	独立隔离目录：{0}
 aiq_mgr_btn_login	🔐 一键官方登录
 aiq_mgr_btn_refresh_one	立即刷新
@@ -1112,3 +1112,5 @@ wn_v230_2_t	支持「同屏平铺多账号」与「平台标签秒切」双模�
 wn_v230_2_d	右上角一键在「全部账号平铺同显」和「同平台小标签切换 [主号][副号]」之间自由切换，支持独立备注名称、单独隐藏与删除。
 wn_v230_3_t	100% 真实余量能量条显示
 wn_v230_3_d	能量条直观展示剩余可用百分比与精确本地恢复倒计时，杜绝任何猜测数值，未登录账号诚实显示 --% 未连接。
+wn_v230_4_t	Gemini 实时余量升级为官方 Antigravity CLI (agy) 直连
+wn_v230_4_d	适配谷歌停用旧版 gemini-cli 个人接口后的最新通道：一键安装/登录官方 agy 并实时同步准确的 5 小时与 7 天剩余余量及恢复倒计时，同时在账号管理器直接展示真实连接诊断。

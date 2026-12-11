@@ -136,6 +136,7 @@ namespace GlassDesk
         {
             return new List<WhatsNewBullet>
             {
+                new WhatsNewBullet { Badge = "✨", Title = L.T("wn_v230_4_t"), Desc = L.T("wn_v230_4_d") },
                 new WhatsNewBullet { Badge = "🔐", Title = L.T("wn_v230_1_t"), Desc = L.T("wn_v230_1_d") },
                 new WhatsNewBullet { Badge = "⊞", Title = L.T("wn_v230_2_t"), Desc = L.T("wn_v230_2_d") },
                 new WhatsNewBullet { Badge = "✓", Title = L.T("wn_v230_3_t"), Desc = L.T("wn_v230_3_d") }

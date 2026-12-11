@@ -462,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.3.0" && AppInfo.ShortVersion == "v2.3.0", "AppInfo version expected 2.3.0");
+                    Assert(AppInfo.Version == "2.3.1" && AppInfo.ShortVersion == "v2.3.1", "AppInfo version expected 2.3.1");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.0"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.1"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.2.1 -> 2.3.0) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.1";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "2.2.1 -> 2.3.0 must auto-pop What's New");
-
-                    // 4) Already saw 2.3.0 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.3.0 -> 2.3.1) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.0";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "2.3.0 -> 2.3.1 must auto-pop What's New");
+
+                    // 4) Already saw 2.3.1 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.1";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -951,6 +951,44 @@ namespace GlassDeskTests
                     Assert(mloaded.AiQuotaWidget.DisplayMode == "tabs", "DisplayMode=tabs failed round-trip");
                     Assert(mloaded.AiQuotaWidget.FindAccountById(gpt2.Id) != null, "isolated account missing after load");
                     Assert(mloaded.AiQuotaWidget.GetSelectedAccountId("chatgpt") == gpt2.Id, "selected tab account ID failed round-trip");
+                });
+
+                Run("H5_AgyUsageJsonAndLoadCodeAssistParsing", delegate
+                {
+                    DateTime now = new DateTime(2026, 12, 11, 16, 0, 0, DateTimeKind.Utc);
+
+                    // 1) Official `agy usage --json` envelope selects Gemini Models group & converts remaining_fraction -> used %
+                    string agySample =
+                        "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[" +
+                        "{\"name\":\"Claude and GPT models\",\"buckets\":[{\"id\":\"3p-5h\",\"window\":\"5h\",\"remaining_fraction\":1,\"reset_time\":\"1970-01-01T00:00:00Z\"}]}," +
+                        "{\"name\":\"Gemini Models\",\"buckets\":[" +
+                        "{\"id\":\"gemini-weekly\",\"name\":\"Weekly Limit Remaining\",\"window\":\"weekly\",\"remaining_fraction\":0.10215,\"reset_time\":\"2026-12-15T13:18:00Z\"}," +
+                        "{\"id\":\"gemini-5h\",\"name\":\"Five Hour Limit Remaining\",\"window\":\"5h\",\"remaining_fraction\":0.2611,\"reset_time\":\"2026-12-11T16:55:01Z\"}" +
+                        "]}]}}}";
+                    AiProviderSnapshot s = AiQuotaMonitorService.ParseAgyUsageJson(agySample, now);
+                    Assert(s != null && s.SourceKind == "live_api" && s.PlanLabel == "Antigravity", "ParseAgyUsageJson failed to parse live envelope");
+                    Assert(Math.Abs(AiQuotaMonitorService.ComputeRemainingPercent(s.FiveHourPercent) - 26.1) < 0.15, "5h remaining expected ~26.1%, got " + AiQuotaMonitorService.ComputeRemainingPercent(s.FiveHourPercent));
+                    Assert(Math.Abs(AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent) - 10.2) < 0.15, "7d remaining expected ~10.2%, got " + AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent));
+                    Assert(s.FiveHourResetUtc.HasValue && s.FiveHourResetUtc.Value.Hour == 16 && s.FiveHourResetUtc.Value.Minute == 55, "5h reset timestamp mismatch");
+                    Assert(s.SevenDayResetUtc.HasValue && s.SevenDayResetUtc.Value.Day == 15, "7d reset timestamp mismatch");
+
+                    // 2) Epoch sentinel 1970-01-01T00:00:00Z on untouched 100% bucket must normalize to null reset
+                    string untouchedAgy = "{\"response\":{\"groups\":[{\"displayName\":\"Gemini Models\",\"buckets\":[{\"window\":\"5h\",\"remainingFraction\":1.0,\"resetTime\":\"1970-01-01T00:00:00Z\"}]}]}}";
+                    AiProviderSnapshot su = AiQuotaMonitorService.ParseAgyUsageJson(untouchedAgy, now);
+                    Assert(su != null && su.FiveHourPercent == 0.0 && !su.FiveHourResetUtc.HasValue, "untouched 1970 reset sentinel must map to null");
+
+                    // 3) loadCodeAssist parser detects both UNSUPPORTED_CLIENT and valid cloudaicompanionProject
+                    string p1, r1;
+                    AiQuotaMonitorService.ParseGeminiLoadCodeAssistJson(
+                        "{\"ineligibleTiers\":[{\"reasonCode\":\"UNSUPPORTED_CLIENT\",\"reasonMessage\":\"migrate to antigravity\"}]}", out p1, out r1);
+                    Assert(string.IsNullOrEmpty(p1) && r1.Contains("UNSUPPORTED_CLIENT"), "expected UNSUPPORTED_CLIENT detection");
+                    string p2, r2;
+                    AiQuotaMonitorService.ParseGeminiLoadCodeAssistJson("{\"cloudaicompanionProject\":\"my-gcp-proj-123\"}", out p2, out r2);
+                    Assert(p2 == "my-gcp-proj-123" && string.IsNullOrEmpty(r2), "expected cloudaicompanionProject extraction");
+
+                    // 4) Default personal Gemini login script now uses official Antigravity CLI (`agy login`), not deprecated gemini-cli
+                    string psGemDefault = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("gemini", "", "主号");
+                    Assert(psGemDefault.Contains("antigravity.google/cli/install.ps1") && psGemDefault.Contains("agyExe login"), "default Gemini script must use official agy login");
                 });
             }
             finally

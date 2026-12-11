@@ -1561,9 +1561,24 @@ namespace GlassDesk
                 txtAlias.Text = currentAcc.Label ?? "";
                 chkVisible.IsChecked = currentAcc.Visible;
 
-                bool hasCred = AiQuotaMonitorService.HasCredentialsForAccount(currentAcc);
-                credStatusTxt.Text = hasCred ? L.T("aiq_mgr_cred_ok") : L.T("aiq_mgr_cred_missing");
-                credStatusTxt.Foreground = new SolidColorBrush(hasCred ? MediaColor.FromRgb(74, 232, 174) : MediaColor.FromRgb(255, 206, 112));
+                AiProviderSnapshot cachedSnap = _service.GetCachedSnapshot(currentAcc.Id);
+                bool liveOk = (cachedSnap != null && (cachedSnap.SourceKind == "live_api" || cachedSnap.SourceKind == "local_log"));
+                bool hasCred = liveOk || AiQuotaMonitorService.HasCredentialsForAccount(currentAcc);
+                if (liveOk && cachedSnap != null && !string.IsNullOrEmpty(cachedSnap.DetailNote))
+                {
+                    credStatusTxt.Text = cachedSnap.DetailNote;
+                    credStatusTxt.Foreground = new SolidColorBrush(MediaColor.FromRgb(74, 232, 174));
+                }
+                else if (cachedSnap != null && !string.IsNullOrEmpty(cachedSnap.DetailNote) && cachedSnap.SourceKind == "unlinked")
+                {
+                    credStatusTxt.Text = cachedSnap.DetailNote;
+                    credStatusTxt.Foreground = new SolidColorBrush(MediaColor.FromRgb(255, 206, 112));
+                }
+                else
+                {
+                    credStatusTxt.Text = hasCred ? L.T("aiq_mgr_cred_ok") : L.T("aiq_mgr_cred_missing");
+                    credStatusTxt.Foreground = new SolidColorBrush(hasCred ? MediaColor.FromRgb(74, 232, 174) : MediaColor.FromRgb(255, 206, 112));
+                }
                 profPathTxt.Text = currentAcc.IsDefaultProfile
                     ? L.T("aiq_mgr_prof_default")
                     : L.F("aiq_mgr_prof_isolated", currentAcc.ProfileDir);
@@ -1593,7 +1608,9 @@ namespace GlassDesk
                     AiQuotaAccountConfig a = _cfg.Accounts[i];
                     if (string.Equals(a.Id, selectId, StringComparison.OrdinalIgnoreCase)) selIdx = i;
                     MediaColor bc = GetBrandColor(a.ProviderKey);
-                    bool linked = a.UseManualOverride || AiQuotaMonitorService.HasCredentialsForAccount(a);
+                    AiProviderSnapshot rowSnap = _service.GetCachedSnapshot(a.Id);
+                    bool rowLive = (rowSnap != null && (rowSnap.SourceKind == "live_api" || rowSnap.SourceKind == "local_log"));
+                    bool linked = a.UseManualOverride || rowLive || AiQuotaMonitorService.HasCredentialsForAccount(a);
 
                     StackPanel rowSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 3, 2, 3) };
                     rowSp.Children.Add(new Border

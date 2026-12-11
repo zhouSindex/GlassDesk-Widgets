@@ -1098,7 +1098,7 @@ aiq_mgr_alias	帳號備註名稱
 aiq_mgr_visible	在桌面組件中顯示此帳號
 aiq_mgr_cred_ok	已偵測到本機登入憑證（可自動同步真實餘量）
 aiq_mgr_cred_missing	尚未登入 — 點擊下方「一鍵官方登入」即可綁定此帳號
-aiq_mgr_prof_default	憑證目錄：本機預設 CLI 目錄（~/.codex / ~/.claude / ~/.gemini）
+aiq_mgr_prof_default	憑證來源：本機預設 CLI（Antigravity CLI agy / ~/.codex / ~/.claude）
 aiq_mgr_prof_isolated	獨立隔離目錄：{0}
 aiq_mgr_btn_login	🔐 一鍵官方登入
 aiq_mgr_btn_refresh_one	立即更新
@@ -1112,3 +1112,5 @@ wn_v230_2_t	支援「同螢幕平鋪多帳號」與「平台標籤秒切」雙�
 wn_v230_2_d	右上角一鍵在「全部帳號平鋪同顯」與「同平台小標籤切換 [主號][副號]」間自由切換，支援自訂備註名稱、單獨隱藏與刪除。
 wn_v230_3_t	100% 真實餘量能量條顯示
 wn_v230_3_d	能量條直覺顯示剩餘可用百分比與精確本地恢復倒數，杜絕任何猜測數值，未登入帳號誠實顯示 --% 未連線。
+wn_v230_4_t	Gemini 即時餘量升級為官方 Antigravity CLI (agy) 直連
+wn_v230_4_d	適配 Google 停用舊版 gemini-cli 個人介面後的最新通道：一鍵安裝/登入官方 agy 並即時同步準確的 5 小時與 7 天剩餘餘量及恢復倒數，並在帳號管理器直接顯示連線診斷。

@@ -99,6 +99,16 @@ namespace GlassDesk
             return providerKey ?? "AI";
         }
 
+        public AiProviderSnapshot GetCachedSnapshot(string accountId)
+        {
+            if (string.IsNullOrEmpty(accountId)) return null;
+            lock (_lock)
+            {
+                AiProviderSnapshot s;
+                return _snapshotsByAccountId.TryGetValue(accountId, out s) ? s.Clone() : null;
+            }
+        }
+
         public List<AiProviderSnapshot> GetEffectiveSnapshots(AiQuotaWidgetSettings cfg, DateTime nowUtc)
         {
             List<AiProviderSnapshot> list = new List<AiProviderSnapshot>();
@@ -283,15 +293,100 @@ namespace GlassDesk
             if (acc == null) return false;
             string pk = AiQuotaAccountConfig.NormalizeProviderKey(acc.ProviderKey);
             if (pk == KeyClaude) return !string.IsNullOrEmpty(ReadClaudeAccessToken(acc.ProfileDir));
-            if (pk == KeyGemini) return !string.IsNullOrEmpty(ReadGeminiAccessToken(acc.ProfileDir));
+            if (pk == KeyGemini)
+            {
+                if (string.IsNullOrEmpty(acc.ProfileDir) && !string.IsNullOrEmpty(FindAgyExecutable())) return true;
+                return !string.IsNullOrEmpty(ReadGeminiAccessToken(acc.ProfileDir));
+            }
             string tok, aid;
             ReadCodexCredentials(acc.ProfileDir, out tok, out aid);
             return !string.IsNullOrEmpty(tok);
         }
 
+        public static string FindAgyExecutable()
+        {
+            try
+            {
+                string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) ?? "";
+                if (!string.IsNullOrEmpty(localApp))
+                {
+                    string p1 = Path.Combine(localApp, "agy", "bin", "agy.exe");
+                    if (File.Exists(p1)) return p1;
+                }
+                string home = GetHomeDir();
+                if (!string.IsNullOrEmpty(home))
+                {
+                    string p2 = Path.Combine(home, ".local", "bin", "agy.exe");
+                    if (File.Exists(p2)) return p2;
+                }
+                string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
+                string[] dirs = pathEnv.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string d = dirs[i].Trim().Trim('"');
+                    if (string.IsNullOrEmpty(d)) continue;
+                    string candExe = Path.Combine(d, "agy.exe");
+                    if (File.Exists(candExe)) return candExe;
+                    string candCmd = Path.Combine(d, "agy.cmd");
+                    if (File.Exists(candCmd)) return candCmd;
+                }
+            }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+            return null;
+        }
+
+        private static bool TryRunProcessStdout(string fileName, string arguments, int timeoutMs, out string stdout)
+        {
+            stdout = "";
+            if (string.IsNullOrEmpty(fileName)) return false;
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = fileName,
+                    Arguments = arguments ?? "",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
+                };
+                StringBuilder outSb = new StringBuilder();
+                using (Process proc = new Process())
+                {
+                    proc.StartInfo = psi;
+                    proc.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                    {
+                        if (e.Data != null) outSb.AppendLine(e.Data);
+                    };
+                    proc.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
+                    {
+                        // Drain stderr asynchronously to prevent pipe deadlocks
+                    };
+                    if (!proc.Start()) return false;
+                    proc.BeginOutputReadLine();
+                    proc.BeginErrorReadLine();
+                    if (!proc.WaitForExit(timeoutMs))
+                    {
+                        try { proc.Kill(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                        return false;
+                    }
+                    proc.WaitForExit();
+                    stdout = outSb.ToString().Trim();
+                    return proc.ExitCode == 0 && !string.IsNullOrEmpty(stdout);
+                }
+            }
+            catch (Exception _swEx)
+            {
+                AppLog.Swallow(_swEx, "AiQuotaMonitorService");
+                return false;
+            }
+        }
+
         /// <summary>
         /// Builds the safe PowerShell script launching the official CLI login flow inside an isolated profile directory
-        /// (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`). Auto-installs official npm CLI package if missing.
+        /// (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`), or official Antigravity CLI (`agy login`) for personal Gemini.
         /// Directly unit-testable!
         /// </summary>
         public static string BuildIsolatedLoginPowerShellScript(string providerKey, string profileDir, string accountLabel)
@@ -299,6 +394,43 @@ namespace GlassDesk
             string pk = AiQuotaAccountConfig.NormalizeProviderKey(providerKey);
             string safeDir = (profileDir ?? "").Replace("'", "''");
             string safeLbl = (string.IsNullOrWhiteSpace(accountLabel) ? GetDefaultDisplayName(pk) : accountLabel).Replace("'", "''");
+
+            // Personal Gemini accounts now use Google's official Antigravity CLI (`agy login` + `agy usage --json`)
+            // because Google retired personal accounts on legacy @google/gemini-cli (UNSUPPORTED_CLIENT).
+            if (pk == KeyGemini && string.IsNullOrEmpty(safeDir))
+            {
+                StringBuilder gsb = new StringBuilder();
+                gsb.AppendLine("$Host.UI.RawUI.WindowTitle = 'GlassDesk · " + safeLbl + " 官方登录 (Antigravity CLI)'");
+                gsb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
+                gsb.AppendLine("Write-Host '  GlassDesk · Gemini / Antigravity 官方登录 · " + safeLbl + "' -ForegroundColor White");
+                gsb.AppendLine("Write-Host '  谷歌个人账号现由官方 Antigravity CLI (agy) 提供实时 5h/7d 额度。' -ForegroundColor Yellow");
+                gsb.AppendLine("Write-Host '  登录完成后将自动检测实时余量并同步回桌面组件。' -ForegroundColor Yellow");
+                gsb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
+                gsb.AppendLine("$agyExe = Join-Path $env:LOCALAPPDATA 'agy\\bin\\agy.exe'");
+                gsb.AppendLine("if (-not (Test-Path $agyExe)) {");
+                gsb.AppendLine("  $cmd = Get-Command agy -ErrorAction SilentlyContinue");
+                gsb.AppendLine("  if ($cmd) { $agyExe = $cmd.Source }");
+                gsb.AppendLine("}");
+                gsb.AppendLine("if (-not (Test-Path $agyExe)) {");
+                gsb.AppendLine("  Write-Host '未检测到 Antigravity CLI (agy)，正在通过谷歌官方脚本自动安装...' -ForegroundColor Green");
+                gsb.AppendLine("  irm https://antigravity.google/cli/install.ps1 | iex");
+                gsb.AppendLine("  $agyExe = Join-Path $env:LOCALAPPDATA 'agy\\bin\\agy.exe'");
+                gsb.AppendLine("}");
+                gsb.AppendLine("if (-not (Test-Path $agyExe)) {");
+                gsb.AppendLine("  Write-Host '安装 agy 失败，请检查网络或代理后重试 (https://antigravity.google)。' -ForegroundColor Red");
+                gsb.AppendLine("  Read-Host '按回车键关闭'");
+                gsb.AppendLine("  exit 1");
+                gsb.AppendLine("}");
+                gsb.AppendLine("Write-Host '正在启动官方浏览器授权登录: agy login ...' -ForegroundColor Cyan");
+                gsb.AppendLine("& $agyExe login");
+                gsb.AppendLine("Write-Host ''");
+                gsb.AppendLine("Write-Host '正在读取当前实时余量 (agy usage):' -ForegroundColor Green");
+                gsb.AppendLine("& $agyExe usage");
+                gsb.AppendLine("Write-Host ''");
+                gsb.AppendLine("Write-Host '完成！GlassDesk 桌面组件将立即同步最新 Gemini 余量。' -ForegroundColor Green");
+                gsb.AppendLine("Start-Sleep -Seconds 2");
+                return gsb.ToString();
+            }
 
             string envVar, cliCmd, npmPkg, loginCmd, hint;
             if (pk == KeyChatGpt)
@@ -315,7 +447,7 @@ namespace GlassDesk
                 cliCmd = "gemini";
                 npmPkg = "@google/gemini-cli";
                 loginCmd = "gemini";
-                hint = "请在启动后选择 Login with Google 完成授权，看到对话提示符后输入 /quit 或直接关闭此窗口即可。";
+                hint = "注意：谷歌已停用旧版 gemini-cli 个人额度，独立目录仅适用于企业 GCP 账号（个人账号请使用「Gemini 主号」的 Antigravity CLI 登录）。";
             }
             else
             {
@@ -521,29 +653,93 @@ namespace GlassDesk
             DateTime nowUtc = DateTime.UtcNow;
             bool isIsolated = !string.IsNullOrEmpty(profileDir);
 
-            string token = ReadGeminiAccessToken(profileDir);
-            if (!string.IsNullOrEmpty(token))
+            // 1) Primary official path for personal Gemini accounts: Google Antigravity CLI (`agy usage --json`)
+            //    Only used for the default account because `agy` stores unified credentials in Windows Credential Manager.
+            string agyPath = null;
+            if (!isIsolated)
             {
-                string body;
-                if (TryHttpJson("POST", "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", token, null, null, out body))
+                agyPath = FindAgyExecutable();
+                if (!string.IsNullOrEmpty(agyPath))
                 {
-                    AiProviderSnapshot parsed = ParseGeminiQuotaJson(body, nowUtc);
-                    if (parsed != null)
+                    string agyJson;
+                    if (TryRunProcessStdout(agyPath, "usage --json", 12000, out agyJson))
                     {
-                        parsed.AccountId = accId;
-                        parsed.AccountLabel = accLabel;
-                        parsed.DetailNote = isIsolated
-                            ? "已通过独立隔离账号直连 Gemini 官方额度接口。"
-                            : "已通过本机 Gemini CLI 凭据直连官方额度接口。";
-                        return parsed;
+                        AiProviderSnapshot fromAgy = ParseAgyUsageJson(agyJson, nowUtc);
+                        if (fromAgy != null)
+                        {
+                            fromAgy.AccountId = accId;
+                            fromAgy.AccountLabel = accLabel;
+                            return fromAgy;
+                        }
                     }
                 }
             }
 
-            snap.DetailNote = string.IsNullOrEmpty(token)
-                ? "未连接：双击卡片点击「一键官方登录」绑定 Google 账号（或勾选手动计时追踪 Antigravity 额度）。"
-                : "Gemini 官方额度接口暂未返回数据（请检查网络/代理或重新登录）。";
+            // 2) Secondary enterprise/GCP path: Gemini CLI OAuth -> loadCodeAssist (project) -> retrieveUserQuota({"project":...})
+            string token = ReadGeminiAccessToken(profileDir);
+            string ineligibleReason = "";
+            if (!string.IsNullOrEmpty(token))
+            {
+                string envProj = Environment.GetEnvironmentVariable("GOOGLE_CLOUD_PROJECT")
+                    ?? Environment.GetEnvironmentVariable("GOOGLE_CLOUD_PROJECT_ID")
+                    ?? "";
+                string loadBody = string.IsNullOrEmpty(envProj)
+                    ? "{\"metadata\":{\"ideType\":\"IDE_UNSPECIFIED\",\"platform\":\"PLATFORM_UNSPECIFIED\",\"pluginType\":\"GEMINI\"}}"
+                    : ("{\"cloudaicompanionProject\":\"" + EscapeJsonString(envProj) + "\",\"metadata\":{\"ideType\":\"IDE_UNSPECIFIED\",\"platform\":\"PLATFORM_UNSPECIFIED\",\"pluginType\":\"GEMINI\",\"duetProject\":\"" + EscapeJsonString(envProj) + "\"}}");
+
+                string resolvedProject = envProj;
+                string loadResp;
+                if (TryHttpJson("POST", "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist", token, null, null, loadBody, out loadResp))
+                {
+                    string apiProj, inelig;
+                    ParseGeminiLoadCodeAssistJson(loadResp, out apiProj, out inelig);
+                    if (!string.IsNullOrEmpty(apiProj)) resolvedProject = apiProj;
+                    if (!string.IsNullOrEmpty(inelig)) ineligibleReason = inelig;
+                }
+
+                if (!string.IsNullOrEmpty(resolvedProject))
+                {
+                    string quotaBody = "{\"project\":\"" + EscapeJsonString(resolvedProject) + "\"}";
+                    string body;
+                    if (TryHttpJson("POST", "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", token, null, null, quotaBody, out body))
+                    {
+                        AiProviderSnapshot parsed = ParseGeminiQuotaJson(body, nowUtc);
+                        if (parsed != null)
+                        {
+                            parsed.AccountId = accId;
+                            parsed.AccountLabel = accLabel;
+                            parsed.DetailNote = isIsolated
+                                ? "已通过独立隔离账号直连 Gemini 企业额度接口。"
+                                : "已通过本机 Gemini CLI 企业项目直连官方额度接口。";
+                            return parsed;
+                        }
+                    }
+                }
+            }
+
+            if (isIsolated)
+            {
+                snap.DetailNote = "Antigravity 个人账号由系统凭据库统一管理，主号已支持实时直连；独立副号如需追踪多个 Google 账号请勾选手动计时（企业 GCP 账号支持目录隔离）。";
+            }
+            else if (ineligibleReason.IndexOf("UNSUPPORTED_CLIENT", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                snap.DetailNote = "谷歌已停用旧版 gemini-cli 个人额度接口；请双击卡片点击「一键官方登录」使用 Antigravity CLI (agy) 实时同步。";
+            }
+            else if (!string.IsNullOrEmpty(agyPath))
+            {
+                snap.DetailNote = "已检测到 Antigravity CLI (agy)，但暂未获取到额度；请双击卡片点击「一键官方登录」完成 Google 授权（或检查代理网络）。";
+            }
+            else
+            {
+                snap.DetailNote = "未连接：双击卡片点击「一键官方登录」自动安装并登录 Antigravity CLI (agy) 即可实时同步 Gemini 余量。";
+            }
             return snap;
+        }
+
+        private static string EscapeJsonString(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "");
         }
 
         // ==================== STRICT ISOLATED LOCAL CREDENTIAL READERS ====================
@@ -911,6 +1107,144 @@ namespace GlassDesk
             return s;
         }
 
+        public static void ParseGeminiLoadCodeAssistJson(string json, out string projectId, out string ineligibleReason)
+        {
+            projectId = "";
+            ineligibleReason = "";
+            if (string.IsNullOrEmpty(json)) return;
+            Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
+            if (root == null) return;
+
+            string proj = GetStr(root, "cloudaicompanionProject");
+            if (!string.IsNullOrEmpty(proj)) projectId = proj.Trim();
+
+            List<object> inelig = root.ContainsKey("ineligibleTiers") ? (root["ineligibleTiers"] as List<object>) : null;
+            if (inelig != null && inelig.Count > 0)
+            {
+                for (int i = 0; i < inelig.Count; i++)
+                {
+                    Dictionary<string, object> tier = inelig[i] as Dictionary<string, object>;
+                    if (tier == null) continue;
+                    string code = GetStr(tier, "reasonCode") ?? "";
+                    string msg = GetStr(tier, "reasonMessage") ?? "";
+                    if (!string.IsNullOrEmpty(code) || !string.IsNullOrEmpty(msg))
+                    {
+                        ineligibleReason = string.IsNullOrEmpty(code) ? msg : (code + ": " + msg);
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Parses official Google Antigravity CLI (`agy usage --json`) output into a live Gemini quota snapshot.
+        /// Supports `command.data.groups[].buckets[]`, `response.groups[]`, and top-level `groups[]` / `modelGroups[]`.
+        /// Directly unit-testable!
+        /// </summary>
+        public static AiProviderSnapshot ParseAgyUsageJson(string json, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            // Some CLI builds may emit a prefix line before the JSON object; trim to first '{'
+            int braceIdx = json.IndexOf('{');
+            if (braceIdx > 0) json = json.Substring(braceIdx);
+
+            Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
+            if (root == null) return null;
+
+            List<object> groups = null;
+            Dictionary<string, object> cmd = GetDict(root, "command");
+            Dictionary<string, object> data = GetDict(cmd, "data");
+            if (data != null && data.ContainsKey("groups")) groups = data["groups"] as List<object>;
+            if (groups == null)
+            {
+                Dictionary<string, object> resp = GetDict(root, "response");
+                if (resp != null && resp.ContainsKey("groups")) groups = resp["groups"] as List<object>;
+            }
+            if (groups == null && root.ContainsKey("groups")) groups = root["groups"] as List<object>;
+            if (groups == null && root.ContainsKey("modelGroups")) groups = root["modelGroups"] as List<object>;
+            if (groups == null || groups.Count == 0) return null;
+
+            // Prefer the Gemini model group; fall back to first group containing buckets
+            Dictionary<string, object> targetGroup = null;
+            Dictionary<string, object> firstWithBuckets = null;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                Dictionary<string, object> g = groups[i] as Dictionary<string, object>;
+                if (g == null) continue;
+                List<object> bList = g.ContainsKey("buckets") ? (g["buckets"] as List<object>) : null;
+                if (bList == null || bList.Count == 0) continue;
+                if (firstWithBuckets == null) firstWithBuckets = g;
+                string gName = (GetStr(g, "name") ?? GetStr(g, "displayName") ?? "");
+                if (gName.IndexOf("gemini", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    targetGroup = g;
+                    break;
+                }
+            }
+            if (targetGroup == null) targetGroup = firstWithBuckets;
+            if (targetGroup == null) return null;
+
+            List<object> buckets = targetGroup["buckets"] as List<object>;
+            if (buckets == null || buckets.Count == 0) return null;
+
+            double fiveUsed = -1.0;
+            DateTime? fiveReset = null;
+            double sevenUsed = -1.0;
+            DateTime? sevenReset = null;
+
+            for (int i = 0; i < buckets.Count; i++)
+            {
+                Dictionary<string, object> b = buckets[i] as Dictionary<string, object>;
+                if (b == null) continue;
+                double rem = GetDouble(b, "remaining_fraction", GetDouble(b, "remainingFraction", -1.0));
+                if (rem < 0.0) continue;
+                double usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, (1.0 - rem) * 100.0)), 1);
+
+                DateTime? rt = ParseIsoUtc(GetStr(b, "reset_time") ?? GetStr(b, "resetTime"));
+                if (rt.HasValue && rt.Value.Year <= 1971) rt = null; // Ignore untouched 1970-01-01 epoch sentinel
+
+                string win = (GetStr(b, "window") ?? "").ToLowerInvariant();
+                string bid = (GetStr(b, "id") ?? GetStr(b, "bucketId") ?? "").ToLowerInvariant();
+                string bname = (GetStr(b, "name") ?? GetStr(b, "displayName") ?? "").ToLowerInvariant();
+
+                bool isWeekly = (win.IndexOf("week", StringComparison.Ordinal) >= 0 || win == "7d"
+                    || bid.IndexOf("week", StringComparison.Ordinal) >= 0 || bname.IndexOf("week", StringComparison.Ordinal) >= 0);
+                bool isFiveHour = (!isWeekly) && (win.IndexOf("5h", StringComparison.Ordinal) >= 0 || win.IndexOf("five", StringComparison.Ordinal) >= 0
+                    || bid.IndexOf("5h", StringComparison.Ordinal) >= 0 || bname.IndexOf("five", StringComparison.Ordinal) >= 0);
+
+                if (isWeekly)
+                {
+                    sevenUsed = usedPct;
+                    sevenReset = rt;
+                }
+                else if (isFiveHour)
+                {
+                    fiveUsed = usedPct;
+                    fiveReset = rt;
+                }
+                else
+                {
+                    double hrs = rt.HasValue ? (rt.Value - nowUtc).TotalHours : 5.0;
+                    if (hrs > 26.0) { sevenUsed = usedPct; sevenReset = rt; }
+                    else { fiveUsed = usedPct; fiveReset = rt; }
+                }
+            }
+
+            if (fiveUsed < 0.0 && sevenUsed < 0.0) return null;
+
+            AiProviderSnapshot snap = CreateEmpty("default-gemini", "", KeyGemini);
+            snap.SourceKind = "live_api";
+            snap.PlanLabel = "Antigravity";
+            snap.LastUpdatedUtc = nowUtc;
+            snap.FiveHourPercent = (fiveUsed >= 0.0) ? fiveUsed : sevenUsed;
+            snap.FiveHourResetUtc = (fiveUsed >= 0.0) ? fiveReset : sevenReset;
+            snap.SevenDayPercent = (sevenUsed >= 0.0) ? sevenUsed : fiveUsed;
+            snap.SevenDayResetUtc = (sevenUsed >= 0.0) ? sevenReset : fiveReset;
+            string groupLabel = GetStr(targetGroup, "name") ?? GetStr(targetGroup, "displayName") ?? "Gemini Models";
+            snap.DetailNote = "已通过 Antigravity CLI (agy usage --json · " + groupLabel + ") 实时同步 Gemini 官方余量。";
+            return snap;
+        }
+
         public static AiProviderSnapshot ParseGeminiQuotaJson(string json, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -1090,6 +1424,11 @@ namespace GlassDesk
 
         private static bool TryHttpJson(string method, string url, string bearerToken, string accountId, string anthropicBeta, out string responseText)
         {
+            return TryHttpJson(method, url, bearerToken, accountId, anthropicBeta, "{}", out responseText);
+        }
+
+        private static bool TryHttpJson(string method, string url, string bearerToken, string accountId, string anthropicBeta, string jsonBody, out string responseText)
+        {
             responseText = null;
             try
             {
@@ -1105,7 +1444,7 @@ namespace GlassDesk
                 if (!string.IsNullOrEmpty(anthropicBeta)) req.Headers["anthropic-beta"] = anthropicBeta;
                 if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
                 {
-                    byte[] payload = Encoding.UTF8.GetBytes("{}");
+                    byte[] payload = Encoding.UTF8.GetBytes(string.IsNullOrEmpty(jsonBody) ? "{}" : jsonBody);
                     req.ContentType = "application/json";
                     req.ContentLength = payload.Length;
                     using (Stream rs = req.GetRequestStream()) rs.Write(payload, 0, payload.Length);

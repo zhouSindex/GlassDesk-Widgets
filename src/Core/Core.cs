@@ -25,18 +25,18 @@ using MediaPoint = System.Windows.Point;
 
 [assembly: System.Reflection.AssemblyTitle("GlassDesk Widgets")]
 [assembly: System.Reflection.AssemblyProduct("GlassDesk Widgets")]
-[assembly: System.Reflection.AssemblyVersion("2.1.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
 
 namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "2.3.0";
-        public const string ShortVersion = "v2.3.0";
+        public const string Version = "2.3.1";
+        public const string ShortVersion = "v2.3.1";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/2.3.0";
+        public const string UserAgent = "GlassDesk-Widgets/2.3.1";
     }
 
     public static class AppLog
