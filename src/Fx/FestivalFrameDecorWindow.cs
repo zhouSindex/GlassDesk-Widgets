@@ -538,6 +538,7 @@ namespace GlassDesk
         private bool _starryIsDay = false;
         private StarryDecorHostElement _starryDecorHost;
         private BtthDockedDecorElement _btthDecorHost;
+        private PanelMiniCharmElement _panelMiniCharm;
         private Action _onBtthReplayRequested;
         private double _btthDockScale = 1.0;
         private double _btthHeadroomDip = 120.0;
@@ -1089,6 +1090,11 @@ namespace GlassDesk
                 _btthDecorHost.Step(dt);
             }
 
+            if (_panelMiniCharm != null)
+            {
+                _panelMiniCharm.Step(dt);
+            }
+
             FestivalEasterEggBurst.TickPool(_burstCanvas, _burstParticles, dt);
         }
 
@@ -1117,6 +1123,7 @@ namespace GlassDesk
             _naiwaBoltCrown = null;
             _starryDecorHost = null;
             _btthDecorHost = null;
+            _panelMiniCharm = null;
             _starryClickBoost = 0.0;
             _starryFrameAccum = 0.0;
         }
@@ -1564,6 +1571,14 @@ namespace GlassDesk
             double oy = PadTop;
             double inset = Math.Max(12.0, Math.Min(34.0, cornerRadius * 0.78));
 
+            // Keep flagship Hero ornaments EXCLUSIVE to the Conveyor!
+            // All other widgets (FileBox, AI Quota, Music, Clock) display lightweight MIT-style theme corner mini-charms.
+            if (_forcePanelMode)
+            {
+                BuildPanelMiniCharmProps(key, ox, oy, w, h);
+                return;
+            }
+
             if (string.Equals(key, "christmas", StringComparison.OrdinalIgnoreCase))
                 BuildChristmasFrameProps(ox, oy, w, h, inset);
             else if (string.Equals(key, "spring_festival", StringComparison.OrdinalIgnoreCase))
@@ -1591,6 +1606,43 @@ namespace GlassDesk
             {
                 BuildTallSideProps(key, ox, oy, w, h);
             }
+        }
+
+        private void BuildPanelMiniCharmProps(string key, double ox, double oy, double w, double h)
+        {
+            if (string.Equals(key, "none", StringComparison.OrdinalIgnoreCase)) return;
+            FestivalSettings fs = FestivalEngine.EffectiveSettings;
+            bool reducedMotion = (fs != null && fs.ReducedFlashMode);
+            try { if (!SystemParameters.ClientAreaAnimation) reducedMotion = true; }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); }
+
+            double opScale = Math.Max(0.40, Math.Min(1.0, 0.48 + 0.52 * (_opacityPercent / 100.0)));
+            PanelMiniCharmElement charm = new PanelMiniCharmElement();
+            charm.Width = _canvas.Width;
+            charm.Height = _canvas.Height;
+            charm.Configure(key, ox, oy, w, h, opScale, StarryThemeRenderer.IsCurrentDay(), reducedMotion);
+            Canvas.SetLeft(charm, 0);
+            Canvas.SetTop(charm, 0);
+            _canvas.Children.Add(charm);
+            _panelMiniCharm = charm;
+
+            // Interactive mini-charm sparkle burst on click (top-left corner charm)
+            Ellipse clickDot = new Ellipse
+            {
+                Width = 22, Height = 22,
+                Fill = new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0)),
+                Cursor = Cursors.Hand
+            };
+            Canvas.SetLeft(clickDot, ox - 6.0);
+            Canvas.SetTop(clickDot, oy - 7.0);
+            string capturedKey = key;
+            clickDot.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs ev)
+            {
+                ev.Handled = true;
+                FestivalEasterEggBurst.Spawn(_burstCanvas, _burstParticles, capturedKey, ox + 5.0, oy + 4.0, "charm", true);
+                if (_wakeHostLoop != null) { try { _wakeHostLoop(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "FestivalFrameDecorWindow"); } }
+            };
+            _canvas.Children.Add(clickDot);
         }
 
         private void BuildBtthFrameProps(double ox, double oy, double w, double h, double cornerRadius)

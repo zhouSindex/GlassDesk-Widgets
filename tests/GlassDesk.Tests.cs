@@ -462,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.1.1" && AppInfo.ShortVersion == "v2.1.1", "AppInfo version expected 2.1.1");
+                    Assert(AppInfo.Version == "2.2.0" && AppInfo.ShortVersion == "v2.2.0", "AppInfo version expected 2.2.0");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.1.1"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.2.0"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.1.0 -> 2.1.1) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.1.0";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "2.1.0 -> 2.1.1 must auto-pop What's New");
-
-                    // 4) Already saw 2.1.1 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.1.1 -> 2.2.0) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.1.1";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.1.1"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "2.1.1 -> 2.2.0 must auto-pop What's New");
+
+                    // 4) Already saw 2.2.0 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.0";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -857,6 +857,41 @@ namespace GlassDeskTests
                     Assert(aloaded.AiQuotaWidget != null && !aloaded.AiQuotaWidget.Enabled && aloaded.AiQuotaWidget.CompactMode && Math.Abs(aloaded.AiQuotaWidget.CornerRadius - 18.0) < 0.1 && aloaded.AiQuotaWidget.RefreshIntervalMinutes == 5,
                         "AiQuota config failed round-trip");
                     Assert(aloaded.AiQuotaWidget.FindCalibration(AiQuotaMonitorService.KeyClaude) != null, "AiQuota calibration missing after load");
+                });
+
+                Run("H3_ClaudeDesktopPlanUsageAndMiniCharmMode", delegate
+                {
+                    DateTime nowUtc = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+
+                    // 1) Empty Claude Desktop plan-usage-history samples cleanly return null
+                    string emptyHist = "{\"version\":2,\"samples\":[{\"t\":1796916044776,\"org\":\"abc\",\"u\":{}}]}";
+                    Assert(AiQuotaMonitorService.ParseClaudePlanUsageHistoryJson(emptyHist, nowUtc) == null,
+                        "empty Claude Desktop plan-usage-history must return null");
+
+                    // 2) Populated Claude Desktop plan-usage-history extracts latest 5h & 7d quotas
+                    string liveHist = "{\"version\":2,\"samples\":[{\"t\":1796916000000,\"u\":{\"five_hour\":{\"utilization\":0.15,\"resets_at\":\"2026-12-11T15:00:00Z\"}}},{\"t\":1796916044776,\"u\":{\"five_hour\":{\"utilization\":0.28,\"resets_at\":\"2026-12-11T16:10:00Z\"},\"seven_day\":{\"utilization\":0.44,\"resets_at\":\"2026-12-16T00:00:00Z\"}}}]}";
+                    AiProviderSnapshot cld = AiQuotaMonitorService.ParseClaudePlanUsageHistoryJson(liveHist, nowUtc);
+                    Assert(cld != null && Math.Abs(cld.FiveHourPercent - 28.0) < 0.2 && Math.Abs(cld.SevenDayPercent - 44.0) < 0.2,
+                        "populated Claude Desktop plan-usage-history failed parse");
+                    Assert(Math.Abs(AiQuotaMonitorService.ComputeRemainingPercent(cld.FiveHourPercent) - 72.0) < 0.2,
+                        "Claude Desktop remaining% mismatch");
+
+                    // 3) All 11 themes render PanelMiniCharmElement cleanly with zero exceptions
+                    string[] allThemes = new string[] { "btth", "starry", "christmas", "sakura", "spring_festival", "mid_autumn", "valentine", "new_year", "halloween", "minecraft", "naiwa" };
+                    PanelMiniCharmElement charm = new PanelMiniCharmElement { Width = 420, Height = 260 };
+                    for (int i = 0; i < allThemes.Length; i++)
+                    {
+                        charm.Configure(allThemes[i], 32, 32, 340, 180, 0.9, (i % 2 == 0), false);
+                        charm.Step(0.05);
+                        DrawingVisual dv = new DrawingVisual();
+                        using (DrawingContext dc = dv.RenderOpen())
+                        {
+                            charm.Measure(new Size(420, 260));
+                            charm.Arrange(new Rect(0, 0, 420, 260));
+                            VisualBrush vb = new VisualBrush(charm);
+                            dc.DrawRectangle(vb, null, new Rect(0, 0, 420, 260));
+                        }
+                    }
                 });
             }
             finally

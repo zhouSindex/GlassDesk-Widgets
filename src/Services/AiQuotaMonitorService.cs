@@ -203,15 +203,31 @@ namespace GlassDesk
                 }
             }
 
-            // Offline fallback: infer rolling 5h/7d window directly from ~/.claude/projects/**/*.jsonl timestamps
-            AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
-                Path.Combine(GetHomeDir(), ".claude", "projects"),
-                "*.jsonl", KeyClaude, "Claude", nowUtc, 45, 320);
-            if (local != null) return local;
+            // Official Claude Desktop local plan-usage-history.json (supports both C: %APPDATA%\Claude & D:\Claude\data!)
+            string planHistPath;
+            bool planHistFoundButEmpty;
+            AiProviderSnapshot fromPlanHist = ReadClaudePlanUsageHistory(nowUtc, out planHistPath, out planHistFoundButEmpty);
+            if (fromPlanHist != null) return fromPlanHist;
 
-            snap.DetailNote = string.IsNullOrEmpty(token)
-                ? "未检测到 Claude Code CLI 凭据 (~/.claude/.credentials.json)，双击卡片可手动录入余量与恢复时间。"
-                : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动校准。";
+            // Offline fallback: infer rolling 5h/7d window directly from ~/.claude/projects/**/*.jsonl timestamps
+            List<string> projectDirs = GetClaudeProjectSearchDirs();
+            for (int i = 0; i < projectDirs.Count; i++)
+            {
+                AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
+                    projectDirs[i], "*.jsonl", KeyClaude, "Claude", nowUtc, 45, 320);
+                if (local != null) return local;
+            }
+
+            if (planHistFoundButEmpty)
+            {
+                snap.DetailNote = "已检测到本机 Claude Desktop 数据 (" + planHistPath + ")，当前账号尚未返回 5h/7d 用量字段；双击卡片可手动录入余量与恢复时间。";
+            }
+            else
+            {
+                snap.DetailNote = string.IsNullOrEmpty(token)
+                    ? "未检测到 Claude Code CLI 凭据 (~/.claude 或 D:\\Claude)，双击卡片可手动录入余量与恢复时间。"
+                    : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动校准。";
+            }
             return snap;
         }
 
@@ -266,15 +282,20 @@ namespace GlassDesk
                 }
             }
 
-            // Offline fallback: track recent Gemini CLI local workspace activity windows
-            string geminiDir = Path.Combine(GetHomeDir(), ".gemini");
-            AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
-                Path.Combine(geminiDir, "tmp"),
-                "*.json", KeyGemini, "Gemini", nowUtc, 60, 420);
-            if (local != null) return local;
+            // Offline fallback: track recent Gemini CLI local workspace activity windows across C: & D:
+            List<string> geminiTmpDirs = GetGeminiTmpSearchDirs();
+            for (int i = 0; i < geminiTmpDirs.Count; i++)
+            {
+                AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
+                    geminiTmpDirs[i], "*.json", KeyGemini, "Gemini", nowUtc, 60, 420);
+                if (local != null) return local;
+            }
 
+            bool hasDesktopGemini = Directory.Exists(@"D:\Apps\Gemini") || Directory.Exists(@"D:\Apps\Antigravity");
             snap.DetailNote = string.IsNullOrEmpty(token)
-                ? "未检测到 Gemini CLI 凭据 (~/.gemini/oauth_creds.json)；Antigravity 暂不共用此凭据，双击卡片可直接填入当前余量与恢复时间。"
+                ? (hasDesktopGemini
+                    ? "已检测到 D 盘桌面版 Gemini / Antigravity；桌面客户端不向外部导出明文 OAuth 凭据，双击卡片可直接填入当前余量与恢复时间（或登录 Gemini CLI 自动直连）。"
+                    : "未检测到 Gemini CLI 凭据 (~/.gemini/oauth_creds.json)；双击卡片可直接填入当前余量与恢复时间。")
                 : "Gemini 额度接口暂未返回数据，双击卡片可手动录入余量与恢复时间。";
             return snap;
         }
@@ -287,20 +308,53 @@ namespace GlassDesk
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); return ""; }
         }
 
+        private static List<string> GetClaudeProjectSearchDirs()
+        {
+            string home = GetHomeDir();
+            string envDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? "";
+            List<string> dirs = new List<string>();
+            if (!string.IsNullOrEmpty(envDir)) dirs.Add(Path.Combine(envDir, "projects"));
+            dirs.Add(Path.Combine(home, ".claude", "projects"));
+            dirs.Add(@"D:\Claude\projects");
+            dirs.Add(@"D:\Claude\data\projects");
+            return dirs;
+        }
+
+        private static List<string> GetGeminiTmpSearchDirs()
+        {
+            string home = GetHomeDir();
+            string envDir = Environment.GetEnvironmentVariable("GEMINI_CLI_HOME") ?? "";
+            List<string> dirs = new List<string>();
+            if (!string.IsNullOrEmpty(envDir)) dirs.Add(Path.Combine(envDir, "tmp"));
+            dirs.Add(Path.Combine(home, ".gemini", "tmp"));
+            dirs.Add(@"D:\Gemini\tmp");
+            dirs.Add(@"D:\Tools\gemini\tmp");
+            return dirs;
+        }
+
         private static string ReadClaudeAccessToken()
         {
             string home = GetHomeDir();
             string appData = "";
             try { appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) ?? ""; }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+            string envDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? "";
 
-            string[] paths = new string[]
+            List<string> paths = new List<string>();
+            if (!string.IsNullOrEmpty(envDir))
             {
-                Path.Combine(home, ".claude", ".credentials.json"),
-                Path.Combine(home, ".claude", "credentials.json"),
-                Path.Combine(appData, "claude", "credentials.json")
-            };
-            for (int i = 0; i < paths.Length; i++)
+                paths.Add(Path.Combine(envDir, ".credentials.json"));
+                paths.Add(Path.Combine(envDir, "credentials.json"));
+            }
+            paths.Add(Path.Combine(home, ".claude", ".credentials.json"));
+            paths.Add(Path.Combine(home, ".claude", "credentials.json"));
+            paths.Add(Path.Combine(appData, "claude", "credentials.json"));
+            paths.Add(@"D:\Claude\.credentials.json");
+            paths.Add(@"D:\Claude\credentials.json");
+            paths.Add(@"D:\Claude\data\.credentials.json");
+            paths.Add(@"D:\Claude\data\credentials.json");
+
+            for (int i = 0; i < paths.Count; i++)
             {
                 if (!File.Exists(paths[i])) continue;
                 try
@@ -321,34 +375,135 @@ namespace GlassDesk
             return null;
         }
 
+        private static AiProviderSnapshot ReadClaudePlanUsageHistory(DateTime nowUtc, out string foundPath, out bool foundEmpty)
+        {
+            foundPath = "";
+            foundEmpty = false;
+            string appData = "";
+            try { appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) ?? ""; }
+            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+
+            string[] candidates = new string[]
+            {
+                @"D:\Claude\data\plan-usage-history.json",
+                Path.Combine(appData, "Claude", "plan-usage-history.json"),
+                @"D:\Claude\plan-usage-history.json"
+            };
+
+            List<string> existing = new List<string>();
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                if (File.Exists(candidates[i])) existing.Add(candidates[i]);
+            }
+            if (existing.Count == 0) return null;
+
+            existing.Sort(delegate(string a, string b)
+            {
+                return File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a));
+            });
+
+            foundPath = existing[0];
+            for (int i = 0; i < existing.Count; i++)
+            {
+                try
+                {
+                    string json = File.ReadAllText(existing[i], Encoding.UTF8);
+                    AiProviderSnapshot parsed = ParseClaudePlanUsageHistoryJson(json, nowUtc);
+                    if (parsed != null)
+                    {
+                        parsed.DetailNote = "已从本机 Claude Desktop 历史文件同步 (" + existing[i] + ")。";
+                        return parsed;
+                    }
+                    foundEmpty = true;
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Parses Claude Desktop's `plan-usage-history.json` (`version: 2`, `samples[].u.five_hour / seven_day`).
+        /// Directly unit-testable!
+        /// </summary>
+        public static AiProviderSnapshot ParseClaudePlanUsageHistoryJson(string json, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(json)) return null;
+            Dictionary<string, object> root = MiniJson.Parse(json) as Dictionary<string, object>;
+            if (root == null) return null;
+            List<object> samples = root.ContainsKey("samples") ? (root["samples"] as List<object>) : null;
+            if (samples == null || samples.Count == 0) return null;
+
+            for (int i = samples.Count - 1; i >= 0; i--)
+            {
+                Dictionary<string, object> smp = samples[i] as Dictionary<string, object>;
+                if (smp == null) continue;
+                Dictionary<string, object> u = GetDict(smp, "u");
+                if (u == null || u.Count == 0) continue;
+                Dictionary<string, object> d5 = GetDict(u, "five_hour");
+                Dictionary<string, object> d7 = GetDict(u, "seven_day");
+                if (d5 == null && d7 == null) continue;
+
+                AiProviderSnapshot s = CreateEmpty(KeyClaude, "Claude");
+                s.SourceKind = "local_log";
+                s.PlanLabel = "Claude Desktop";
+                s.LastUpdatedUtc = nowUtc;
+                if (d5 != null)
+                {
+                    s.FiveHourPercent = NormalizePercent(GetDouble(d5, "utilization", -1.0));
+                    s.FiveHourResetUtc = ParseTimestampOrSeconds(d5, nowUtc);
+                }
+                if (d7 != null)
+                {
+                    s.SevenDayPercent = NormalizePercent(GetDouble(d7, "utilization", -1.0));
+                    s.SevenDayResetUtc = ParseTimestampOrSeconds(d7, nowUtc);
+                }
+                return s;
+            }
+            return null;
+        }
+
         private static void ReadCodexCredentials(out string accessToken, out string accountId)
         {
             accessToken = null;
             accountId = null;
-            string p = Path.Combine(GetHomeDir(), ".codex", "auth.json");
-            if (!File.Exists(p)) return;
-            try
+            string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
+            List<string> paths = new List<string>();
+            if (!string.IsNullOrEmpty(envDir)) paths.Add(Path.Combine(envDir, "auth.json"));
+            paths.Add(Path.Combine(GetHomeDir(), ".codex", "auth.json"));
+            paths.Add(@"D:\Codex\auth.json");
+            paths.Add(@"D:\Tools\codex\auth.json");
+
+            for (int i = 0; i < paths.Count; i++)
             {
-                string json = File.ReadAllText(p, Encoding.UTF8);
-                Dictionary<string, object> d = MiniJson.Parse(json) as Dictionary<string, object>;
-                if (d == null) return;
-                Dictionary<string, object> toks = GetDict(d, "tokens");
-                accessToken = GetStr(toks, "access_token");
-                accountId = GetStr(toks, "account_id");
-                if (string.IsNullOrEmpty(accessToken)) accessToken = GetStr(d, "access_token");
+                if (!File.Exists(paths[i])) continue;
+                try
+                {
+                    string json = File.ReadAllText(paths[i], Encoding.UTF8);
+                    Dictionary<string, object> d = MiniJson.Parse(json) as Dictionary<string, object>;
+                    if (d == null) continue;
+                    Dictionary<string, object> toks = GetDict(d, "tokens");
+                    accessToken = GetStr(toks, "access_token");
+                    accountId = GetStr(toks, "account_id");
+                    if (string.IsNullOrEmpty(accessToken)) accessToken = GetStr(d, "access_token");
+                    if (!string.IsNullOrEmpty(accessToken)) return;
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
             }
-            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
         }
 
         private static string ReadGeminiAccessToken()
         {
             string home = GetHomeDir();
-            string[] paths = new string[]
-            {
-                Path.Combine(home, ".gemini", "oauth_creds.json"),
-                Path.Combine(home, ".config", "gemini", "oauth_creds.json")
-            };
-            for (int i = 0; i < paths.Length; i++)
+            string envDir = Environment.GetEnvironmentVariable("GEMINI_CLI_HOME") ?? "";
+            List<string> paths = new List<string>();
+            if (!string.IsNullOrEmpty(envDir)) paths.Add(Path.Combine(envDir, "oauth_creds.json"));
+            paths.Add(Path.Combine(home, ".gemini", "oauth_creds.json"));
+            paths.Add(Path.Combine(home, ".config", "gemini", "oauth_creds.json"));
+            paths.Add(@"D:\Gemini\oauth_creds.json");
+            paths.Add(@"D:\Apps\Gemini\oauth_creds.json");
+            paths.Add(@"D:\Tools\gemini\oauth_creds.json");
+
+            for (int i = 0; i < paths.Count; i++)
             {
                 if (!File.Exists(paths[i])) continue;
                 try
@@ -367,14 +522,23 @@ namespace GlassDesk
 
         private static AiProviderSnapshot ReadLatestCodexSessionRateLimits(DateTime nowUtc)
         {
-            string root = Path.Combine(GetHomeDir(), ".codex", "sessions");
-            if (!Directory.Exists(root)) return null;
+            string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
+            List<string> roots = new List<string>();
+            if (!string.IsNullOrEmpty(envDir)) roots.Add(Path.Combine(envDir, "sessions"));
+            roots.Add(Path.Combine(GetHomeDir(), ".codex", "sessions"));
+            roots.Add(@"D:\Codex\sessions");
+
+            List<string> all = new List<string>();
+            for (int r = 0; r < roots.Count; r++)
+            {
+                if (Directory.Exists(roots[r]))
+                {
+                    all.AddRange(SafeEnumFiles(roots[r], "*.jsonl", 5));
+                }
+            }
+            if (all.Count == 0) return null;
             try
             {
-                // Codex stores sessions at ~/.codex/sessions/YYYY/MM/DD/*.jsonl (depth 3+) -> scan up to depth 5!
-                List<string> all = SafeEnumFiles(root, "*.jsonl", 5);
-                if (all.Count == 0) return null;
-
                 List<KeyValuePair<DateTime, string>> recent = new List<KeyValuePair<DateTime, string>>(all.Count);
                 for (int i = 0; i < all.Count; i++)
                 {

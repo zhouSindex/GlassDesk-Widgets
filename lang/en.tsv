@@ -1072,3 +1072,12 @@ aiq_cal_5h_mins	5-Hour Reset (mins or HH:mm)
 aiq_cal_7d_pct	7-Day Remaining (%)
 aiq_cal_7d_hrs	7-Day Reset (hours or HH:mm)
 aiq_cal_start_now	Start Fresh 5-Hour Window From Now (300 min)
+wn_tab_prev_210	v2.1.x Earlier
+wn_v220_1_t	New Neon Music Visualizer & Glass Clock Widgets
+wn_v220_1_d	Real-time system audio neon spectrum (Bars / Wave / Ring + media controls) and a frosted/neon/minimal desktop clock with lunar calendar and 60s progress bar — each with an independent switch.
+wn_v220_2_t	New AI Quota Remaining Monitor (Claude / Gemini / ChatGPT)
+wn_v220_2_d	Live 5-hour & 7-day remaining quota energy bars with exact local reset countdowns, supporting local CLI / Desktop logs (C: & D:) plus one-click manual/HH:mm calibration and compact fold mode.
+wn_v220_3_t	Conveyor-Exclusive Hero Ornaments & Unified Theme Chrome
+wn_v220_3_d	All desktop widgets now inherit full themes, Lace/Feather/Liquid Glass borders, and particles, while keeping big Hero centerpieces exclusive to the Conveyor and giving other widgets crisp theme corner mini-charms.
+wn_v220_4_t	Upgraded Flame Lotus: Mirror-Dimension Fracture & Quake Landing
+wn_v220_4_d	Forged-gold filigree Dock, fluid volumetric fire, 23-petal crystalline Fire Lotus, full-screen spacetime fracture rifts, and a cataclysmic landing shockwave with real Dock shake.

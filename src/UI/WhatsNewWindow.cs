@@ -132,6 +132,17 @@ namespace GlassDesk
             return list;
         }
 
+        private static List<WhatsNewBullet> GetBuiltInV220Bullets()
+        {
+            return new List<WhatsNewBullet>
+            {
+                new WhatsNewBullet { Badge = "♪", Title = L.T("wn_v220_1_t"), Desc = L.T("wn_v220_1_d") },
+                new WhatsNewBullet { Badge = "◷", Title = L.T("wn_v220_2_t"), Desc = L.T("wn_v220_2_d") },
+                new WhatsNewBullet { Badge = "⚡", Title = L.T("wn_v220_3_t"), Desc = L.T("wn_v220_3_d") },
+                new WhatsNewBullet { Badge = "✦", Title = L.T("wn_v220_4_t"), Desc = L.T("wn_v220_4_d") }
+            };
+        }
+
         private static List<WhatsNewBullet> GetBuiltInV210Bullets()
         {
             return new List<WhatsNewBullet>
@@ -285,7 +296,7 @@ namespace GlassDesk
                 StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
                 _tab200 = BuildVersionTab(L.F("wn_tab_current", AppInfo.ShortVersion), true, out _tab200Txt, delegate { SelectVersionTab(0); });
                 _tab200.Margin = new Thickness(0, 0, 8, 0);
-                _tab170 = BuildVersionTab(L.T("wn_tab_prev_200"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
+                _tab170 = BuildVersionTab(L.T("wn_tab_prev_210"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
                 tabs.Children.Add(_tab200);
                 tabs.Children.Add(_tab170);
                 hdrLeft.Children.Add(tabs);
@@ -429,7 +440,7 @@ namespace GlassDesk
                 _tab170Txt.Foreground = !cur ? _pal.OnAccent : _pal.TextSub;
                 _tab170Txt.FontWeight = !cur ? FontWeights.SemiBold : FontWeights.Normal;
             }
-            PopulateBullets(cur ? GetBuiltInV210Bullets() : GetBuiltInV200Bullets());
+            PopulateBullets(cur ? GetBuiltInV220Bullets() : GetBuiltInV210Bullets());
         }
 
         private void PopulateBullets(List<WhatsNewBullet> bullets)
@@ -580,7 +591,7 @@ namespace GlassDesk
             WhatsNewWindow win = new WhatsNewWindow(
                 AppInfo.ShortVersion,
                 L.T("wn_subtitle_current"),
-                GetBuiltInV210Bullets(),
+                GetBuiltInV220Bullets(),
                 false);
             _openCurrentWin = win;
             win.Closed += delegate

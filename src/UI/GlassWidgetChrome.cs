@@ -342,10 +342,9 @@ namespace GlassDesk
                 _festivalLayer.Configure(fKey, effOp, w, h, isFeather ? 36.0 : visualR, isFeather);
             }
 
-            // BTTH Flame Lotus corner filigree + WCAG >= 4.5:1 dark readability floor
-            FestivalSettings fset = FestivalEngine.EffectiveSettings;
-            bool redM = (fset != null && fset.ReducedFlashMode);
-            _btthDecor.SetThemeState(isBtth, Math.Max(0.42, Math.Min(1.0, 0.45 + 0.55 * (effOp / 100.0))), redM);
+            // Secondary widgets use PanelMiniCharmElement (via FrameDecor) instead of duplicating heavy bronze reliefs;
+            // keep BTTH WCAG >= 4.5:1 dark obsidian readability floor active when BTTH theme is enabled.
+            _btthDecor.SetThemeState(false, 1.0, true);
             if (isBtth && !forceDarkSmokedGlass)
             {
                 double safeA = BtthPalette.ComputeSafeBackingAlpha(
