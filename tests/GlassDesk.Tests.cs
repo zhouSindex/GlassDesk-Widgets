@@ -727,6 +727,69 @@ namespace GlassDeskTests
                     Assert(sr.TripleGate.HitGateCount == 3, "stage renderer must cross all 3 gates");
                     sr.ReleaseBuffers();
                 });
+
+                // ==================== GROUP H: MUSIC NEON VISUALIZER & GLASS CLOCK WIDGETS ====================
+                Run("H1_MusicFftSpectrumClockLunarAndWidgetConfig", delegate
+                {
+                    // 1) Silence PCM produces zeroed 32-band spectrum
+                    int n = SystemAudioSpectrumEngine.FftSize;
+                    float[] pcm = new float[n];
+                    float[] bands = new float[SystemAudioSpectrumEngine.BandCount];
+                    SystemAudioSpectrumEngine.ComputeSpectrumBandsFromPcm(pcm, 48000, bands);
+                    float silenceMax = 0f;
+                    for (int i = 0; i < bands.Length; i++) if (bands[i] > silenceMax) silenceMax = bands[i];
+                    Assert(silenceMax < 0.001f, "silence must produce zero spectrum, got " + silenceMax);
+
+                    // 2) 440 Hz sine wave concentrates energy in low-mid bands, not high treble
+                    for (int i = 0; i < n; i++) pcm[i] = (float)(0.8 * Math.Sin(2.0 * Math.PI * 440.0 * i / 48000.0));
+                    SystemAudioSpectrumEngine.ComputeSpectrumBandsFromPcm(pcm, 48000, bands);
+                    float peak440 = 0f; int peak440Idx = 0;
+                    for (int i = 0; i < bands.Length; i++) { if (bands[i] > peak440) { peak440 = bands[i]; peak440Idx = i; } }
+                    Assert(peak440 > 0.35f, "440Hz FFT peak too low: " + peak440);
+                    Assert(peak440Idx >= 8 && peak440Idx <= 16, "440Hz peak band out of expected range: " + peak440Idx);
+                    Assert(bands[30] < 0.12f, "440Hz leaked into top treble band: " + bands[30]);
+
+                    // 3) 3200 Hz sine wave shifts peak cleanly to upper bands, not bass
+                    for (int i = 0; i < n; i++) pcm[i] = (float)(0.8 * Math.Sin(2.0 * Math.PI * 3200.0 * i / 48000.0));
+                    SystemAudioSpectrumEngine.ComputeSpectrumBandsFromPcm(pcm, 48000, bands);
+                    float peak3200 = 0f; int peak3200Idx = 0;
+                    for (int i = 0; i < bands.Length; i++) { if (bands[i] > peak3200) { peak3200 = bands[i]; peak3200Idx = i; } }
+                    Assert(peak3200 > 0.35f, "3200Hz FFT peak too low: " + peak3200);
+                    Assert(peak3200Idx > peak440Idx + 6, "3200Hz peak must sit well above 440Hz peak (" + peak3200Idx + " vs " + peak440Idx + ")");
+                    Assert(bands[1] < 0.12f, "3200Hz leaked into bass band: " + bands[1]);
+
+                    // 4) Chinese Lunar calendar & 24h/12h clock formatting
+                    string lunar = ClockWidgetWindow.FormatChineseLunarDate(new DateTime(2026, 12, 11));
+                    Assert(!string.IsNullOrEmpty(lunar) && lunar.StartsWith("农历"), "unexpected lunar string: " + lunar);
+                    string hhmm, ss, ampm;
+                    ClockWidgetWindow.FormatClockParts(new DateTime(2026, 12, 11, 21, 5, 9), true, out hhmm, out ss, out ampm);
+                    Assert(hhmm == "21:05" && ss == "09" && ampm == "", "24h format mismatch: " + hhmm + ":" + ss + " " + ampm);
+                    ClockWidgetWindow.FormatClockParts(new DateTime(2026, 12, 11, 21, 5, 9), false, out hhmm, out ss, out ampm);
+                    Assert(hhmm == "09:05" && ss == "09" && ampm == "PM", "12h PM format mismatch: " + hhmm + ":" + ss + " " + ampm);
+                    ClockWidgetWindow.FormatClockParts(new DateTime(2026, 12, 11, 0, 0, 0), false, out hhmm, out ss, out ampm);
+                    Assert(hhmm == "12:00" && ss == "00" && ampm == "AM", "12h midnight format mismatch: " + hhmm + ":" + ss + " " + ampm);
+
+                    // 5) Independent widget toggles & style normalization round-trip through config save/load
+                    GlassDeskConfig wcfg = GlassDeskConfig.CreateDefault();
+                    wcfg.MusicWidget.Enabled = false;
+                    wcfg.MusicWidget.VisualMode = "ring";
+                    wcfg.MusicWidget.ColorScheme = "btth";
+                    wcfg.MusicWidget.ScalePercent = 120;
+                    wcfg.ClockWidget.Enabled = true;
+                    wcfg.ClockWidget.Style = "neon";
+                    wcfg.ClockWidget.Use24Hour = false;
+                    wcfg.ClockWidget.ShowSeconds = false;
+                    wcfg.ClockWidget.ShowLunar = true;
+                    string err;
+                    Assert(AppDataStore.TrySave(wcfg, out err), "widget config save failed: " + err);
+                    GlassDeskConfig wloaded = AppDataStore.Load();
+                    Assert(wloaded.MusicWidget != null && !wloaded.MusicWidget.Enabled && wloaded.MusicWidget.VisualMode == "ring" && wloaded.MusicWidget.ColorScheme == "btth" && wloaded.MusicWidget.ScalePercent == 120,
+                        "MusicWidget config failed round-trip");
+                    Assert(wloaded.ClockWidget != null && wloaded.ClockWidget.Enabled && wloaded.ClockWidget.Style == "neon" && !wloaded.ClockWidget.Use24Hour && !wloaded.ClockWidget.ShowSeconds && wloaded.ClockWidget.ShowLunar,
+                        "ClockWidget config failed round-trip");
+                    Assert(MusicWidgetSettings.NormalizeVisualMode("unknown") == "bars", "invalid visual mode must fallback to bars");
+                    Assert(ClockWidgetSettings.NormalizeStyle("unknown") == "glass", "invalid clock style must fallback to glass");
+                });
             }
             finally
             {

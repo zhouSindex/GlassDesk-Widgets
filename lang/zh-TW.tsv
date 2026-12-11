@@ -1003,3 +1003,37 @@ wn_v210_3_d	開場火蓮旋轉並週期釋放衝擊波，震碎四周暗曜石�
 wn_v210_4_t	全彩蛋最高畫質 + 跳過引導即用預設套裝
 wn_v210_4_d	所有彩蛋動畫皆鎖定最高清晰度呈現；首次啟動若跳過或關閉新手引導，將直接套用異火蓮旗艦配置（含自動隱藏系統工作列與分頁水波倒影）。
 fest_name_btth	鬥破蒼穹 · 異火蓮
+tray_show_music	顯示音樂霓虹組件
+tray_show_clock	顯示桌面時鐘組件
+set_card_widgets	桌面擴充組件 · 音樂與時鐘
+set_card_widgets_sub	為懸浮「音樂霓虹律動」與「琉璃桌面時鐘」分別提供獨立開關；關閉後立即停止音訊擷取與渲染迴圈，零背景佔用。
+set_music_enable_title	開啟音樂霓虹律動組件
+set_music_enable_desc	即時擷取系統播放音訊並呈現跳動霓虹頻譜（霓虹音柱 / 炫彩波紋 / 環形脈衝），自動辨識曲名並提供播放控制；雙擊頻譜可切換樣式。
+set_clock_enable_title	開啟琉璃桌面時鐘組件
+set_clock_enable_desc	支援毛玻璃卡片、霓虹炫彩與極簡無框三種風格，內建 60 秒流光進度條與農曆日期顯示；雙擊時鐘可切換風格。
+music_idle_title	等待播放音樂
+music_live_generic	正在擷取系統音訊
+music_status_idle	待機中 · 雙擊頻譜切換樣式
+music_status_live	即時律動中
+music_menu_mode	霓虹律動樣式
+music_mode_bars	霓虹音柱
+music_mode_wave	炫彩波紋
+music_mode_ring	環形脈衝
+music_menu_color	霓虹配色
+music_color_auto	跟隨主題
+music_color_cyber	賽博霓虹
+music_color_btth	異火流光
+music_color_aurora	極光薄荷
+music_menu_hide	隱藏音樂組件
+clock_menu_style	時鐘風格
+clock_style_glass	琉璃玻璃
+clock_style_neon	霓虹炫彩
+clock_style_minimal	極簡懸浮
+clock_opt_24h	24 小時制
+clock_opt_24h_desc	使用 00:00–23:59 格式顯示時間（關閉則切換為 12 小時 AM/PM）。
+clock_opt_seconds	顯示秒數
+clock_opt_seconds_desc	在主時間右側即時顯示秒數跳動。
+clock_opt_lunar	顯示農曆日期
+clock_opt_lunar_desc	在國曆日期與星期後同步顯示農曆日期。
+clock_menu_hide	隱藏時鐘組件
+widget_menu_scale	組件縮放比例

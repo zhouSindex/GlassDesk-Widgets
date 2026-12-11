@@ -1003,3 +1003,37 @@ wn_v210_3_d	The rotating Fire Lotus periodically shatters floating dark obsidian
 wn_v210_4_t	Max-Quality Easter Eggs & Instant Skip Preset
 wn_v210_4_d	All animated Easter eggs now run exclusively at maximum visual fidelity. Skipping or closing the first-run wizard applies the curated Flame Lotus obsidian preset out of the box.
 fest_name_btth	BTTH · Flame Lotus
+tray_show_music	Show Neon Music Widget
+tray_show_clock	Show Desktop Clock Widget
+set_card_widgets	Desktop Widgets · Music & Clock
+set_card_widgets_sub	Independent switches for the floating Neon Music Visualizer and Desktop Glass Clock. Turning a widget off stops its audio capture and render loop completely.
+set_music_enable_title	Neon Music Visualizer Widget
+set_music_enable_desc	Real-time system audio spectrum with neon glow bars, plasma wave, radial halo, Now-Playing detection, and media controls. Double-click the spectrum to cycle modes.
+set_clock_enable_title	Desktop Glass Clock Widget
+set_clock_enable_desc	Floating glass, glowing neon, or minimal borderless clock with live 60-second progress bar and lunar calendar. Double-click the clock to cycle styles.
+music_idle_title	Ready for Music
+music_live_generic	Playing System Audio
+music_status_idle	Standby · Double-click to switch style
+music_status_live	Live Audio Spectrum
+music_menu_mode	Visualizer Style
+music_mode_bars	Neon Bars
+music_mode_wave	Plasma Wave
+music_mode_ring	Radial Halo
+music_menu_color	Neon Palette
+music_color_auto	Auto Theme
+music_color_cyber	Cyber Neon
+music_color_btth	Flame Lotus
+music_color_aurora	Aurora Mint
+music_menu_hide	Hide Music Widget
+clock_menu_style	Clock Style
+clock_style_glass	Frosted Glass
+clock_style_neon	Neon Glow
+clock_style_minimal	Minimal Text
+clock_opt_24h	24-Hour Clock
+clock_opt_24h_desc	Display 00:00–23:59 instead of 12-hour AM/PM format.
+clock_opt_seconds	Show Seconds
+clock_opt_seconds_desc	Display live seconds next to the main clock digits.
+clock_opt_lunar	Show Lunar Date
+clock_opt_lunar_desc	Display the Chinese lunar calendar date alongside the weekday in Chinese mode.
+clock_menu_hide	Hide Clock Widget
+widget_menu_scale	Widget Scale

@@ -2823,6 +2823,91 @@ namespace GlassDesk
                 watchdogTb.IsEnabled = false;
             }
 
+            // Card 1.5: Desktop Widgets (Independent switches & visual style controls for Neon Music Visualizer & Glass Clock!)
+            if (cfg.MusicWidget == null) cfg.MusicWidget = MusicWidgetSettings.CreateDefault();
+            if (cfg.ClockWidget == null) cfg.ClockWidget = ClockWidgetSettings.CreateDefault();
+            StackPanel widgetsCard = AddCard(L.T("set_card_widgets"), L.T("set_card_widgets_sub"), true);
+
+            AddToggleRow(widgetsCard,
+                L.T("set_music_enable_title"),
+                L.T("set_music_enable_desc"),
+                cfg.MusicWidget.Enabled,
+                delegate(bool v)
+                {
+                    _inInternalLivePreview = true;
+                    try { _host.SetMusicWidgetEnabled(v); }
+                    finally { _inInternalLivePreview = false; }
+                    RebuildActivePage(true);
+                });
+            if (cfg.MusicWidget.Enabled)
+            {
+                string[] mModes = new string[] { "bars", "wave", "ring" };
+                int curMIdx = (cfg.MusicWidget.VisualMode == "wave") ? 1 : ((cfg.MusicWidget.VisualMode == "ring") ? 2 : 0);
+                AddPillGroupRow(widgetsCard, L.T("music_menu_mode"),
+                    new string[] { L.T("music_mode_bars"), L.T("music_mode_wave"), L.T("music_mode_ring") },
+                    curMIdx, delegate(int idx)
+                {
+                    _inInternalLivePreview = true;
+                    try { if (_host.MusicWin != null) _host.MusicWin.SetVisualMode(mModes[Math.Max(0, Math.Min(2, idx))]); }
+                    finally { _inInternalLivePreview = false; }
+                });
+
+                string[] mCols = new string[] { "auto", "cyber", "btth", "aurora" };
+                int curCIdx = 0;
+                for (int i = 0; i < mCols.Length; i++) if (string.Equals(cfg.MusicWidget.ColorScheme, mCols[i], StringComparison.OrdinalIgnoreCase)) curCIdx = i;
+                AddPillGroupRow(widgetsCard, L.T("music_menu_color"),
+                    new string[] { L.T("music_color_auto"), L.T("music_color_cyber"), L.T("music_color_btth"), L.T("music_color_aurora") },
+                    curCIdx, delegate(int idx)
+                {
+                    _inInternalLivePreview = true;
+                    try { if (_host.MusicWin != null) _host.MusicWin.SetColorScheme(mCols[Math.Max(0, Math.Min(3, idx))]); }
+                    finally { _inInternalLivePreview = false; }
+                });
+            }
+
+            AddToggleRow(widgetsCard,
+                L.T("set_clock_enable_title"),
+                L.T("set_clock_enable_desc"),
+                cfg.ClockWidget.Enabled,
+                delegate(bool v)
+                {
+                    _inInternalLivePreview = true;
+                    try { _host.SetClockWidgetEnabled(v); }
+                    finally { _inInternalLivePreview = false; }
+                    RebuildActivePage(true);
+                });
+            if (cfg.ClockWidget.Enabled)
+            {
+                string[] cStyles = new string[] { "glass", "neon", "minimal" };
+                int curSIdx = (cfg.ClockWidget.Style == "neon") ? 1 : ((cfg.ClockWidget.Style == "minimal") ? 2 : 0);
+                AddPillGroupRow(widgetsCard, L.T("clock_menu_style"),
+                    new string[] { L.T("clock_style_glass"), L.T("clock_style_neon"), L.T("clock_style_minimal") },
+                    curSIdx, delegate(int idx)
+                {
+                    _inInternalLivePreview = true;
+                    try { if (_host.ClockWin != null) _host.ClockWin.SetStyle(cStyles[Math.Max(0, Math.Min(2, idx))]); }
+                    finally { _inInternalLivePreview = false; }
+                });
+                AddToggleRow(widgetsCard, L.T("clock_opt_24h"), L.T("clock_opt_24h_desc"), cfg.ClockWidget.Use24Hour, delegate(bool v)
+                {
+                    cfg.ClockWidget.Use24Hour = v;
+                    if (_host.ClockWin != null) _host.ClockWin.ApplyLanguage();
+                    AppDataStore.Save(cfg);
+                });
+                AddToggleRow(widgetsCard, L.T("clock_opt_seconds"), L.T("clock_opt_seconds_desc"), cfg.ClockWidget.ShowSeconds, delegate(bool v)
+                {
+                    cfg.ClockWidget.ShowSeconds = v;
+                    if (_host.ClockWin != null) _host.ClockWin.ApplyLanguage();
+                    AppDataStore.Save(cfg);
+                });
+                AddToggleRow(widgetsCard, L.T("clock_opt_lunar"), L.T("clock_opt_lunar_desc"), cfg.ClockWidget.ShowLunar, delegate(bool v)
+                {
+                    cfg.ClockWidget.ShowLunar = v;
+                    if (_host.ClockWin != null) _host.ClockWin.ApplyLanguage();
+                    AppDataStore.Save(cfg);
+                });
+            }
+
             // Card 2: Performance (4-Tier RadioButton Presets + Fixed-Width Mono FPS)
             PerformanceSettings perf = cfg.Performance;
             StackPanel perfCard = AddCard(L.T("set_grp_perf_title"), null, true);

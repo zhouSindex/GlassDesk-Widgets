@@ -1039,6 +1039,183 @@ namespace GlassDesk
     }
 
     [DataContract]
+    public class MusicWidgetSettings : IExtensibleDataObject
+    {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
+        [DataMember]
+        public bool Enabled { get; set; }
+
+        [DataMember]
+        public string VisualMode { get; set; } // "bars" | "wave" | "ring"
+
+        [DataMember]
+        public string ColorScheme { get; set; } // "auto" | "cyber" | "btth" | "aurora"
+
+        [DataMember]
+        public int ScalePercent { get; set; } // 75..140
+
+        [DataMember]
+        public double Left { get; set; }
+
+        [DataMember]
+        public double Top { get; set; }
+
+        [DataMember]
+        public bool PinToDesktop { get; set; }
+
+        [DataMember]
+        public bool Locked { get; set; }
+
+        [DataMember]
+        public string MonitorDeviceName { get; set; }
+
+        [DataMember]
+        public double RelWorkX { get; set; }
+
+        [DataMember]
+        public double RelWorkY { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            Enabled = true;
+            VisualMode = "bars";
+            ColorScheme = "auto";
+            ScalePercent = 100;
+            Left = -99999;
+            Top = -99999;
+            PinToDesktop = true;
+            Locked = false;
+            MonitorDeviceName = "";
+            RelWorkX = -1.0;
+            RelWorkY = -1.0;
+        }
+
+        public static string NormalizeVisualMode(string mode)
+        {
+            string m = (mode ?? "bars").Trim().ToLowerInvariant();
+            if (m != "bars" && m != "wave" && m != "ring") return "bars";
+            return m;
+        }
+
+        public static string NormalizeColorScheme(string scheme)
+        {
+            string s = (scheme ?? "auto").Trim().ToLowerInvariant();
+            if (s != "auto" && s != "cyber" && s != "btth" && s != "aurora") return "auto";
+            return s;
+        }
+
+        public static MusicWidgetSettings CreateDefault()
+        {
+            MusicWidgetSettings m = new MusicWidgetSettings();
+            m.Enabled = true;
+            m.VisualMode = "bars";
+            m.ColorScheme = "auto";
+            m.ScalePercent = 100;
+            m.Left = -99999;
+            m.Top = -99999;
+            m.PinToDesktop = true;
+            m.Locked = false;
+            m.MonitorDeviceName = "";
+            m.RelWorkX = -1.0;
+            m.RelWorkY = -1.0;
+            return m;
+        }
+    }
+
+    [DataContract]
+    public class ClockWidgetSettings : IExtensibleDataObject
+    {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
+        [DataMember]
+        public bool Enabled { get; set; }
+
+        [DataMember]
+        public string Style { get; set; } // "glass" | "neon" | "minimal"
+
+        [DataMember]
+        public bool Use24Hour { get; set; }
+
+        [DataMember]
+        public bool ShowSeconds { get; set; }
+
+        [DataMember]
+        public bool ShowLunar { get; set; }
+
+        [DataMember]
+        public int ScalePercent { get; set; } // 75..150
+
+        [DataMember]
+        public double Left { get; set; }
+
+        [DataMember]
+        public double Top { get; set; }
+
+        [DataMember]
+        public bool PinToDesktop { get; set; }
+
+        [DataMember]
+        public bool Locked { get; set; }
+
+        [DataMember]
+        public string MonitorDeviceName { get; set; }
+
+        [DataMember]
+        public double RelWorkX { get; set; }
+
+        [DataMember]
+        public double RelWorkY { get; set; }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            Enabled = true;
+            Style = "glass";
+            Use24Hour = true;
+            ShowSeconds = true;
+            ShowLunar = true;
+            ScalePercent = 100;
+            Left = -99999;
+            Top = -99999;
+            PinToDesktop = true;
+            Locked = false;
+            MonitorDeviceName = "";
+            RelWorkX = -1.0;
+            RelWorkY = -1.0;
+        }
+
+        public static string NormalizeStyle(string style)
+        {
+            string s = (style ?? "glass").Trim().ToLowerInvariant();
+            if (s != "glass" && s != "neon" && s != "minimal") return "glass";
+            return s;
+        }
+
+        public static ClockWidgetSettings CreateDefault()
+        {
+            ClockWidgetSettings c = new ClockWidgetSettings();
+            c.Enabled = true;
+            c.Style = "glass";
+            c.Use24Hour = true;
+            c.ShowSeconds = true;
+            c.ShowLunar = true;
+            c.ScalePercent = 100;
+            c.Left = -99999;
+            c.Top = -99999;
+            c.PinToDesktop = true;
+            c.Locked = false;
+            c.MonitorDeviceName = "";
+            c.RelWorkX = -1.0;
+            c.RelWorkY = -1.0;
+            return c;
+        }
+    }
+
+    [DataContract]
     public class FestivalSettings : IExtensibleDataObject
     {
         private ExtensionDataObject _extData;
@@ -1271,6 +1448,12 @@ namespace GlassDesk
         public FileBoxSettings FileBox { get; set; }
 
         [DataMember]
+        public MusicWidgetSettings MusicWidget { get; set; }
+
+        [DataMember]
+        public ClockWidgetSettings ClockWidget { get; set; }
+
+        [DataMember]
         public FestivalSettings Festival { get; set; }
 
         [DataMember]
@@ -1340,6 +1523,8 @@ namespace GlassDesk
         private void OnDeserializing(StreamingContext ctx)
         {
             Language = "zh-CN";
+            MusicWidget = MusicWidgetSettings.CreateDefault();
+            ClockWidget = ClockWidgetSettings.CreateDefault();
             Festival = FestivalSettings.CreateDefault();
             Update = UpdateSettings.CreateDefault();
             Performance = PerformanceSettings.CreateDefault();
@@ -1362,6 +1547,8 @@ namespace GlassDesk
             cfg.Dock = DockSettings.CreateDefault();
             cfg.Docks = new List<DockSettings> { cfg.Dock };
             cfg.FileBox = FileBoxSettings.CreateDefault();
+            cfg.MusicWidget = MusicWidgetSettings.CreateDefault();
+            cfg.ClockWidget = ClockWidgetSettings.CreateDefault();
             cfg.Festival = FestivalSettings.CreateDefault();
             cfg.Update = UpdateSettings.CreateDefault();
             cfg.Performance = PerformanceSettings.CreateDefault();
@@ -2048,6 +2235,15 @@ namespace GlassDesk
             cfg.FileBox.DropActionDefault = dropDef;
             if (cfg.FileBox.LocalTheme == null) cfg.FileBox.LocalTheme = cfg.GlobalTheme.Clone();
             NormalizeTheme(cfg.FileBox.LocalTheme);
+
+            if (cfg.MusicWidget == null) cfg.MusicWidget = MusicWidgetSettings.CreateDefault();
+            cfg.MusicWidget.VisualMode = MusicWidgetSettings.NormalizeVisualMode(cfg.MusicWidget.VisualMode);
+            cfg.MusicWidget.ColorScheme = MusicWidgetSettings.NormalizeColorScheme(cfg.MusicWidget.ColorScheme);
+            cfg.MusicWidget.ScalePercent = Math.Max(75, Math.Min(140, cfg.MusicWidget.ScalePercent <= 0 ? 100 : cfg.MusicWidget.ScalePercent));
+
+            if (cfg.ClockWidget == null) cfg.ClockWidget = ClockWidgetSettings.CreateDefault();
+            cfg.ClockWidget.Style = ClockWidgetSettings.NormalizeStyle(cfg.ClockWidget.Style);
+            cfg.ClockWidget.ScalePercent = Math.Max(75, Math.Min(150, cfg.ClockWidget.ScalePercent <= 0 ? 100 : cfg.ClockWidget.ScalePercent));
 
             if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
             if (string.IsNullOrEmpty(cfg.Festival.Mode)) cfg.Festival.Mode = "auto";
