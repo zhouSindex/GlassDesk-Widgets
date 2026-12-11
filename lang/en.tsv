@@ -1051,7 +1051,8 @@ aiq_win_7d	7d Left
 aiq_src_api	Live API
 aiq_src_log	Local Log
 aiq_src_manual	Manual Timer
-aiq_src_unlinked	Double-click to set
+aiq_src_unlinked	Not linked
+aiq_reset_unlinked	Not linked
 aiq_tip_refresh	Refresh AI quotas now
 aiq_tip_calibrate	Manual calibration / Web-account countdown timer
 aiq_tip_compact	Toggle compact mini bar

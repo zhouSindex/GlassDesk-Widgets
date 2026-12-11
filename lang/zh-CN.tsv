@@ -1051,7 +1051,8 @@ aiq_win_7d	7d 余量
 aiq_src_api	实时 API
 aiq_src_log	本地日志
 aiq_src_manual	手动计时
-aiq_src_unlinked	双击校准
+aiq_src_unlinked	未连接
+aiq_reset_unlinked	未连接 · 双击手动计时
 aiq_tip_refresh	立即刷新额度
 aiq_tip_calibrate	手动校准用量 / 网页版倒计时
 aiq_tip_compact	折叠 / 展开精简横条

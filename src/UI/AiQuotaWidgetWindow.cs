@@ -1056,10 +1056,12 @@ namespace GlassDesk
                 ui.StatusLbl.Foreground = new SolidColorBrush(_lastIsDark ? badgeColor : MediaColor.FromRgb(40, 52, 76));
                 ui.Card.ToolTip = !string.IsNullOrEmpty(s.DetailNote) ? s.DetailNote : L.T("aiq_tip_calibrate");
 
-                // 5-hour REMAINING quota energy bar (100% = full healthy bar, drains down -> amber -> crimson)
+                // 5-hour REMAINING quota energy bar (100% = full healthy bar, drains down -> amber -> crimson; --% when unlinked!)
                 double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(s.FiveHourPercent);
                 ui.FivePctLbl.Text = (rem5 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem5)) : "--%";
-                ui.FiveResetLbl.Text = AiQuotaMonitorService.FormatResetSummary(s.FiveHourResetUtc, nowUtc, isZh);
+                ui.FiveResetLbl.Text = (rem5 >= 0.0)
+                    ? AiQuotaMonitorService.FormatResetSummary(s.FiveHourResetUtc, nowUtc, isZh)
+                    : L.T("aiq_reset_unlinked");
                 double w5 = (ui.FiveTrack.ActualWidth > 20.0) ? ui.FiveTrack.ActualWidth : trackW;
                 ui.FiveFill.Width = (rem5 >= 0.0) ? Math.Max(rem5 > 0.5 ? 4.0 : 0.0, w5 * (rem5 / 100.0)) : 0.0;
                 ui.FiveFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem5);
@@ -1067,7 +1069,9 @@ namespace GlassDesk
                 // 7-day REMAINING quota energy bar
                 double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent);
                 ui.SevenPctLbl.Text = (rem7 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem7)) : "--%";
-                ui.SevenResetLbl.Text = AiQuotaMonitorService.FormatResetSummary(s.SevenDayResetUtc, nowUtc, isZh);
+                ui.SevenResetLbl.Text = (rem7 >= 0.0)
+                    ? AiQuotaMonitorService.FormatResetSummary(s.SevenDayResetUtc, nowUtc, isZh)
+                    : L.T("aiq_reset_unlinked");
                 double w7 = (ui.SevenTrack.ActualWidth > 20.0) ? ui.SevenTrack.ActualWidth : trackW;
                 ui.SevenFill.Width = (rem7 >= 0.0) ? Math.Max(rem7 > 0.5 ? 4.0 : 0.0, w7 * (rem7 / 100.0)) : 0.0;
                 ui.SevenFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem7);

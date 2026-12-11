@@ -123,18 +123,10 @@ namespace GlassDesk
                 res.FiveHourResetUtc = ParseIsoUtc(cal.FiveHourResetIsoUtc);
                 res.SevenDayResetUtc = ParseIsoUtc(cal.SevenDayResetIsoUtc);
                 if (!string.IsNullOrEmpty(cal.PlanLabel)) res.PlanLabel = cal.PlanLabel;
-            }
-            else if (res.SourceKind == "unlinked" && cal != null &&
-                     (!string.IsNullOrEmpty(cal.FiveHourResetIsoUtc) || !string.IsNullOrEmpty(cal.SevenDayResetIsoUtc)))
-            {
-                res.SourceKind = "manual";
-                res.FiveHourPercent = Math.Max(0.0, Math.Min(100.0, cal.FiveHourPercent));
-                res.SevenDayPercent = Math.Max(0.0, Math.Min(100.0, cal.SevenDayPercent));
-                res.FiveHourResetUtc = ParseIsoUtc(cal.FiveHourResetIsoUtc);
-                res.SevenDayResetUtc = ParseIsoUtc(cal.SevenDayResetIsoUtc);
+                res.DetailNote = "当前使用手动计时校准（双击卡片可修改或取消勾选恢复自动检测）。";
             }
 
-            // Automatic rolling window rollover: once reset timestamp passes, window resets cleanly to 0%!
+            // Automatic rolling window rollover: once reset timestamp passes, window resets cleanly to 0% used (100% remaining)!
             if (res.FiveHourResetUtc.HasValue && res.FiveHourResetUtc.Value <= nowUtc)
             {
                 res.FiveHourPercent = 0.0;
@@ -203,30 +195,22 @@ namespace GlassDesk
                 }
             }
 
-            // Official Claude Desktop local plan-usage-history.json (supports both C: %APPDATA%\Claude & D:\Claude\data!)
+            // Official Claude Desktop local plan-usage-history.json (ONLY when server actually populated 5h/7d fields!)
             string planHistPath;
             bool planHistFoundButEmpty;
             AiProviderSnapshot fromPlanHist = ReadClaudePlanUsageHistory(nowUtc, out planHistPath, out planHistFoundButEmpty);
             if (fromPlanHist != null) return fromPlanHist;
 
-            // Offline fallback: infer rolling 5h/7d window directly from ~/.claude/projects/**/*.jsonl timestamps
-            List<string> projectDirs = GetClaudeProjectSearchDirs();
-            for (int i = 0; i < projectDirs.Count; i++)
-            {
-                AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
-                    projectDirs[i], "*.jsonl", KeyClaude, "Claude", nowUtc, 45, 320);
-                if (local != null) return local;
-            }
-
+            // Strict honesty: never fabricate or guess percentages from local file counts.
             if (planHistFoundButEmpty)
             {
-                snap.DetailNote = "已检测到本机 Claude Desktop 数据 (" + planHistPath + ")，当前账号尚未返回 5h/7d 用量字段；双击卡片可手动录入余量与恢复时间。";
+                snap.DetailNote = "已检测到 Claude Desktop 本地记录 (" + planHistPath + ")，但官方未写入 5h/7d 额度字段；仅 Claude Code CLI 支持自动直连，桌面/网页版可双击手动计时。";
             }
             else
             {
                 snap.DetailNote = string.IsNullOrEmpty(token)
-                    ? "未检测到 Claude Code CLI 凭据 (~/.claude 或 D:\\Claude)，双击卡片可手动录入余量与恢复时间。"
-                    : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动校准。";
+                    ? "未连接：仅支持 Claude Code CLI (~/.claude/.credentials.json) 自动直连；桌面版/网页版暂无法自动读取，双击卡片可手动计时。"
+                    : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动计时。";
             }
             return snap;
         }
@@ -282,21 +266,13 @@ namespace GlassDesk
                 }
             }
 
-            // Offline fallback: track recent Gemini CLI local workspace activity windows across C: & D:
-            List<string> geminiTmpDirs = GetGeminiTmpSearchDirs();
-            for (int i = 0; i < geminiTmpDirs.Count; i++)
-            {
-                AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
-                    geminiTmpDirs[i], "*.json", KeyGemini, "Gemini", nowUtc, 60, 420);
-                if (local != null) return local;
-            }
-
+            // Strict honesty: never estimate Gemini quota from local file counts!
             bool hasDesktopGemini = Directory.Exists(@"D:\Apps\Gemini") || Directory.Exists(@"D:\Apps\Antigravity");
             snap.DetailNote = string.IsNullOrEmpty(token)
                 ? (hasDesktopGemini
-                    ? "已检测到 D 盘桌面版 Gemini / Antigravity；桌面客户端不向外部导出明文 OAuth 凭据，双击卡片可直接填入当前余量与恢复时间（或登录 Gemini CLI 自动直连）。"
-                    : "未检测到 Gemini CLI 凭据 (~/.gemini/oauth_creds.json)；双击卡片可直接填入当前余量与恢复时间。")
-                : "Gemini 额度接口暂未返回数据，双击卡片可手动录入余量与恢复时间。";
+                    ? "未连接：已检测到桌面版 Gemini / Antigravity，但桌面客户端不导出明文 OAuth 凭据；仅 Gemini CLI (~/.gemini/oauth_creds.json) 支持自动直连，或双击卡片手动计时。"
+                    : "未连接：仅支持 Gemini CLI (~/.gemini/oauth_creds.json) 自动直连；桌面版/网页版暂无法自动读取，双击卡片可手动计时。")
+                : "Gemini 官方额度接口暂未返回数据（请检查网络/代理或 CLI 登录态），双击卡片可手动计时。";
             return snap;
         }
 
@@ -306,30 +282,6 @@ namespace GlassDesk
         {
             try { return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) ?? ""; }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); return ""; }
-        }
-
-        private static List<string> GetClaudeProjectSearchDirs()
-        {
-            string home = GetHomeDir();
-            string envDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? "";
-            List<string> dirs = new List<string>();
-            if (!string.IsNullOrEmpty(envDir)) dirs.Add(Path.Combine(envDir, "projects"));
-            dirs.Add(Path.Combine(home, ".claude", "projects"));
-            dirs.Add(@"D:\Claude\projects");
-            dirs.Add(@"D:\Claude\data\projects");
-            return dirs;
-        }
-
-        private static List<string> GetGeminiTmpSearchDirs()
-        {
-            string home = GetHomeDir();
-            string envDir = Environment.GetEnvironmentVariable("GEMINI_CLI_HOME") ?? "";
-            List<string> dirs = new List<string>();
-            if (!string.IsNullOrEmpty(envDir)) dirs.Add(Path.Combine(envDir, "tmp"));
-            dirs.Add(Path.Combine(home, ".gemini", "tmp"));
-            dirs.Add(@"D:\Gemini\tmp");
-            dirs.Add(@"D:\Tools\gemini\tmp");
-            return dirs;
         }
 
         private static string ReadClaudeAccessToken()
@@ -574,53 +526,6 @@ namespace GlassDesk
             }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
             return null;
-        }
-
-        private static AiProviderSnapshot ScanLocalJsonlRollingWindow(
-            string rootDir, string pattern, string key, string displayName, DateTime nowUtc, int soft5hCap, int soft7dCap)
-        {
-            if (string.IsNullOrEmpty(rootDir) || !Directory.Exists(rootDir)) return null;
-            try
-            {
-                DateTime cut5h = nowUtc.AddHours(-5.0);
-                DateTime cut7d = nowUtc.AddDays(-7.0);
-                DateTime earliestIn5h = DateTime.MaxValue;
-                DateTime earliestIn7d = DateTime.MaxValue;
-                int count5h = 0;
-                int count7d = 0;
-
-                foreach (string f in SafeEnumFiles(rootDir, pattern, 5))
-                {
-                    DateTime wt = File.GetLastWriteTimeUtc(f);
-                    if (wt < cut7d) continue;
-                    count7d++;
-                    if (wt < earliestIn7d) earliestIn7d = wt;
-                    if (wt >= cut5h)
-                    {
-                        count5h++;
-                        if (wt < earliestIn5h) earliestIn5h = wt;
-                    }
-                }
-                if (count7d == 0) return null;
-
-                return new AiProviderSnapshot
-                {
-                    ProviderKey = key,
-                    DisplayName = displayName,
-                    FiveHourPercent = Math.Min(98.0, Math.Round((count5h * 100.0) / Math.Max(1, soft5hCap), 1)),
-                    FiveHourResetUtc = (earliestIn5h < DateTime.MaxValue) ? (DateTime?)earliestIn5h.AddHours(5.0) : null,
-                    SevenDayPercent = Math.Min(98.0, Math.Round((count7d * 100.0) / Math.Max(1, soft7dCap), 1)),
-                    SevenDayResetUtc = (earliestIn7d < DateTime.MaxValue) ? (DateTime?)earliestIn7d.AddDays(7.0) : null,
-                    SourceKind = "local_log",
-                    PlanLabel = "Local CLI",
-                    LastUpdatedUtc = nowUtc
-                };
-            }
-            catch (Exception _swEx)
-            {
-                AppLog.Swallow(_swEx, "AiQuotaMonitorService");
-                return null;
-            }
         }
 
         // ==================== PURE UNIT-TESTABLE JSON PARSERS ====================

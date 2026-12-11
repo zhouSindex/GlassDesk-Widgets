@@ -462,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.2.0" && AppInfo.ShortVersion == "v2.2.0", "AppInfo version expected 2.2.0");
+                    Assert(AppInfo.Version == "2.2.1" && AppInfo.ShortVersion == "v2.2.1", "AppInfo version expected 2.2.1");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.2.0"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.2.1"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.1.1 -> 2.2.0) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.1.1";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "2.1.1 -> 2.2.0 must auto-pop What's New");
-
-                    // 4) Already saw 2.2.0 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.2.0 -> 2.2.1) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.0";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.0"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "2.2.0 -> 2.2.1 must auto-pop What's New");
+
+                    // 4) Already saw 2.2.1 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.1";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -829,6 +829,16 @@ namespace GlassDeskTests
                     AiProviderSnapshot eff = AiQuotaMonitorService.ApplyManualAndRollover(null, cal, nowUtc);
                     Assert(eff.FiveHourPercent == 0.0 && !eff.FiveHourResetUtc.HasValue, "expired 5h window must auto-reset to 0%");
                     Assert(Math.Abs(eff.SevenDayPercent - 48.0) < 0.2 && eff.SevenDayResetUtc.HasValue, "active 7d window must remain active");
+
+                    // 4a) Unchecked UseManualOverride must NEVER leak stale calibration timestamps onto unlinked providers!
+                    AiProviderCalibration staleCal = AiProviderCalibration.CreateDefault(AiQuotaMonitorService.KeyGemini);
+                    staleCal.UseManualOverride = false;
+                    staleCal.FiveHourPercent = 5.0;
+                    staleCal.FiveHourResetIsoUtc = nowUtc.AddHours(3).ToString("o");
+                    AiProviderSnapshot unlinkedLive = new AiProviderSnapshot { ProviderKey = AiQuotaMonitorService.KeyGemini, DisplayName = "Gemini", FiveHourPercent = -1.0, SevenDayPercent = -1.0, SourceKind = "unlinked" };
+                    AiProviderSnapshot strictEff = AiQuotaMonitorService.ApplyManualAndRollover(unlinkedLive, staleCal, nowUtc);
+                    Assert(strictEff.SourceKind == "unlinked" && strictEff.FiveHourPercent < 0.0 && !strictEff.FiveHourResetUtc.HasValue,
+                        "unchecked manual calibration must NEVER leak stale numbers onto unlinked provider");
 
                     string fmt5 = AiQuotaMonitorService.FormatResetSummary(nowUtc.AddMinutes(135), nowUtc, true);
                     Assert(fmt5.StartsWith("02:15:00"), "5h countdown format unexpected: " + fmt5);

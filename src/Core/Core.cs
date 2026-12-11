@@ -32,11 +32,11 @@ namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "2.2.0";
-        public const string ShortVersion = "v2.2.0";
+        public const string Version = "2.2.1";
+        public const string ShortVersion = "v2.2.1";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/2.2.0";
+        public const string UserAgent = "GlassDesk-Widgets/2.2.1";
     }
 
     public static class AppLog
