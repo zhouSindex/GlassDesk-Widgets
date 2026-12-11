@@ -44,7 +44,7 @@ namespace GlassDesk
 
         private IntPtr _hwnd;
         private HwndSource _hwndSource;
-        private Border _outerBorder;
+        private GlassWidgetChrome _chrome;
         private TextBlock _timeMainTxt;
         private TextBlock _timeSecTxt;
         private TextBlock _ampmTxt;
@@ -57,6 +57,9 @@ namespace GlassDesk
         private bool _allowClose = false;
         private bool _isDragging = false;
         private bool _isFullscreenSuppressed = false;
+        private bool _renderingHooked = false;
+        private double _lastFrameSec = 0.0;
+        private readonly System.Diagnostics.Stopwatch _sw = System.Diagnostics.Stopwatch.StartNew();
         private int _lastSecond = -1;
 
         public IntPtr WindowHandlePublic { get { return _hwnd; } }
@@ -87,7 +90,15 @@ namespace GlassDesk
                 UpdateClockText(true);
                 SyncTimerState();
             };
-            IsVisibleChanged += delegate { SyncTimerState(); };
+            IsVisibleChanged += delegate
+            {
+                if (_chrome != null) _chrome.OnVisibilityChanged(IsVisible);
+                SyncTimerState();
+                if (IsVisible) ApplyTheme();
+            };
+            LocationChanged += delegate { if (_chrome != null && !_isDragging) _chrome.SyncPositionOnly(this); };
+            MouseMove += delegate(object s, MouseEventArgs ev) { if (_chrome != null) _chrome.OnMouseMove(ev.GetPosition(this)); SyncChromeLoop(); };
+            MouseLeave += delegate { if (_chrome != null) _chrome.OnMouseLeave(); SyncChromeLoop(); };
             Closing += delegate(object s, System.ComponentModel.CancelEventArgs ev)
             {
                 if (!_allowClose)
@@ -155,15 +166,7 @@ namespace GlassDesk
 
         private void BuildUi()
         {
-            _outerBorder = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                BorderThickness = new Thickness(1.1),
-                Padding = new Thickness(16, 10, 16, 10),
-                SnapsToDevicePixels = true
-            };
-
-            Grid root = new Grid();
+            Grid root = new Grid { Margin = new Thickness(16, 10, 16, 10) };
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -250,8 +253,8 @@ namespace GlassDesk
             Grid.SetRow(_secTrack, 2);
             root.Children.Add(_secTrack);
 
-            _outerBorder.Child = root;
-            Content = _outerBorder;
+            _chrome = new GlassWidgetChrome(root, 16.0);
+            Content = _chrome.OuterBorder;
 
             MouseLeftButtonDown += OnWindowMouseLeftButtonDown;
             MouseRightButtonUp += OnWindowRightClick;
@@ -341,6 +344,7 @@ namespace GlassDesk
             _isDragging = true;
             try
             {
+                if (_chrome != null) _chrome.HideDecor();
                 if (_hwnd != IntPtr.Zero) NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
                 DragMove();
                 Rect wa = DisplayPositionHelper.GetWorkAreaForRectDip(Left, Top, Width, Height, this);
@@ -501,23 +505,62 @@ namespace GlassDesk
             UpdateClockText(true);
         }
 
+        private ThemeSettings _previewThemeDraft = null;
+
+        private ThemeSettings ActiveTheme
+        {
+            get
+            {
+                if (_previewThemeDraft != null) return _previewThemeDraft;
+                return (_host != null && _host.Config != null && _host.Config.GlobalTheme != null)
+                    ? _host.Config.GlobalTheme
+                    : ThemeSettings.CreateDefault();
+            }
+        }
+
+        public void SetLivePreviewDraft(ThemeSettings draftTheme, bool fastDraft)
+        {
+            _previewThemeDraft = (draftTheme != null) ? draftTheme.Clone() : null;
+            ApplyTheme();
+        }
+
+        public void ClearLivePreviewDraft()
+        {
+            _previewThemeDraft = null;
+            ApplyTheme();
+        }
+
+        private double ResolveCornerRadius()
+        {
+            if (_host != null && _host.Config != null && _host.Config.Dock != null)
+            {
+                return Math.Max(0.0, Math.Min(22.0, _host.Config.Dock.CornerRadius));
+            }
+            return 16.0;
+        }
+
+        public void BeginLiveColorPreview() { if (_chrome != null) _chrome.BeginLiveColorPreview(ActiveTheme); }
+        public void UpdateLiveColorPreview(byte r, byte g, byte b, byte previewAlpha, bool isDark) { if (_chrome != null) _chrome.UpdateLiveColorPreview(this, ActiveTheme, r, g, b, previewAlpha, isDark); }
+        public void EndLiveColorPreview() { if (_chrome != null) _chrome.EndLiveColorPreview(); ApplyTheme(); }
+        public void BeginLiveBorderPreview() { if (_chrome != null) _chrome.BeginLiveBorderPreview(ActiveTheme, _hwnd); }
+        public void UpdateLiveBorderPreview(byte r, byte g, byte b) { if (_chrome != null) _chrome.UpdateLiveBorderPreview(this, ActiveTheme, r, g, b); }
+        public void EndLiveBorderPreview() { if (_chrome != null) _chrome.EndLiveBorderPreview(); ApplyTheme(); }
+
         public void ApplyTheme()
         {
-            ThemeSettings active = (_host != null && _host.Config != null && _host.Config.GlobalTheme != null)
-                ? _host.Config.GlobalTheme
-                : ThemeSettings.CreateDefault();
-            ResolvedGlassStyle style = ThemeEngine.Resolve(active);
-            bool btth = FestivalEngine.IsBtthActive();
+            if (_chrome == null) return;
+            ThemeSettings active = ActiveTheme;
             double sc = Math.Max(0.75, Math.Min(1.50, _cfg.ScalePercent / 100.0));
             _timeMainTxt.FontSize = Math.Round(46.0 * sc);
             _timeSecTxt.FontSize = Math.Round(18.5 * sc);
             _dateLineTxt.FontSize = Math.Round(11.6 * sc);
 
             string st = ClockWidgetSettings.NormalizeStyle(_cfg.Style);
+            bool btthNow = FestivalEngine.IsBtthActive();
 
             // Neon progress filament gradient
             LinearGradientBrush barGrad = new LinearGradientBrush { StartPoint = new MediaPoint(0, 0.5), EndPoint = new MediaPoint(1, 0.5) };
-            if (btth)
+            if (btthNow)
             {
                 barGrad.GradientStops.Add(new GradientStop(MediaColor.FromRgb(32, 228, 255), 0.0));
                 barGrad.GradientStops.Add(new GradientStop(MediaColor.FromRgb(255, 210, 108), 0.52));
@@ -534,22 +577,30 @@ namespace GlassDesk
 
             if (st == "minimal")
             {
-                _outerBorder.Background = new SolidColorBrush(MediaColor.FromArgb(1, 0, 0, 0)); // Keep hit-testable for dragging!
-                _outerBorder.BorderBrush = MediaBrushes.Transparent;
-                _outerBorder.BorderThickness = new Thickness(0);
+                _chrome.SetMinimalOverride(true, _hwnd);
                 _timeMainTxt.Foreground = MediaBrushes.White;
                 _timeMainTxt.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 10, ShadowDepth = 1.5, Opacity = 0.72 };
                 _timeSecTxt.Foreground = new SolidColorBrush(MediaColor.FromArgb(235, 216, 240, 255));
                 _dateLineTxt.Foreground = new SolidColorBrush(MediaColor.FromArgb(235, 242, 246, 255));
                 _dateLineTxt.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 6, ShadowDepth = 1, Opacity = 0.72 };
-                if (_hwnd != IntPtr.Zero) NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
+                SyncChromeLoop();
+                return;
             }
-            else if (st == "neon")
+
+            _chrome.SetMinimalOverride(false, _hwnd);
+            bool isStarry, isStarryDay, btth;
+            ResolvedGlassStyle style = _chrome.ApplyTheme(
+                this, _hwnd, active, _cfg.PinToDesktop, ResolveCornerRadius(),
+                _isDragging, st == "neon", false,
+                out isStarry, out isStarryDay, out btth);
+
+            if (st == "neon")
             {
-                byte bgA = 168;
-                _outerBorder.Background = new SolidColorBrush(MediaColor.FromArgb(bgA, 12, 14, 26));
-                _outerBorder.BorderBrush = barGrad;
-                _outerBorder.BorderThickness = new Thickness(1.2);
+                if (!isStarry && !btth && string.Equals(active.BorderMode ?? "normal", "normal", StringComparison.OrdinalIgnoreCase) && !ThemeEngine.IsLiquidMaterial(active))
+                {
+                    _chrome.OuterBorder.BorderBrush = barGrad;
+                    _chrome.OuterBorder.BorderThickness = new Thickness(1.2);
+                }
                 LinearGradientBrush neonText = new LinearGradientBrush { StartPoint = new MediaPoint(0, 0), EndPoint = new MediaPoint(1, 0.8) };
                 if (btth)
                 {
@@ -573,33 +624,10 @@ namespace GlassDesk
                 _timeSecTxt.Foreground = new SolidColorBrush(btth ? MediaColor.FromRgb(255, 216, 132) : MediaColor.FromRgb(138, 238, 255));
                 _dateLineTxt.Foreground = new SolidColorBrush(MediaColor.FromArgb(220, 224, 236, 255));
                 _dateLineTxt.Effect = null;
-                if (_hwnd != IntPtr.Zero && !_isDragging)
-                {
-                    uint abgr = ((uint)bgA << 24) | (26u << 16) | (14u << 8) | 12u;
-                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, abgr, true, NativeMethods.DWMWA_COLOR_NONE);
-                }
             }
             else
             {
-                // GlassDesk signature Frosted / Liquid Glass Card syncing seamlessly with active theme!
-                int op = Math.Max(26, Math.Min(78, ThemeEngine.GetEffectiveOpacityPercent(active) + 6));
-                byte bgA = (byte)Math.Round(op * 2.55);
                 bool dark = style.IsDarkBackground || btth;
-                byte br = btth ? (byte)16 : style.R;
-                byte bg = btth ? (byte)20 : style.G;
-                byte bb = btth ? (byte)32 : style.B;
-
-                LinearGradientBrush glassBg = new LinearGradientBrush { StartPoint = new MediaPoint(0, 0), EndPoint = new MediaPoint(0, 1) };
-                byte topA = (byte)Math.Min(235, bgA + 22);
-                glassBg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(topA, (byte)Math.Min(255, br + 24), (byte)Math.Min(255, bg + 24), (byte)Math.Min(255, bb + 28)), 0.0));
-                glassBg.GradientStops.Add(new GradientStop(MediaColor.FromArgb(bgA, br, bg, bb), 0.45));
-                glassBg.GradientStops.Add(new GradientStop(MediaColor.FromArgb((byte)Math.Max(28, bgA - 12), (byte)Math.Max(0, br - 10), (byte)Math.Max(0, bg - 10), (byte)Math.Max(0, bb - 6)), 1.0));
-                glassBg.Freeze();
-                _outerBorder.Background = glassBg;
-                _outerBorder.BorderBrush = btth
-                    ? (MediaBrush)barGrad
-                    : new SolidColorBrush(dark ? MediaColor.FromArgb(118, 255, 255, 255) : MediaColor.FromArgb(155, 255, 255, 255));
-                _outerBorder.BorderThickness = new Thickness(1.1);
                 _timeMainTxt.Foreground = dark ? MediaBrushes.White : new SolidColorBrush(MediaColor.FromRgb(22, 28, 42));
                 _timeMainTxt.Effect = dark
                     ? new DropShadowEffect { Color = Colors.Black, BlurRadius = 6, ShadowDepth = 1, Opacity = 0.35 }
@@ -611,13 +639,34 @@ namespace GlassDesk
                     ? new SolidColorBrush(MediaColor.FromArgb(215, 222, 232, 248))
                     : new SolidColorBrush(MediaColor.FromArgb(210, 40, 52, 72));
                 _dateLineTxt.Effect = null;
-
-                if (_hwnd != IntPtr.Zero && !_isDragging)
-                {
-                    uint abgr = ((uint)bgA << 24) | ((uint)bb << 16) | ((uint)bg << 8) | (uint)br;
-                    NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, abgr, true, NativeMethods.DWMWA_COLOR_NONE);
-                }
             }
+            SyncChromeLoop();
+        }
+
+        private void SyncChromeLoop()
+        {
+            bool need = (_chrome != null) && _chrome.NeedsAnimationTick(IsVisible && _cfg.Enabled, _isFullscreenSuppressed, IsMouseOver);
+            if (need && !_renderingHooked)
+            {
+                _lastFrameSec = _sw.Elapsed.TotalSeconds;
+                FrameClock.Request(this, OnChromeTick);
+                _renderingHooked = true;
+            }
+            else if (!need && _renderingHooked)
+            {
+                FrameClock.Release(this);
+                _renderingHooked = false;
+            }
+        }
+
+        private void OnChromeTick(object sender, EventArgs e)
+        {
+            if (!IsVisible || _isDragging || RenderPerformance.IsPausedForLock) { SyncChromeLoop(); return; }
+            double now = _sw.Elapsed.TotalSeconds;
+            double dt;
+            if (!RenderPerformance.ShouldRenderFrame(now, ref _lastFrameSec, out dt)) return;
+            if (_chrome != null) _chrome.Tick(dt, now, IsMouseOver);
+            SyncChromeLoop();
         }
 
         private void SyncTimerState()
@@ -636,6 +685,7 @@ namespace GlassDesk
             {
                 _tickTimer.Stop();
             }
+            SyncChromeLoop();
         }
 
         private void UpdateClockText(bool force)
@@ -689,8 +739,10 @@ namespace GlassDesk
         public void ForceClose()
         {
             _allowClose = true;
+            if (_renderingHooked) { FrameClock.Release(this); _renderingHooked = false; }
             if (_tickTimer != null) { _tickTimer.Stop(); _tickTimer = null; }
             if (_zOrderTimer != null) { _zOrderTimer.Stop(); _zOrderTimer = null; }
+            if (_chrome != null) _chrome.Dispose();
             try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "ClockWidgetWindow"); }
         }
     }

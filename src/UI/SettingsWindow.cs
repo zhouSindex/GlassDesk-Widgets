@@ -985,6 +985,21 @@ namespace GlassDesk
                         _host.BoxWin.ClearLivePreviewDraft();
                     }
                 }
+                if (_host.AiQuotaWin != null)
+                {
+                    if (hasAppOrFest) _host.AiQuotaWin.SetLivePreviewDraft(_draft.GlobalTheme, fastDraft);
+                    else _host.AiQuotaWin.ClearLivePreviewDraft();
+                }
+                if (_host.MusicWin != null)
+                {
+                    if (hasAppOrFest) _host.MusicWin.SetLivePreviewDraft(_draft.GlobalTheme, fastDraft);
+                    else _host.MusicWin.ClearLivePreviewDraft();
+                }
+                if (_host.ClockWin != null)
+                {
+                    if (hasAppOrFest) _host.ClockWin.SetLivePreviewDraft(_draft.GlobalTheme, fastDraft);
+                    else _host.ClockWin.ClearLivePreviewDraft();
+                }
             }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
         }
@@ -1001,6 +1016,18 @@ namespace GlassDesk
             if (_host.BoxWin != null)
             {
                 try { _host.BoxWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
+            }
+            if (_host.AiQuotaWin != null)
+            {
+                try { _host.AiQuotaWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
+            }
+            if (_host.MusicWin != null)
+            {
+                try { _host.MusicWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
+            }
+            if (_host.ClockWin != null)
+            {
+                try { _host.ClockWin.ClearLivePreviewDraft(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "SettingsWindow"); }
             }
         }
 
@@ -2905,6 +2932,49 @@ namespace GlassDesk
                     cfg.ClockWidget.ShowLunar = v;
                     if (_host.ClockWin != null) _host.ClockWin.ApplyLanguage();
                     AppDataStore.Save(cfg);
+                });
+            }
+
+            // AI Quota Monitor Widget (Claude / Gemini / ChatGPT 5h & 7d rolling quota + reset countdown)
+            if (cfg.AiQuotaWidget == null) cfg.AiQuotaWidget = AiQuotaWidgetSettings.CreateDefault();
+            AddToggleRow(widgetsCard,
+                L.T("set_aiq_enable_title"),
+                L.T("set_aiq_enable_desc"),
+                cfg.AiQuotaWidget.Enabled,
+                delegate(bool v)
+                {
+                    _inInternalLivePreview = true;
+                    try { _host.SetAiQuotaWidgetEnabled(v); }
+                    finally { _inInternalLivePreview = false; }
+                    RebuildActivePage(true);
+                });
+            if (cfg.AiQuotaWidget.Enabled)
+            {
+                AddToggleRow(widgetsCard, L.T("set_aiq_autocli_title"), L.T("set_aiq_autocli_desc"), cfg.AiQuotaWidget.AutoSyncLocalCli, delegate(bool v)
+                {
+                    cfg.AiQuotaWidget.AutoSyncLocalCli = v;
+                    AppDataStore.Save(cfg);
+                    if (v && _host.AiQuotaWin != null) _host.AiQuotaWin.TriggerPollNow();
+                });
+                int[] pollOpts = new int[] { 1, 3, 5, 15 };
+                int pollIdx = 1;
+                for (int pi = 0; pi < pollOpts.Length; pi++) if (cfg.AiQuotaWidget.RefreshIntervalMinutes == pollOpts[pi]) pollIdx = pi;
+                AddPillGroupRow(widgetsCard, L.T("set_aiq_poll_label"),
+                    new string[] { "1m", "3m", "5m", "15m" },
+                    pollIdx, delegate(int idx)
+                {
+                    cfg.AiQuotaWidget.RefreshIntervalMinutes = pollOpts[Math.Max(0, Math.Min(3, idx))];
+                    AppDataStore.Save(cfg);
+                });
+                AddToggleRow(widgetsCard, L.T("aiq_menu_compact"), L.T("set_aiq_compact_desc"), cfg.AiQuotaWidget.CompactMode, delegate(bool v)
+                {
+                    _inInternalLivePreview = true;
+                    try { if (_host.AiQuotaWin != null) _host.AiQuotaWin.SetCompactMode(v); }
+                    finally { _inInternalLivePreview = false; }
+                });
+                AddActionRow(widgetsCard, L.T("aiq_menu_calibrate"), L.T("set_aiq_cal_desc"), L.T("aiq_btn_calibrate"), false, false, IconTarget, delegate
+                {
+                    if (_host.AiQuotaWin != null) _host.AiQuotaWin.OpenCalibrationDialog(AiQuotaMonitorService.KeyClaude);
                 });
             }
 

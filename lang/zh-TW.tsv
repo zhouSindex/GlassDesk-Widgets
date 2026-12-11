@@ -1005,8 +1005,8 @@ wn_v210_4_d	所有彩蛋動畫皆鎖定最高清晰度呈現；首次啟動若�
 fest_name_btth	鬥破蒼穹 · 異火蓮
 tray_show_music	顯示音樂霓虹組件
 tray_show_clock	顯示桌面時鐘組件
-set_card_widgets	桌面擴充組件 · 音樂與時鐘
-set_card_widgets_sub	為懸浮「音樂霓虹律動」與「琉璃桌面時鐘」分別提供獨立開關；關閉後立即停止音訊擷取與渲染迴圈，零背景佔用。
+set_card_widgets	桌面擴充組件 · 音樂、時鐘與 AI 額度
+set_card_widgets_sub	為懸浮「音樂霓虹律動」「琉璃桌面時鐘」與「AI 額度監控（Claude / Gemini / ChatGPT）」分別提供獨立開關；完整繼承傳送帶主題、描邊、蕾絲與粒子特效，關閉後零背景佔用。
 set_music_enable_title	開啟音樂霓虹律動組件
 set_music_enable_desc	即時擷取系統播放音訊並呈現跳動霓虹頻譜（霓虹音柱 / 炫彩波紋 / 環形脈衝），自動辨識曲名並提供播放控制；雙擊頻譜可切換樣式。
 set_clock_enable_title	開啟琉璃桌面時鐘組件
@@ -1037,3 +1037,38 @@ clock_opt_lunar	顯示農曆日期
 clock_opt_lunar_desc	在國曆日期與星期後同步顯示農曆日期。
 clock_menu_hide	隱藏時鐘組件
 widget_menu_scale	組件縮放比例
+tray_show_aiq	顯示 AI 額度監控組件
+set_aiq_enable_title	開啟 AI 額度即時監控組件（Claude / Gemini / ChatGPT）
+set_aiq_enable_desc	即時顯示三家模型的 5 小時滾動用量與 7 天週用量進度條及精準恢復倒數；完整繼承傳送帶所有主題、液態玻璃、蕾絲/羽化描邊與節日火焰粒子特效。
+set_aiq_autocli_title	自動同步本機 CLI 登入憑證與日誌
+set_aiq_autocli_desc	直接讀取本機官方工具憑證與本地日誌（~/.claude、~/.codex、~/.gemini），純本地直連無任何第三方中轉。
+set_aiq_poll_label	背景自動更新頻率
+set_aiq_compact_desc	摺疊為精簡單行橫條，僅顯示三家 5 小時即時用量百分比。
+set_aiq_cal_desc	網頁版帳號可雙擊任意模型卡片或點擊右側按鈕手動校準用量並開啟精確倒數。
+aiq_title	AI 額度監控
+aiq_win_5h	5h
+aiq_win_7d	7d
+aiq_src_api	即時 API
+aiq_src_log	本地日誌
+aiq_src_manual	手動計時
+aiq_src_unlinked	雙擊校準
+aiq_tip_refresh	立即更新額度
+aiq_tip_calibrate	手動校準用量 / 網頁版倒數
+aiq_tip_compact	摺疊 / 展開精簡橫條
+aiq_menu_refresh	立即更新額度
+aiq_menu_calibrate	手動校準 / 網頁版計時...
+aiq_menu_compact	摺疊為精簡橫條
+aiq_menu_providers	顯示模型
+aiq_menu_appearance	主題與描邊微調
+aiq_menu_hide	隱藏 AI 額度組件
+aiq_corner_follow	跟隨傳送帶圓角
+aiq_btn_calibrate	校準計時...
+aiq_btn_save	儲存
+aiq_cal_title	AI 額度校準與恢復倒數
+aiq_cal_desc	網頁版帳號或需要手動覆寫時，可輸入目前使用百分比與剩餘恢復時間；儲存後每秒精準倒數，到期自動歸零重設。
+aiq_cal_use_manual	啟用手動校準（覆寫本機 CLI 自動偵測）
+aiq_cal_5h_pct	5 小時已用百分比 (%)
+aiq_cal_5h_mins	距離 5 小時恢復（分鐘，最大 300）
+aiq_cal_7d_pct	7 天已用百分比 (%)
+aiq_cal_7d_hrs	距離 7 天恢復（小時，最大 168）
+aiq_cal_start_now	從現在起開啟新 5 小時滾動視窗（300 分鐘）

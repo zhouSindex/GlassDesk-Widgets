@@ -18,6 +18,7 @@ namespace GlassDesk
         private FileBoxWindow _boxWin;
         private MusicWidgetWindow _musicWin;
         private ClockWidgetWindow _clockWin;
+        private AiQuotaWidgetWindow _aiQuotaWin;
         private SettingsWindow _settingsWin;
         private Forms.NotifyIcon _trayIcon;
 
@@ -26,6 +27,7 @@ namespace GlassDesk
         internal FileBoxWindow BoxWin { get { return _boxWin; } }
         internal MusicWidgetWindow MusicWin { get { return _musicWin; } }
         internal ClockWidgetWindow ClockWin { get { return _clockWin; } }
+        internal AiQuotaWidgetWindow AiQuotaWin { get { return _aiQuotaWin; } }
 
         internal ConveyorWindow FindDockById(string dockId)
         {
@@ -45,6 +47,7 @@ namespace GlassDesk
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyTheme();
             if (_musicWin != null) _musicWin.ApplyTheme();
             if (_clockWin != null) _clockWin.ApplyTheme();
+            if (_aiQuotaWin != null) _aiQuotaWin.ApplyTheme();
         }
 
         private void SetExternalGuardAllDocks(bool active)
@@ -274,6 +277,7 @@ namespace GlassDesk
             _boxWin = new FileBoxWindow(this);
             _clockWin = new ClockWidgetWindow(this);
             _musicWin = new MusicWidgetWindow(this);
+            _aiQuotaWin = new AiQuotaWidgetWindow(this);
 
             bool foldOnSilentBoot = isSilentAutostart && !Config.StartExpandedOnBoot;
             for (int i = 0; i < _dockWins.Count; i++)
@@ -298,11 +302,16 @@ namespace GlassDesk
             {
                 _musicWin.Show();
             }
+            if (Config.AiQuotaWidget != null && Config.AiQuotaWidget.Enabled && !foldOnSilentBoot)
+            {
+                _aiQuotaWin.Show();
+            }
 
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyLanguage();
             if (_boxWin != null) _boxWin.ApplyLanguage();
             if (_clockWin != null) _clockWin.ApplyLanguage();
             if (_musicWin != null) _musicWin.ApplyLanguage();
+            if (_aiQuotaWin != null) _aiQuotaWin.ApplyLanguage();
 
             SetupTrayIcon();
 
@@ -544,6 +553,7 @@ namespace GlassDesk
                 if (_boxWin != null) _boxWin.SetFullscreenSuppressed(false);
                 if (_musicWin != null) _musicWin.SetFullscreenSuppressed(false);
                 if (_clockWin != null) _clockWin.SetFullscreenSuppressed(false);
+                if (_aiQuotaWin != null) _aiQuotaWin.SetFullscreenSuppressed(false);
             }
             AppDataStore.SaveDeferred(Config, 250);
         }
@@ -588,6 +598,7 @@ namespace GlassDesk
                         if (_boxWin != null) _boxWin.SetFullscreenSuppressed(false);
                         if (_musicWin != null) _musicWin.SetFullscreenSuppressed(false);
                         if (_clockWin != null) _clockWin.SetFullscreenSuppressed(false);
+                        if (_aiQuotaWin != null) _aiQuotaWin.SetFullscreenSuppressed(false);
                         return;
                     }
                     for (int i = 0; i < _dockWins.Count; i++)
@@ -610,6 +621,11 @@ namespace GlassDesk
                     {
                         bool cfs = Config.ClockWidget.Enabled && NativeMethods.IsMonitorOccupiedByFullscreenApp(_clockWin.WindowHandlePublic);
                         _clockWin.SetFullscreenSuppressed(cfs);
+                    }
+                    if (_aiQuotaWin != null && Config.AiQuotaWidget != null)
+                    {
+                        bool afs = Config.AiQuotaWidget.Enabled && NativeMethods.IsMonitorOccupiedByFullscreenApp(_aiQuotaWin.WindowHandlePublic);
+                        _aiQuotaWin.SetFullscreenSuppressed(afs);
                     }
                 };
                 _fullscreenMonitorTimer.Start();
@@ -774,6 +790,10 @@ namespace GlassDesk
             {
                 try { _clockWin.EnsureVisibleOnConnectedMonitors(forcePrimary); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
             }
+            if (_aiQuotaWin != null)
+            {
+                try { _aiQuotaWin.EnsureVisibleOnConnectedMonitors(forcePrimary); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AppMain"); }
+            }
             if (_settingsWin != null && _settingsWin.IsVisible)
             {
                 try
@@ -822,6 +842,10 @@ namespace GlassDesk
             if (_musicWin != null)
             {
                 _musicWin.EnsureVisibleOnConnectedMonitors(true);
+            }
+            if (_aiQuotaWin != null)
+            {
+                _aiQuotaWin.EnsureVisibleOnConnectedMonitors(true);
             }
             AppDataStore.Save(Config);
         }
@@ -1351,6 +1375,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.ApplyLanguage();
             if (_clockWin != null) _clockWin.ApplyLanguage();
             if (_musicWin != null) _musicWin.ApplyLanguage();
+            if (_aiQuotaWin != null) _aiQuotaWin.ApplyLanguage();
             if (_settingsWin != null && _settingsWin.IsVisible) _settingsWin.RefreshFromExternalChange();
             if (_trayIcon != null)
             {
@@ -2420,6 +2445,9 @@ namespace GlassDesk
             {
                 for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].BeginLiveColorPreview();
                 if (_boxWin != null) _boxWin.BeginLiveColorPreview();
+                if (_aiQuotaWin != null) _aiQuotaWin.BeginLiveColorPreview();
+                if (_musicWin != null) _musicWin.BeginLiveColorPreview();
+                if (_clockWin != null) _clockWin.BeginLiveColorPreview();
             }
             else if (fromDock && targetDock != null)
             {
@@ -2456,6 +2484,9 @@ namespace GlassDesk
                 {
                     for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                     if (_boxWin != null) _boxWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    if (_aiQuotaWin != null) _aiQuotaWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    if (_musicWin != null) _musicWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
+                    if (_clockWin != null) _clockWin.UpdateLiveColorPreview(r, g, b, previewAlpha, isDark);
                     if (syncTb)
                     {
                         _pendingTaskbarHex = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", r, g, b, tbAlpha);
@@ -2504,6 +2535,9 @@ namespace GlassDesk
                 AppDataStore.Save(Config);
                 for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveColorPreview();
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
+                if (_aiQuotaWin != null) _aiQuotaWin.EndLiveColorPreview();
+                if (_musicWin != null) _musicWin.EndLiveColorPreview();
+                if (_clockWin != null) _clockWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
                     ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
@@ -2518,6 +2552,9 @@ namespace GlassDesk
                 Config.FileBox.LocalTheme = origBox;
                 for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveColorPreview();
                 if (_boxWin != null) _boxWin.EndLiveColorPreview();
+                if (_aiQuotaWin != null) _aiQuotaWin.EndLiveColorPreview();
+                if (_musicWin != null) _musicWin.EndLiveColorPreview();
+                if (_clockWin != null) _clockWin.EndLiveColorPreview();
                 if (syncAll && syncTb)
                 {
                     ThemeEngine.SyncTaskbarThemeAsync(Config.GlobalTheme, false);
@@ -2555,6 +2592,9 @@ namespace GlassDesk
             {
                 for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].BeginLiveBorderPreview();
                 if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
+                if (_aiQuotaWin != null) _aiQuotaWin.BeginLiveBorderPreview();
+                if (_musicWin != null) _musicWin.BeginLiveBorderPreview();
+                if (_clockWin != null) _clockWin.BeginLiveBorderPreview();
             }
             else if (fromDock && targetDock != null) targetDock.BeginLiveBorderPreview();
             else if (_boxWin != null) _boxWin.BeginLiveBorderPreview();
@@ -2566,6 +2606,9 @@ namespace GlassDesk
                 {
                     for (int i = 0; i < _dockWins.Count; i++) if (!_dockWins[i].DockCfg.UseCustomStyle) _dockWins[i].UpdateLiveBorderPreview(r, g, b);
                     if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
+                    if (_aiQuotaWin != null) _aiQuotaWin.UpdateLiveBorderPreview(r, g, b);
+                    if (_musicWin != null) _musicWin.UpdateLiveBorderPreview(r, g, b);
+                    if (_clockWin != null) _clockWin.UpdateLiveBorderPreview(r, g, b);
                 }
                 else if (fromDock && targetDock != null) targetDock.UpdateLiveBorderPreview(r, g, b);
                 else if (_boxWin != null) _boxWin.UpdateLiveBorderPreview(r, g, b);
@@ -2603,6 +2646,9 @@ namespace GlassDesk
 
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].EndLiveBorderPreview();
             if (_boxWin != null) _boxWin.EndLiveBorderPreview();
+            if (_aiQuotaWin != null) _aiQuotaWin.EndLiveBorderPreview();
+            if (_musicWin != null) _musicWin.EndLiveBorderPreview();
+            if (_clockWin != null) _clockWin.EndLiveBorderPreview();
         }
 
         public void SetDockVisible(bool visible)
@@ -2668,17 +2714,41 @@ namespace GlassDesk
             NotifySettingsChanged();
         }
 
+        public void SetAiQuotaWidgetEnabled(bool enabled)
+        {
+            if (Config.AiQuotaWidget == null) Config.AiQuotaWidget = AiQuotaWidgetSettings.CreateDefault();
+            Config.AiQuotaWidget.Enabled = enabled;
+            AppDataStore.Save(Config);
+            if (_aiQuotaWin != null)
+            {
+                if (enabled)
+                {
+                    _aiQuotaWin.Show();
+                    _aiQuotaWin.ApplyTheme(false);
+                    _aiQuotaWin.ApplyLanguage();
+                    if (Config.AiQuotaWidget.AutoSyncLocalCli) _aiQuotaWin.TriggerPollNow();
+                }
+                else
+                {
+                    _aiQuotaWin.Hide();
+                }
+            }
+            NotifySettingsChanged();
+        }
+
         public void SetAllPinMode(bool pinToDesktop)
         {
             for (int i = 0; i < Config.Docks.Count; i++) Config.Docks[i].PinToDesktop = pinToDesktop;
             Config.FileBox.PinToDesktop = pinToDesktop;
             if (Config.MusicWidget != null) Config.MusicWidget.PinToDesktop = pinToDesktop;
             if (Config.ClockWidget != null) Config.ClockWidget.PinToDesktop = pinToDesktop;
+            if (Config.AiQuotaWidget != null) Config.AiQuotaWidget.PinToDesktop = pinToDesktop;
             AppDataStore.Save(Config);
             for (int i = 0; i < _dockWins.Count; i++) _dockWins[i].ApplyPinMode();
             if (_boxWin != null) _boxWin.ApplyPinMode();
             if (_musicWin != null) _musicWin.ApplyPinMode();
             if (_clockWin != null) _clockWin.ApplyPinMode();
+            if (_aiQuotaWin != null) _aiQuotaWin.ApplyPinMode();
         }
 
         public void ResetAllPositions()
@@ -2695,6 +2765,7 @@ namespace GlassDesk
             }
             if (_clockWin != null) _clockWin.PositionFromConfig(true);
             if (_musicWin != null) _musicWin.PositionFromConfig(true);
+            if (_aiQuotaWin != null) _aiQuotaWin.PositionFromConfig(true);
             AppDataStore.Save(Config);
             if (_boxWin != null) _boxWin.SnapToTopRight();
         }
@@ -2723,6 +2794,11 @@ namespace GlassDesk
             {
                 _musicWin.Show();
                 _musicWin.Activate();
+            }
+            if (Config.AiQuotaWidget != null && Config.AiQuotaWidget.Enabled && _aiQuotaWin != null)
+            {
+                _aiQuotaWin.Show();
+                _aiQuotaWin.Activate();
             }
         }
 
@@ -2765,6 +2841,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.Hide();
             if (_musicWin != null) _musicWin.Hide();
             if (_clockWin != null) _clockWin.Hide();
+            if (_aiQuotaWin != null) _aiQuotaWin.Hide();
             if (!forUpdateRestart)
             {
                 SystemTaskbarManager.RestoreOriginalTaskbarState();
@@ -2780,6 +2857,7 @@ namespace GlassDesk
             if (_boxWin != null) _boxWin.ForceClose();
             if (_musicWin != null) _musicWin.ForceClose();
             if (_clockWin != null) _clockWin.ForceClose();
+            if (_aiQuotaWin != null) _aiQuotaWin.ForceClose();
             if (_trayIcon != null)
             {
                 _trayIcon.Visible = false;
@@ -2920,6 +2998,11 @@ namespace GlassDesk
             clockVis.Checked = (Config.ClockWidget != null && Config.ClockWidget.Enabled);
             clockVis.Click += delegate { InvokeUI(delegate { SetClockWidgetEnabled(!(Config.ClockWidget != null && Config.ClockWidget.Enabled)); }); };
             _trayMenu.Items.Add(clockVis);
+
+            Forms.ToolStripMenuItem aiqVis = new Forms.ToolStripMenuItem(L.T("tray_show_aiq"));
+            aiqVis.Checked = (Config.AiQuotaWidget != null && Config.AiQuotaWidget.Enabled);
+            aiqVis.Click += delegate { InvokeUI(delegate { SetAiQuotaWidgetEnabled(!(Config.AiQuotaWidget != null && Config.AiQuotaWidget.Enabled)); }); };
+            _trayMenu.Items.Add(aiqVis);
 
             _trayMenu.Items.Add(new Forms.ToolStripSeparator());
 

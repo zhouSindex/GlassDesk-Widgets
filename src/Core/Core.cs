@@ -1216,6 +1216,174 @@ namespace GlassDesk
     }
 
     [DataContract]
+    public class AiProviderCalibration : IExtensibleDataObject
+    {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
+        [DataMember]
+        public string ProviderKey { get; set; } // "claude" | "gemini" | "chatgpt"
+
+        [DataMember]
+        public bool UseManualOverride { get; set; }
+
+        [DataMember]
+        public double FiveHourPercent { get; set; }
+
+        [DataMember]
+        public string FiveHourResetIsoUtc { get; set; }
+
+        [DataMember]
+        public double SevenDayPercent { get; set; }
+
+        [DataMember]
+        public string SevenDayResetIsoUtc { get; set; }
+
+        [DataMember]
+        public string PlanLabel { get; set; }
+
+        public static AiProviderCalibration CreateDefault(string key)
+        {
+            return new AiProviderCalibration
+            {
+                ProviderKey = key ?? "claude",
+                UseManualOverride = false,
+                FiveHourPercent = 0.0,
+                FiveHourResetIsoUtc = "",
+                SevenDayPercent = 0.0,
+                SevenDayResetIsoUtc = "",
+                PlanLabel = ""
+            };
+        }
+    }
+
+    [DataContract]
+    public class AiQuotaWidgetSettings : IExtensibleDataObject
+    {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
+        [DataMember]
+        public bool Enabled { get; set; }
+
+        [DataMember]
+        public bool ShowClaude { get; set; }
+
+        [DataMember]
+        public bool ShowGemini { get; set; }
+
+        [DataMember]
+        public bool ShowChatGpt { get; set; }
+
+        [DataMember]
+        public bool AutoSyncLocalCli { get; set; }
+
+        [DataMember]
+        public int RefreshIntervalMinutes { get; set; } // 1..30
+
+        [DataMember]
+        public bool CompactMode { get; set; }
+
+        [DataMember]
+        public double CornerRadius { get; set; } // -1 = follow Dock, or 0..24
+
+        [DataMember]
+        public int ScalePercent { get; set; } // 75..140
+
+        [DataMember]
+        public double Left { get; set; }
+
+        [DataMember]
+        public double Top { get; set; }
+
+        [DataMember]
+        public bool PinToDesktop { get; set; }
+
+        [DataMember]
+        public bool Locked { get; set; }
+
+        [DataMember]
+        public string MonitorDeviceName { get; set; }
+
+        [DataMember]
+        public double RelWorkX { get; set; }
+
+        [DataMember]
+        public double RelWorkY { get; set; }
+
+        [DataMember]
+        public List<AiProviderCalibration> Calibrations { get; set; }
+
+        public AiProviderCalibration FindCalibration(string providerKey)
+        {
+            if (Calibrations == null || string.IsNullOrEmpty(providerKey)) return null;
+            for (int i = 0; i < Calibrations.Count; i++)
+            {
+                if (Calibrations[i] != null && string.Equals(Calibrations[i].ProviderKey, providerKey, StringComparison.OrdinalIgnoreCase))
+                    return Calibrations[i];
+            }
+            return null;
+        }
+
+        public AiProviderCalibration GetOrCreateCalibration(string providerKey)
+        {
+            if (Calibrations == null) Calibrations = new List<AiProviderCalibration>();
+            AiProviderCalibration c = FindCalibration(providerKey);
+            if (c == null)
+            {
+                c = AiProviderCalibration.CreateDefault(providerKey);
+                Calibrations.Add(c);
+            }
+            return c;
+        }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext ctx)
+        {
+            Enabled = true;
+            ShowClaude = true;
+            ShowGemini = true;
+            ShowChatGpt = true;
+            AutoSyncLocalCli = true;
+            RefreshIntervalMinutes = 3;
+            CompactMode = false;
+            CornerRadius = -1.0;
+            ScalePercent = 100;
+            Left = -99999;
+            Top = -99999;
+            PinToDesktop = true;
+            Locked = false;
+            MonitorDeviceName = "";
+            RelWorkX = -1.0;
+            RelWorkY = -1.0;
+            Calibrations = new List<AiProviderCalibration>();
+        }
+
+        public static AiQuotaWidgetSettings CreateDefault()
+        {
+            AiQuotaWidgetSettings a = new AiQuotaWidgetSettings();
+            a.Enabled = true;
+            a.ShowClaude = true;
+            a.ShowGemini = true;
+            a.ShowChatGpt = true;
+            a.AutoSyncLocalCli = true;
+            a.RefreshIntervalMinutes = 3;
+            a.CompactMode = false;
+            a.CornerRadius = -1.0;
+            a.ScalePercent = 100;
+            a.Left = -99999;
+            a.Top = -99999;
+            a.PinToDesktop = true;
+            a.Locked = false;
+            a.MonitorDeviceName = "";
+            a.RelWorkX = -1.0;
+            a.RelWorkY = -1.0;
+            a.Calibrations = new List<AiProviderCalibration>();
+            return a;
+        }
+    }
+
+    [DataContract]
     public class FestivalSettings : IExtensibleDataObject
     {
         private ExtensionDataObject _extData;
@@ -1454,6 +1622,9 @@ namespace GlassDesk
         public ClockWidgetSettings ClockWidget { get; set; }
 
         [DataMember]
+        public AiQuotaWidgetSettings AiQuotaWidget { get; set; }
+
+        [DataMember]
         public FestivalSettings Festival { get; set; }
 
         [DataMember]
@@ -1525,6 +1696,7 @@ namespace GlassDesk
             Language = "zh-CN";
             MusicWidget = MusicWidgetSettings.CreateDefault();
             ClockWidget = ClockWidgetSettings.CreateDefault();
+            AiQuotaWidget = AiQuotaWidgetSettings.CreateDefault();
             Festival = FestivalSettings.CreateDefault();
             Update = UpdateSettings.CreateDefault();
             Performance = PerformanceSettings.CreateDefault();
@@ -1549,6 +1721,7 @@ namespace GlassDesk
             cfg.FileBox = FileBoxSettings.CreateDefault();
             cfg.MusicWidget = MusicWidgetSettings.CreateDefault();
             cfg.ClockWidget = ClockWidgetSettings.CreateDefault();
+            cfg.AiQuotaWidget = AiQuotaWidgetSettings.CreateDefault();
             cfg.Festival = FestivalSettings.CreateDefault();
             cfg.Update = UpdateSettings.CreateDefault();
             cfg.Performance = PerformanceSettings.CreateDefault();
@@ -2244,6 +2417,11 @@ namespace GlassDesk
             if (cfg.ClockWidget == null) cfg.ClockWidget = ClockWidgetSettings.CreateDefault();
             cfg.ClockWidget.Style = ClockWidgetSettings.NormalizeStyle(cfg.ClockWidget.Style);
             cfg.ClockWidget.ScalePercent = Math.Max(75, Math.Min(150, cfg.ClockWidget.ScalePercent <= 0 ? 100 : cfg.ClockWidget.ScalePercent));
+
+            if (cfg.AiQuotaWidget == null) cfg.AiQuotaWidget = AiQuotaWidgetSettings.CreateDefault();
+            cfg.AiQuotaWidget.ScalePercent = Math.Max(75, Math.Min(140, cfg.AiQuotaWidget.ScalePercent <= 0 ? 100 : cfg.AiQuotaWidget.ScalePercent));
+            cfg.AiQuotaWidget.RefreshIntervalMinutes = Math.Max(1, Math.Min(30, cfg.AiQuotaWidget.RefreshIntervalMinutes <= 0 ? 3 : cfg.AiQuotaWidget.RefreshIntervalMinutes));
+            if (cfg.AiQuotaWidget.Calibrations == null) cfg.AiQuotaWidget.Calibrations = new List<AiProviderCalibration>();
 
             if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
             if (string.IsNullOrEmpty(cfg.Festival.Mode)) cfg.Festival.Mode = "auto";

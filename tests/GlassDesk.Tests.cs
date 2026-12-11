@@ -790,6 +790,65 @@ namespace GlassDeskTests
                     Assert(MusicWidgetSettings.NormalizeVisualMode("unknown") == "bars", "invalid visual mode must fallback to bars");
                     Assert(ClockWidgetSettings.NormalizeStyle("unknown") == "glass", "invalid clock style must fallback to glass");
                 });
+
+                Run("H2_AiQuotaParsersCountdownAndConfig", delegate
+                {
+                    DateTime nowUtc = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+
+                    // 1) Anthropic OAuth usage JSON parsing (fraction + ISO UTC resets_at)
+                    string claudeJson = "{\"five_hour\":{\"utilization\":0.38,\"resets_at\":\"2026-12-11T15:25:00Z\"},\"seven_day\":{\"utilization\":0.64,\"resets_at\":\"2026-12-15T08:00:00Z\"}}";
+                    AiProviderSnapshot cl = AiQuotaMonitorService.ParseAnthropicUsageJson(claudeJson, nowUtc);
+                    Assert(cl != null && Math.Abs(cl.FiveHourPercent - 38.0) < 0.2 && Math.Abs(cl.SevenDayPercent - 64.0) < 0.2,
+                        "Claude usage JSON parse failed");
+                    Assert(cl.FiveHourResetUtc.HasValue && Math.Abs((cl.FiveHourResetUtc.Value - nowUtc).TotalMinutes - 205.0) < 1.0,
+                        "Claude 5h reset time mismatch");
+
+                    // 2) OpenAI ChatGPT / Codex WHAM JSON + local Codex session JSONL rate_limits
+                    string cgJson = "{\"plan_type\":\"plus\",\"rate_limit\":{\"primary_window\":{\"limit_window_seconds\":18000,\"used_percent\":24,\"reset_after_seconds\":7200},\"secondary_window\":{\"limit_window_seconds\":604800,\"used_percent\":51,\"reset_after_seconds\":345600}}}";
+                    AiProviderSnapshot cg = AiQuotaMonitorService.ParseChatGptUsageJson(cgJson, nowUtc);
+                    Assert(cg != null && Math.Abs(cg.FiveHourPercent - 24.0) < 0.2 && Math.Abs(cg.SevenDayPercent - 51.0) < 0.2,
+                        "ChatGPT WHAM JSON parse failed");
+                    string codexLine = "{\"type\":\"event_msg\",\"payload\":{\"rate_limits\":{\"primary\":{\"used_percent\":42.5,\"reset_after_seconds\":5400},\"secondary\":{\"used_percent\":77.0,\"reset_after_seconds\":259200}}}}";
+                    AiProviderSnapshot cgLog = AiQuotaMonitorService.ParseCodexSessionRateLimitJson(codexLine, nowUtc);
+                    Assert(cgLog != null && cgLog.SourceKind == "local_log" && Math.Abs(cgLog.FiveHourPercent - 42.5) < 0.2 && Math.Abs(cgLog.SevenDayPercent - 77.0) < 0.2,
+                        "Codex local JSONL rate_limits parse failed");
+
+                    // 3) Gemini quota bucket JSON parsing (remainingFraction -> used %)
+                    string gmJson = "{\"buckets\":[{\"modelId\":\"gemini-2.5-pro\",\"remainingFraction\":0.72,\"resetTime\":\"2026-12-11T16:30:00Z\"},{\"modelId\":\"gemini-weekly\",\"remainingFraction\":0.55,\"resetTime\":\"2026-12-16T12:00:00Z\"}]}";
+                    AiProviderSnapshot gm = AiQuotaMonitorService.ParseGeminiQuotaJson(gmJson, nowUtc);
+                    Assert(gm != null && Math.Abs(gm.FiveHourPercent - 28.0) < 0.2 && Math.Abs(gm.SevenDayPercent - 45.0) < 0.2,
+                        "Gemini bucket JSON parse failed");
+
+                    // 4) Manual calibration + expired rolling window auto-reset + countdown formatting
+                    AiProviderCalibration cal = AiProviderCalibration.CreateDefault(AiQuotaMonitorService.KeyClaude);
+                    cal.UseManualOverride = true;
+                    cal.FiveHourPercent = 82.0;
+                    cal.FiveHourResetIsoUtc = nowUtc.AddMinutes(-5).ToString("o"); // already expired!
+                    cal.SevenDayPercent = 48.0;
+                    cal.SevenDayResetIsoUtc = nowUtc.AddHours(50).ToString("o");
+                    AiProviderSnapshot eff = AiQuotaMonitorService.ApplyManualAndRollover(null, cal, nowUtc);
+                    Assert(eff.FiveHourPercent == 0.0 && !eff.FiveHourResetUtc.HasValue, "expired 5h window must auto-reset to 0%");
+                    Assert(Math.Abs(eff.SevenDayPercent - 48.0) < 0.2 && eff.SevenDayResetUtc.HasValue, "active 7d window must remain active");
+
+                    string fmt5 = AiQuotaMonitorService.FormatResetSummary(nowUtc.AddMinutes(135), nowUtc, true);
+                    Assert(fmt5.StartsWith("02:15:00"), "5h countdown format unexpected: " + fmt5);
+                    string fmt7 = AiQuotaMonitorService.FormatResetSummary(nowUtc.AddHours(50), nowUtc, true);
+                    Assert(fmt7.Contains("2天2时"), "7d countdown format unexpected: " + fmt7);
+
+                    // 5) AiQuotaWidgetSettings round-trip save/load persistence
+                    GlassDeskConfig acfg = GlassDeskConfig.CreateDefault();
+                    acfg.AiQuotaWidget.Enabled = false;
+                    acfg.AiQuotaWidget.CompactMode = true;
+                    acfg.AiQuotaWidget.CornerRadius = 18.0;
+                    acfg.AiQuotaWidget.RefreshIntervalMinutes = 5;
+                    acfg.AiQuotaWidget.Calibrations.Add(cal);
+                    string err;
+                    Assert(AppDataStore.TrySave(acfg, out err), "AiQuota config save failed: " + err);
+                    GlassDeskConfig aloaded = AppDataStore.Load();
+                    Assert(aloaded.AiQuotaWidget != null && !aloaded.AiQuotaWidget.Enabled && aloaded.AiQuotaWidget.CompactMode && Math.Abs(aloaded.AiQuotaWidget.CornerRadius - 18.0) < 0.1 && aloaded.AiQuotaWidget.RefreshIntervalMinutes == 5,
+                        "AiQuota config failed round-trip");
+                    Assert(aloaded.AiQuotaWidget.FindCalibration(AiQuotaMonitorService.KeyClaude) != null, "AiQuota calibration missing after load");
+                });
             }
             finally
             {

@@ -417,7 +417,7 @@ namespace GlassDesk
 
         private IntPtr _hwnd;
         private HwndSource _hwndSource;
-        private Border _outerBorder;
+        private GlassWidgetChrome _chrome;
         private Border _beatDot;
         private TextBlock _titleLabel;
         private TextBlock _statusBadge;
@@ -464,8 +464,13 @@ namespace GlassDesk
             };
             IsVisibleChanged += delegate
             {
+                if (_chrome != null) _chrome.OnVisibilityChanged(IsVisible);
                 SyncAudioAndRenderLoop();
+                if (IsVisible) ApplyTheme();
             };
+            LocationChanged += delegate { if (_chrome != null && !_isDragging) _chrome.SyncPositionOnly(this); };
+            MouseMove += delegate(object s, MouseEventArgs ev) { if (_chrome != null) _chrome.OnMouseMove(ev.GetPosition(this)); };
+            MouseLeave += delegate { if (_chrome != null) _chrome.OnMouseLeave(); };
             Closing += delegate(object s, System.ComponentModel.CancelEventArgs ev)
             {
                 if (!_allowClose)
@@ -485,15 +490,7 @@ namespace GlassDesk
 
         private void BuildUi()
         {
-            _outerBorder = new Border
-            {
-                CornerRadius = new CornerRadius(16),
-                BorderThickness = new Thickness(1.1),
-                Padding = new Thickness(12, 9, 12, 8),
-                SnapsToDevicePixels = true
-            };
-
-            Grid root = new Grid();
+            Grid root = new Grid { Margin = new Thickness(12, 9, 12, 8) };
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
@@ -562,8 +559,8 @@ namespace GlassDesk
             Grid.SetRow(_spectrumCanvas, 1);
             root.Children.Add(_spectrumCanvas);
 
-            _outerBorder.Child = root;
-            Content = _outerBorder;
+            _chrome = new GlassWidgetChrome(root, 16.0);
+            Content = _chrome.OuterBorder;
 
             MouseLeftButtonDown += OnWindowMouseLeftButtonDown;
             MouseRightButtonUp += OnWindowRightClick;
@@ -699,6 +696,7 @@ namespace GlassDesk
             _isDragging = true;
             try
             {
+                if (_chrome != null) _chrome.HideDecor();
                 if (_hwnd != IntPtr.Zero) NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_DISABLED, 0x00000000, false, NativeMethods.DWMWA_COLOR_NONE);
                 DragMove();
                 Rect wa = DisplayPositionHelper.GetWorkAreaForRectDip(Left, Top, Width, Height, this);
@@ -878,55 +876,91 @@ namespace GlassDesk
             }
         }
 
+        private ThemeSettings _previewThemeDraft = null;
+
+        private ThemeSettings ActiveTheme
+        {
+            get
+            {
+                if (_previewThemeDraft != null) return _previewThemeDraft;
+                return (_host != null && _host.Config != null && _host.Config.GlobalTheme != null)
+                    ? _host.Config.GlobalTheme
+                    : ThemeSettings.CreateDefault();
+            }
+        }
+
+        public void SetLivePreviewDraft(ThemeSettings draftTheme, bool fastDraft)
+        {
+            _previewThemeDraft = (draftTheme != null) ? draftTheme.Clone() : null;
+            ApplyTheme();
+        }
+
+        public void ClearLivePreviewDraft()
+        {
+            _previewThemeDraft = null;
+            ApplyTheme();
+        }
+
+        private double ResolveCornerRadius()
+        {
+            if (_host != null && _host.Config != null && _host.Config.Dock != null)
+            {
+                return Math.Max(0.0, Math.Min(22.0, _host.Config.Dock.CornerRadius));
+            }
+            return 16.0;
+        }
+
+        public void BeginLiveColorPreview() { if (_chrome != null) _chrome.BeginLiveColorPreview(ActiveTheme); }
+        public void UpdateLiveColorPreview(byte r, byte g, byte b, byte previewAlpha, bool isDark) { if (_chrome != null) _chrome.UpdateLiveColorPreview(this, ActiveTheme, r, g, b, previewAlpha, isDark); }
+        public void EndLiveColorPreview() { if (_chrome != null) _chrome.EndLiveColorPreview(); ApplyTheme(); }
+        public void BeginLiveBorderPreview() { if (_chrome != null) _chrome.BeginLiveBorderPreview(ActiveTheme, _hwnd); }
+        public void UpdateLiveBorderPreview(byte r, byte g, byte b) { if (_chrome != null) _chrome.UpdateLiveBorderPreview(this, ActiveTheme, r, g, b); }
+        public void EndLiveBorderPreview() { if (_chrome != null) _chrome.EndLiveBorderPreview(); ApplyTheme(); }
+
         public void ApplyTheme()
         {
-            ThemeSettings active = (_host != null && _host.Config != null && _host.Config.GlobalTheme != null)
-                ? _host.Config.GlobalTheme
-                : ThemeSettings.CreateDefault();
-            ResolvedGlassStyle style = ThemeEngine.Resolve(active);
-            bool btth = FestivalEngine.IsBtthActive();
+            if (_chrome == null) return;
+            ThemeSettings active = ActiveTheme;
+            bool isStarry, isStarryDay, btth;
+            ResolvedGlassStyle style = _chrome.ApplyTheme(
+                this, _hwnd, active, _cfg.PinToDesktop, ResolveCornerRadius(),
+                _isDragging, true, false,
+                out isStarry, out isStarryDay, out btth);
 
-            // Rich dark smoked translucent glass maximizes neon glow pop while blending seamlessly with GlassDesk!
-            byte r = btth ? (byte)14 : (byte)Math.Min(36, (int)(style.R * 0.25 + 10));
-            byte g = btth ? (byte)16 : (byte)Math.Min(40, (int)(style.G * 0.25 + 12));
-            byte b = btth ? (byte)28 : (byte)Math.Min(54, (int)(style.B * 0.30 + 20));
-            int op = Math.Max(46, Math.Min(82, ThemeEngine.GetEffectiveOpacityPercent(active) + 18));
-            byte bgA = (byte)Math.Round(op * 2.55);
-
-            _outerBorder.Background = new SolidColorBrush(MediaColor.FromArgb(bgA, r, g, b));
-            LinearGradientBrush borderGrad = new LinearGradientBrush { StartPoint = new MediaPoint(0, 0), EndPoint = new MediaPoint(1, 1) };
-            if (btth || _cfg.ColorScheme == "btth")
+            bool isDefaultNormalBorder = !isStarry && !btth
+                && string.Equals(active.BorderMode ?? "normal", "normal", StringComparison.OrdinalIgnoreCase)
+                && !ThemeEngine.IsLiquidMaterial(active);
+            if (isDefaultNormalBorder)
             {
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 36, 224, 255), 0.0));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 240, 196, 104), 0.50));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 255, 78, 42), 1.0));
+                LinearGradientBrush borderGrad = new LinearGradientBrush { StartPoint = new MediaPoint(0, 0), EndPoint = new MediaPoint(1, 1) };
+                if (_cfg.ColorScheme == "btth")
+                {
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 36, 224, 255), 0.0));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 240, 196, 104), 0.50));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 255, 78, 42), 1.0));
+                }
+                else if (_cfg.ColorScheme == "aurora")
+                {
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 36, 255, 186), 0.0));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(180, 56, 198, 255), 0.52));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 198, 128, 255), 1.0));
+                }
+                else
+                {
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 32, 238, 255), 0.0));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(165, 162, 92, 255), 0.52));
+                    borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 255, 68, 212), 1.0));
+                }
+                borderGrad.Freeze();
+                _chrome.OuterBorder.BorderBrush = borderGrad;
+                _chrome.OuterBorder.BorderThickness = new Thickness(1.1);
             }
-            else if (_cfg.ColorScheme == "aurora")
-            {
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 36, 255, 186), 0.0));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(180, 56, 198, 255), 0.52));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(195, 198, 128, 255), 1.0));
-            }
-            else
-            {
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 32, 238, 255), 0.0));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(165, 162, 92, 255), 0.52));
-                borderGrad.GradientStops.Add(new GradientStop(MediaColor.FromArgb(185, 255, 68, 212), 1.0));
-            }
-            borderGrad.Freeze();
-            _outerBorder.BorderBrush = borderGrad;
 
             if (_spectrumCanvas != null)
             {
                 SolidColorBrush accBrush = style.AccentSolidBrush as SolidColorBrush;
                 MediaColor accentCol = (accBrush != null) ? accBrush.Color : MediaColor.FromRgb(style.R, style.G, style.B);
                 _spectrumCanvas.SetVisualStyle(_cfg.VisualMode, _cfg.ColorScheme, true, accentCol);
-            }
-
-            if (_hwnd != IntPtr.Zero && !_isDragging)
-            {
-                uint abgr = ((uint)bgA << 24) | ((uint)b << 16) | ((uint)g << 8) | (uint)r;
-                NativeMethods.ApplyBlurEffect(_hwnd, NativeMethods.AccentState.ACCENT_ENABLE_BLURBEHIND, abgr, true, NativeMethods.DWMWA_COLOR_NONE);
             }
         }
 
@@ -961,6 +995,7 @@ namespace GlassDesk
             double dt;
             if (!RenderPerformance.ShouldRenderFrame(now, ref _lastFrameSec, out dt)) return;
 
+            if (_chrome != null) _chrome.Tick(dt, now, IsMouseOver);
             _audio.SampleVisualBands(dt, _bands, _peaks);
             if (_spectrumCanvas != null)
             {
@@ -1018,6 +1053,7 @@ namespace GlassDesk
             _allowClose = true;
             if (_renderingHooked) { FrameClock.Release(this); _renderingHooked = false; }
             if (_zOrderTimer != null) { _zOrderTimer.Stop(); _zOrderTimer = null; }
+            if (_chrome != null) _chrome.Dispose();
             _audio.Dispose();
             try { Close(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "MusicWidgetWindow"); }
         }
