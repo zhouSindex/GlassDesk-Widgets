@@ -1113,4 +1113,8 @@ wn_v230_2_d	Toggle with one click between displaying all accounts side-by-side o
 wn_v230_3_t	100% Honest Remaining-Quota Reporting
 wn_v230_3_d	Energy bars display true remaining quota (%) with zero guessed numbers; unlinked slots cleanly show --% until signed in or manually calibrated.
 wn_v230_4_t	Gemini Live Sync Upgraded to Official Antigravity CLI (agy)
-wn_v230_4_d	Migrated personal Gemini sync & one-click login from deprecated gemini-cli to official Antigravity CLI (agy usage --json) for exact live 5-hour & 7-day remaining quotas, plus clear inline connection diagnostics.
+wn_v230_4_d	Migrated personal Gemini sync & one-click login from deprecated gemini-cli to official Antigravity CLI (agy usage --json) with email-matched multi-account snapshot caching so exhausted (0%) inactive accounts keep ticking down to their exact reset time.
+aiq_src_cached	Cached
+aiq_mgr_prof_agy_bound	Bound Google account: {0} (Antigravity CLI agy · retains reset countdown)
+aiq_mgr_prof_agy_unbound	Not bound to a Google email yet (syncs via official Antigravity CLI agy)
+aiq_mgr_agy_switch_confirm	Google Antigravity shares one local login session across Desktop App & CLI, so signing into this secondary Google account will temporarily switch Antigravity to it.\n\nOnce synced, GlassDesk binds this slot to its email and remembers its exact remaining quota (including 0%) & reset countdown even after you switch back to your main account.\n\n(Prefer not to switch right now? Click No and enable Manual Timer below — supports '3d 21h' or '12-15 05:18'.)\n\nContinue switching Antigravity login to sync this slot?

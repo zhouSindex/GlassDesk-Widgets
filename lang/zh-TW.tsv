@@ -1113,4 +1113,8 @@ wn_v230_2_d	右上角一鍵在「全部帳號平鋪同顯」與「同平台小�
 wn_v230_3_t	100% 真實餘量能量條顯示
 wn_v230_3_d	能量條直覺顯示剩餘可用百分比與精確本地恢復倒數，杜絕任何猜測數值，未登入帳號誠實顯示 --% 未連線。
 wn_v230_4_t	Gemini 即時餘量升級為官方 Antigravity CLI (agy) 直連
-wn_v230_4_d	適配 Google 停用舊版 gemini-cli 個人介面後的最新通道：一鍵安裝/登入官方 agy 並即時同步準確的 5 小時與 7 天剩餘餘量及恢復倒數，並在帳號管理器直接顯示連線診斷。
+wn_v230_4_d	適配 Google 停用舊版 gemini-cli 個人介面後的最新通道：一鍵安裝/登入官方 agy 並即時同步準確的 5 小時與 7 天剩餘餘量及恢復倒數，同時支援多 Google 帳號依信箱自動識別並保留非活躍號（含 0% 耗盡號）的恢復倒數。
+aiq_src_cached	已紀錄
+aiq_mgr_prof_agy_bound	已綁定 Google 帳號：{0}（Antigravity CLI agy · 切換後自動保留倒數）
+aiq_mgr_prof_agy_unbound	尚未綁定 Google 帳號（透過官方 Antigravity CLI agy 依信箱同步）
+aiq_mgr_agy_switch_confirm	Google Antigravity 在本機共用同一個登入工作階段，切換登入會暫時將桌面版 Antigravity 切換到該副號。\n\n同步完成後 GlassDesk 會自動依信箱記住該副號的真實餘量（含 0%）與精確恢復時間，之後切回主號仍會在桌面持續倒數直至恢復。\n\n（如果現在不想切換桌面版帳號，可點「否」後直接在下方勾選手動計時輸入恢復時間，支援如 3天21時 或 12-15 05:18）。\n\n是否繼續切換登入並同步此副號？

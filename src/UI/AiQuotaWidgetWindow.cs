@@ -1185,6 +1185,16 @@ namespace GlassDesk
                     }
                 }
                 catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
+            }, delegate
+            {
+                try
+                {
+                    if (Dispatcher != null && _host != null)
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate { AppDataStore.SaveDeferred(_host.Config, 400); }));
+                    }
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
             });
         }
 
@@ -1288,6 +1298,7 @@ namespace GlassDesk
                 string srcTxt;
                 MediaColor badgeColor;
                 if (s.SourceKind == "live_api") { srcTxt = L.T("aiq_src_api"); badgeColor = MediaColor.FromRgb(42, 226, 174); }
+                else if (s.SourceKind == "cached_snapshot") { srcTxt = L.T("aiq_src_cached"); badgeColor = MediaColor.FromRgb(124, 196, 255); }
                 else if (s.SourceKind == "local_log") { srcTxt = L.T("aiq_src_log"); badgeColor = MediaColor.FromRgb(94, 194, 255); }
                 else if (s.SourceKind == "manual") { srcTxt = L.T("aiq_src_manual"); badgeColor = MediaColor.FromRgb(255, 198, 92); }
                 else { srcTxt = L.T("aiq_src_unlinked"); badgeColor = MediaColor.FromRgb(166, 176, 196); }
@@ -1563,11 +1574,17 @@ namespace GlassDesk
 
                 AiProviderSnapshot cachedSnap = _service.GetCachedSnapshot(currentAcc.Id);
                 bool liveOk = (cachedSnap != null && (cachedSnap.SourceKind == "live_api" || cachedSnap.SourceKind == "local_log"));
-                bool hasCred = liveOk || AiQuotaMonitorService.HasCredentialsForAccount(currentAcc);
+                bool cachedOk = (cachedSnap != null && cachedSnap.SourceKind == "cached_snapshot") || currentAcc.HasCachedSnapshot;
+                bool hasCred = liveOk || cachedOk || AiQuotaMonitorService.HasCredentialsForAccount(currentAcc);
                 if (liveOk && cachedSnap != null && !string.IsNullOrEmpty(cachedSnap.DetailNote))
                 {
                     credStatusTxt.Text = cachedSnap.DetailNote;
                     credStatusTxt.Foreground = new SolidColorBrush(MediaColor.FromRgb(74, 232, 174));
+                }
+                else if (cachedOk && cachedSnap != null && !string.IsNullOrEmpty(cachedSnap.DetailNote))
+                {
+                    credStatusTxt.Text = cachedSnap.DetailNote;
+                    credStatusTxt.Foreground = new SolidColorBrush(MediaColor.FromRgb(124, 206, 255));
                 }
                 else if (cachedSnap != null && !string.IsNullOrEmpty(cachedSnap.DetailNote) && cachedSnap.SourceKind == "unlinked")
                 {
@@ -1579,9 +1596,19 @@ namespace GlassDesk
                     credStatusTxt.Text = hasCred ? L.T("aiq_mgr_cred_ok") : L.T("aiq_mgr_cred_missing");
                     credStatusTxt.Foreground = new SolidColorBrush(hasCred ? MediaColor.FromRgb(74, 232, 174) : MediaColor.FromRgb(255, 206, 112));
                 }
-                profPathTxt.Text = currentAcc.IsDefaultProfile
-                    ? L.T("aiq_mgr_prof_default")
-                    : L.F("aiq_mgr_prof_isolated", currentAcc.ProfileDir);
+
+                if (string.Equals(currentAcc.ProviderKey, AiQuotaMonitorService.KeyGemini, StringComparison.OrdinalIgnoreCase))
+                {
+                    profPathTxt.Text = !string.IsNullOrEmpty(currentAcc.BoundEmail)
+                        ? L.F("aiq_mgr_prof_agy_bound", currentAcc.BoundEmail)
+                        : L.T("aiq_mgr_prof_agy_unbound");
+                }
+                else
+                {
+                    profPathTxt.Text = currentAcc.IsDefaultProfile
+                        ? L.T("aiq_mgr_prof_default")
+                        : L.F("aiq_mgr_prof_isolated", currentAcc.ProfileDir);
+                }
                 btnDelete.IsEnabled = (_cfg.Accounts.Count > 1);
 
                 DateTime nowUtc = DateTime.UtcNow;
@@ -1609,8 +1636,8 @@ namespace GlassDesk
                     if (string.Equals(a.Id, selectId, StringComparison.OrdinalIgnoreCase)) selIdx = i;
                     MediaColor bc = GetBrandColor(a.ProviderKey);
                     AiProviderSnapshot rowSnap = _service.GetCachedSnapshot(a.Id);
-                    bool rowLive = (rowSnap != null && (rowSnap.SourceKind == "live_api" || rowSnap.SourceKind == "local_log"));
-                    bool linked = a.UseManualOverride || rowLive || AiQuotaMonitorService.HasCredentialsForAccount(a);
+                    bool rowLive = (rowSnap != null && (rowSnap.SourceKind == "live_api" || rowSnap.SourceKind == "local_log" || rowSnap.SourceKind == "cached_snapshot"));
+                    bool linked = a.UseManualOverride || a.HasCachedSnapshot || rowLive || AiQuotaMonitorService.HasCredentialsForAccount(a);
 
                     StackPanel rowSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 3, 2, 3) };
                     rowSp.Children.Add(new Border
@@ -1713,10 +1740,19 @@ namespace GlassDesk
                 if (currentAcc == null) return;
                 saveCurrentForm();
                 AiQuotaAccountConfig target = currentAcc;
+                if (string.Equals(target.ProviderKey, AiQuotaMonitorService.KeyGemini, StringComparison.OrdinalIgnoreCase) && !target.IsDefaultProfile)
+                {
+                    MessageBoxResult confirm = MessageBox.Show(
+                        L.T("aiq_mgr_agy_switch_confirm"),
+                        L.T("aiq_mgr_title"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (confirm != MessageBoxResult.Yes) return;
+                }
                 string err;
                 bool ok = AiQuotaMonitorService.LaunchOfficialAccountLogin(target, delegate
                 {
-                    _service.RefreshSingleAccountAsync(target, delegate
+                    _service.RefreshSingleAccountAsync(target, _cfg, true, delegate
                     {
                         try
                         {
@@ -1725,6 +1761,13 @@ namespace GlassDesk
                                 RefreshUiFromSnapshots(DateTime.UtcNow);
                                 if (dlg.IsVisible) { repopulateList(target.Id); loadSelectedIntoForm(); }
                             }));
+                        }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
+                    }, delegate
+                    {
+                        try
+                        {
+                            if (_host != null) Dispatcher.BeginInvoke(new Action(delegate { AppDataStore.SaveDeferred(_host.Config, 300); }));
                         }
                         catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
                     });
@@ -1740,7 +1783,7 @@ namespace GlassDesk
                 if (currentAcc == null) return;
                 saveCurrentForm();
                 AiQuotaAccountConfig target = currentAcc;
-                _service.RefreshSingleAccountAsync(target, delegate
+                _service.RefreshSingleAccountAsync(target, _cfg, false, delegate
                 {
                     try
                     {
@@ -1749,6 +1792,13 @@ namespace GlassDesk
                             RefreshUiFromSnapshots(DateTime.UtcNow);
                             if (dlg.IsVisible) { repopulateList(target.Id); loadSelectedIntoForm(); }
                         }));
+                    }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
+                }, delegate
+                {
+                    try
+                    {
+                        if (_host != null) Dispatcher.BeginInvoke(new Action(delegate { AppDataStore.SaveDeferred(_host.Config, 300); }));
                     }
                     catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
                 });

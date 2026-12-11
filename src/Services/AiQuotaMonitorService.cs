@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace GlassDesk
@@ -124,7 +125,9 @@ namespace GlassDesk
                     AiProviderSnapshot live;
                     if (!_snapshotsByAccountId.TryGetValue(acc.Id, out live))
                     {
-                        live = CreateEmpty(acc.Id, acc.Label, acc.ProviderKey);
+                        live = acc.HasCachedSnapshot
+                            ? BuildCachedSnapshot(acc, nowUtc)
+                            : CreateEmpty(acc.Id, acc.Label, acc.ProviderKey);
                     }
                     list.Add(ApplyAccountManualAndRollover(live, acc, nowUtc));
                 }
@@ -196,7 +199,62 @@ namespace GlassDesk
             return ApplyAccountManualAndRollover(liveSnap, tempAcc, nowUtc);
         }
 
+        public static AiProviderSnapshot BuildCachedSnapshot(AiQuotaAccountConfig acc, DateTime nowUtc)
+        {
+            if (acc == null || !acc.HasCachedSnapshot) return null;
+            AiProviderSnapshot s = CreateEmpty(acc.Id, acc.Label, acc.ProviderKey);
+            s.SourceKind = "cached_snapshot";
+            s.PlanLabel = !string.IsNullOrEmpty(acc.CachedPlanLabel) ? acc.CachedPlanLabel : "Antigravity";
+            s.FiveHourPercent = acc.CachedFiveHourPercent;
+            s.FiveHourResetUtc = ParseIsoUtc(acc.CachedFiveHourResetIsoUtc);
+            s.SevenDayPercent = acc.CachedSevenDayPercent;
+            s.SevenDayResetUtc = ParseIsoUtc(acc.CachedSevenDayResetIsoUtc);
+            s.LastUpdatedUtc = ParseIsoUtc(acc.CachedSyncedIsoUtc) ?? nowUtc;
+            string who = !string.IsNullOrEmpty(acc.BoundEmail) ? (" (" + acc.BoundEmail + ")") : "";
+            s.DetailNote = "已保留上次官方同步快照" + who + "，正在精准倒计时至恢复；当 Antigravity 切回此账号时自动实时刷新。";
+            return s;
+        }
+
+        private static AiQuotaAccountConfig CloneWorkCopy(AiQuotaAccountConfig a)
+        {
+            return new AiQuotaAccountConfig
+            {
+                Id = a.Id,
+                ProviderKey = a.ProviderKey,
+                Label = a.Label,
+                ProfileDir = a.ProfileDir,
+                Visible = a.Visible,
+                UseManualOverride = a.UseManualOverride,
+                BoundEmail = a.BoundEmail ?? "",
+                HasCachedSnapshot = a.HasCachedSnapshot,
+                CachedFiveHourPercent = a.CachedFiveHourPercent,
+                CachedFiveHourResetIsoUtc = a.CachedFiveHourResetIsoUtc ?? "",
+                CachedSevenDayPercent = a.CachedSevenDayPercent,
+                CachedSevenDayResetIsoUtc = a.CachedSevenDayResetIsoUtc ?? "",
+                CachedSyncedIsoUtc = a.CachedSyncedIsoUtc ?? "",
+                CachedPlanLabel = a.CachedPlanLabel ?? ""
+            };
+        }
+
+        private static void CopyCacheFieldsBack(AiQuotaAccountConfig src, AiQuotaAccountConfig dst)
+        {
+            if (src == null || dst == null) return;
+            dst.BoundEmail = src.BoundEmail ?? "";
+            dst.HasCachedSnapshot = src.HasCachedSnapshot;
+            dst.CachedFiveHourPercent = src.CachedFiveHourPercent;
+            dst.CachedFiveHourResetIsoUtc = src.CachedFiveHourResetIsoUtc ?? "";
+            dst.CachedSevenDayPercent = src.CachedSevenDayPercent;
+            dst.CachedSevenDayResetIsoUtc = src.CachedSevenDayResetIsoUtc ?? "";
+            dst.CachedSyncedIsoUtc = src.CachedSyncedIsoUtc ?? "";
+            dst.CachedPlanLabel = src.CachedPlanLabel ?? "";
+        }
+
         public void RefreshAllAsync(AiQuotaWidgetSettings cfg, Action onCompleted)
+        {
+            RefreshAllAsync(cfg, onCompleted, null);
+        }
+
+        public void RefreshAllAsync(AiQuotaWidgetSettings cfg, Action onCompleted, Action onConfigMutated)
         {
             if (_isRefreshing) return;
             _isRefreshing = true;
@@ -206,34 +264,57 @@ namespace GlassDesk
 
             // Snapshot account list safely on caller thread before entering ThreadPool
             List<AiQuotaAccountConfig> workList = new List<AiQuotaAccountConfig>(cfg.Accounts.Count);
+            bool hasGemini = false;
             for (int i = 0; i < cfg.Accounts.Count; i++)
             {
                 AiQuotaAccountConfig a = cfg.Accounts[i];
                 if (a == null) continue;
-                workList.Add(new AiQuotaAccountConfig
-                {
-                    Id = a.Id,
-                    ProviderKey = a.ProviderKey,
-                    Label = a.Label,
-                    ProfileDir = a.ProfileDir,
-                    Visible = a.Visible,
-                    UseManualOverride = a.UseManualOverride
-                });
+                if (AiQuotaAccountConfig.NormalizeProviderKey(a.ProviderKey) == KeyGemini) hasGemini = true;
+                workList.Add(CloneWorkCopy(a));
             }
 
             ThreadPool.QueueUserWorkItem(delegate
             {
+                bool anyMutated = false;
                 try
                 {
                     if (autoCli)
                     {
+                        string activeAgyEmail = "";
+                        AiProviderSnapshot activeAgySnap = null;
+                        string agyPath = null;
+                        if (hasGemini)
+                        {
+                            ProbeActiveAntigravitySession(out activeAgyEmail, out activeAgySnap, out agyPath);
+                        }
+
+                        DateTime nowUtc = DateTime.UtcNow;
                         for (int i = 0; i < workList.Count; i++)
                         {
                             AiQuotaAccountConfig acc = workList[i];
-                            AiProviderSnapshot snap = ProbeAccount(acc);
+                            AiProviderSnapshot snap;
+                            if (AiQuotaAccountConfig.NormalizeProviderKey(acc.ProviderKey) == KeyGemini)
+                            {
+                                bool mutated;
+                                snap = ProbeGeminiWithSharedAgy(acc, workList, activeAgyEmail, activeAgySnap, agyPath, false, nowUtc, out mutated);
+                                if (mutated) anyMutated = true;
+                            }
+                            else
+                            {
+                                snap = ProbeAccount(acc);
+                            }
                             if (snap != null)
                             {
                                 lock (_lock) { _snapshotsByAccountId[acc.Id] = snap; }
+                            }
+                        }
+
+                        if (anyMutated && cfg != null && cfg.Accounts != null)
+                        {
+                            for (int i = 0; i < workList.Count; i++)
+                            {
+                                AiQuotaAccountConfig liveCfgAcc = cfg.FindAccountById(workList[i].Id);
+                                if (liveCfgAcc != null) CopyCacheFieldsBack(workList[i], liveCfgAcc);
                             }
                         }
                     }
@@ -245,6 +326,10 @@ namespace GlassDesk
                 finally
                 {
                     _isRefreshing = false;
+                    if (anyMutated && onConfigMutated != null)
+                    {
+                        try { onConfigMutated(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                    }
                     if (onCompleted != null)
                     {
                         try { onCompleted(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
@@ -255,21 +340,58 @@ namespace GlassDesk
 
         public void RefreshSingleAccountAsync(AiQuotaAccountConfig acc, Action onCompleted)
         {
+            RefreshSingleAccountAsync(acc, null, false, onCompleted, null);
+        }
+
+        public void RefreshSingleAccountAsync(AiQuotaAccountConfig acc, AiQuotaWidgetSettings cfg, bool allowRebind, Action onCompleted, Action onConfigMutated)
+        {
             if (acc == null) return;
-            AiQuotaAccountConfig copy = new AiQuotaAccountConfig
+            AiQuotaAccountConfig copy = CloneWorkCopy(acc);
+            List<AiQuotaAccountConfig> peerList = new List<AiQuotaAccountConfig>();
+            if (cfg != null && cfg.Accounts != null)
             {
-                Id = acc.Id,
-                ProviderKey = acc.ProviderKey,
-                Label = acc.Label,
-                ProfileDir = acc.ProfileDir,
-                Visible = acc.Visible,
-                UseManualOverride = acc.UseManualOverride
-            };
+                for (int i = 0; i < cfg.Accounts.Count; i++)
+                {
+                    if (cfg.Accounts[i] == null) continue;
+                    peerList.Add(string.Equals(cfg.Accounts[i].Id, copy.Id, StringComparison.OrdinalIgnoreCase)
+                        ? copy
+                        : CloneWorkCopy(cfg.Accounts[i]));
+                }
+            }
+            else
+            {
+                peerList.Add(copy);
+            }
+
             ThreadPool.QueueUserWorkItem(delegate
             {
+                bool mutated = false;
                 try
                 {
-                    AiProviderSnapshot snap = ProbeAccount(copy);
+                    AiProviderSnapshot snap;
+                    if (AiQuotaAccountConfig.NormalizeProviderKey(copy.ProviderKey) == KeyGemini)
+                    {
+                        string activeAgyEmail, agyPath;
+                        AiProviderSnapshot activeAgySnap;
+                        ProbeActiveAntigravitySession(out activeAgyEmail, out activeAgySnap, out agyPath);
+                        snap = ProbeGeminiWithSharedAgy(copy, peerList, activeAgyEmail, activeAgySnap, agyPath, allowRebind, DateTime.UtcNow, out mutated);
+                        if (mutated && cfg != null && cfg.Accounts != null)
+                        {
+                            for (int i = 0; i < peerList.Count; i++)
+                            {
+                                AiQuotaAccountConfig liveCfgAcc = cfg.FindAccountById(peerList[i].Id);
+                                if (liveCfgAcc != null) CopyCacheFieldsBack(peerList[i], liveCfgAcc);
+                            }
+                        }
+                        else if (mutated)
+                        {
+                            CopyCacheFieldsBack(copy, acc);
+                        }
+                    }
+                    else
+                    {
+                        snap = ProbeAccount(copy);
+                    }
                     if (snap != null)
                     {
                         lock (_lock) { _snapshotsByAccountId[copy.Id] = snap; }
@@ -278,6 +400,10 @@ namespace GlassDesk
                 catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
                 finally
                 {
+                    if (mutated && onConfigMutated != null)
+                    {
+                        try { onConfigMutated(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                    }
                     if (onCompleted != null)
                     {
                         try { onCompleted(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
@@ -295,6 +421,7 @@ namespace GlassDesk
             if (pk == KeyClaude) return !string.IsNullOrEmpty(ReadClaudeAccessToken(acc.ProfileDir));
             if (pk == KeyGemini)
             {
+                if (acc.HasCachedSnapshot || !string.IsNullOrEmpty(acc.BoundEmail)) return true;
                 if (string.IsNullOrEmpty(acc.ProfileDir) && !string.IsNullOrEmpty(FindAgyExecutable())) return true;
                 return !string.IsNullOrEmpty(ReadGeminiAccessToken(acc.ProfileDir));
             }
@@ -397,14 +524,25 @@ namespace GlassDesk
 
             // Personal Gemini accounts now use Google's official Antigravity CLI (`agy login` + `agy usage --json`)
             // because Google retired personal accounts on legacy @google/gemini-cli (UNSUPPORTED_CLIENT).
-            if (pk == KeyGemini && string.IsNullOrEmpty(safeDir))
+            // For extra Gemini slots (!empty profileDir), switch Antigravity login cleanly so GlassDesk binds
+            // that slot's Google email and caches its exact real 0%/remaining % + reset countdown!
+            if (pk == KeyGemini)
             {
+                bool isExtraSlot = !string.IsNullOrEmpty(safeDir);
                 StringBuilder gsb = new StringBuilder();
                 gsb.AppendLine("$Host.UI.RawUI.WindowTitle = 'GlassDesk · " + safeLbl + " 官方登录 (Antigravity CLI)'");
                 gsb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
                 gsb.AppendLine("Write-Host '  GlassDesk · Gemini / Antigravity 官方登录 · " + safeLbl + "' -ForegroundColor White");
-                gsb.AppendLine("Write-Host '  谷歌个人账号现由官方 Antigravity CLI (agy) 提供实时 5h/7d 额度。' -ForegroundColor Yellow");
-                gsb.AppendLine("Write-Host '  登录完成后将自动检测实时余量并同步回桌面组件。' -ForegroundColor Yellow");
+                if (isExtraSlot)
+                {
+                    gsb.AppendLine("Write-Host '  提示：Antigravity 本机共用同一登录态，将先切换登录此副号以抓取精确余量与恢复时间。' -ForegroundColor Yellow");
+                    gsb.AppendLine("Write-Host '  同步完成后 GlassDesk 会永久记住该副号的倒计时，之后您可随时切回主号！' -ForegroundColor Yellow");
+                }
+                else
+                {
+                    gsb.AppendLine("Write-Host '  谷歌个人账号现由官方 Antigravity CLI (agy) 提供实时 5h/7d 额度。' -ForegroundColor Yellow");
+                    gsb.AppendLine("Write-Host '  登录完成后将自动检测实时余量并同步回桌面组件。' -ForegroundColor Yellow");
+                }
                 gsb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
                 gsb.AppendLine("$agyExe = Join-Path $env:LOCALAPPDATA 'agy\\bin\\agy.exe'");
                 gsb.AppendLine("if (-not (Test-Path $agyExe)) {");
@@ -421,13 +559,19 @@ namespace GlassDesk
                 gsb.AppendLine("  Read-Host '按回车键关闭'");
                 gsb.AppendLine("  exit 1");
                 gsb.AppendLine("}");
+                if (isExtraSlot)
+                {
+                    gsb.AppendLine("Write-Host '正在清除当前会话以便登录副号: agy logout ...' -ForegroundColor DarkYellow");
+                    gsb.AppendLine("& $agyExe logout 2>$null | Out-Null");
+                }
                 gsb.AppendLine("Write-Host '正在启动官方浏览器授权登录: agy login ...' -ForegroundColor Cyan");
                 gsb.AppendLine("& $agyExe login");
                 gsb.AppendLine("Write-Host ''");
+                gsb.AppendLine("& $agyExe login --status");
                 gsb.AppendLine("Write-Host '正在读取当前实时余量 (agy usage):' -ForegroundColor Green");
                 gsb.AppendLine("& $agyExe usage");
                 gsb.AppendLine("Write-Host ''");
-                gsb.AppendLine("Write-Host '完成！GlassDesk 桌面组件将立即同步最新 Gemini 余量。' -ForegroundColor Green");
+                gsb.AppendLine("Write-Host '完成！GlassDesk 桌面组件将立即记录此账号余量与恢复倒计时。' -ForegroundColor Green");
                 gsb.AppendLine("Start-Sleep -Seconds 2");
                 return gsb.ToString();
             }
@@ -440,14 +584,6 @@ namespace GlassDesk
                 npmPkg = "@openai/codex";
                 loginCmd = "codex login";
                 hint = "请在弹出的浏览器中登录您的 ChatGPT 账号，授权成功后关闭此窗口即可。";
-            }
-            else if (pk == KeyGemini)
-            {
-                envVar = "GEMINI_CLI_HOME";
-                cliCmd = "gemini";
-                npmPkg = "@google/gemini-cli";
-                loginCmd = "gemini";
-                hint = "注意：谷歌已停用旧版 gemini-cli 个人额度，独立目录仅适用于企业 GCP 账号（个人账号请使用「Gemini 主号」的 Antigravity CLI 登录）。";
             }
             else
             {
@@ -647,35 +783,179 @@ namespace GlassDesk
             return snap;
         }
 
-        private static AiProviderSnapshot ProbeGemini(string accId, string accLabel, string profileDir)
+        public static string ParseAgyLoginStatusEmail(string stdout)
         {
-            AiProviderSnapshot snap = CreateEmpty(accId, accLabel, KeyGemini);
-            DateTime nowUtc = DateTime.UtcNow;
-            bool isIsolated = !string.IsNullOrEmpty(profileDir);
+            if (string.IsNullOrWhiteSpace(stdout)) return "";
+            Match m = Regex.Match(stdout, @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}");
+            return m.Success ? m.Value.Trim().ToLowerInvariant() : "";
+        }
 
-            // 1) Primary official path for personal Gemini accounts: Google Antigravity CLI (`agy usage --json`)
-            //    Only used for the default account because `agy` stores unified credentials in Windows Credential Manager.
-            string agyPath = null;
-            if (!isIsolated)
+        private static void ProbeActiveAntigravitySession(out string activeEmail, out AiProviderSnapshot activeSnap, out string agyPath)
+        {
+            activeEmail = "";
+            activeSnap = null;
+            agyPath = FindAgyExecutable();
+            if (string.IsNullOrEmpty(agyPath)) return;
+
+            string statusOut;
+            if (TryRunProcessStdout(agyPath, "login --status", 8000, out statusOut))
             {
-                agyPath = FindAgyExecutable();
-                if (!string.IsNullOrEmpty(agyPath))
+                activeEmail = ParseAgyLoginStatusEmail(statusOut);
+            }
+            string agyJson;
+            if (TryRunProcessStdout(agyPath, "usage --json", 12000, out agyJson))
+            {
+                activeSnap = ParseAgyUsageJson(agyJson, DateTime.UtcNow);
+            }
+        }
+
+        /// <summary>
+        /// Pure deterministic email-matched Antigravity multi-account resolver!
+        /// - Live-syncs the slot matching `activeEmail` (updating its BoundEmail &amp; persisted Cached* snapshot).
+        /// - Preserves persisted official snapshots (`cached_snapshot`) for inactive accounts so exhausted 0% accounts
+        ///   keep ticking down to their exact Google reset time even after switching back to another Google account!
+        /// Directly unit-testable!
+        /// </summary>
+        public static AiProviderSnapshot ResolveGeminiAccountWithAntigravity(
+            AiQuotaAccountConfig acc,
+            IList<AiQuotaAccountConfig> allAccounts,
+            string activeEmail,
+            AiProviderSnapshot activeSnap,
+            bool allowRebind,
+            DateTime nowUtc,
+            out bool configMutated)
+        {
+            configMutated = false;
+            if (acc == null) return null;
+
+            string normActive = (activeEmail ?? "").Trim().ToLowerInvariant();
+            string accBound = (acc.BoundEmail ?? "").Trim().ToLowerInvariant();
+
+            if (activeSnap != null)
+            {
+                bool shouldLiveSync = false;
+                if (allowRebind)
                 {
-                    string agyJson;
-                    if (TryRunProcessStdout(agyPath, "usage --json", 12000, out agyJson))
+                    shouldLiveSync = true;
+                }
+                else if (!string.IsNullOrEmpty(normActive))
+                {
+                    // Check if ANY Gemini slot already explicitly owns normActive
+                    string ownerId = "";
+                    if (allAccounts != null)
                     {
-                        AiProviderSnapshot fromAgy = ParseAgyUsageJson(agyJson, nowUtc);
-                        if (fromAgy != null)
+                        for (int i = 0; i < allAccounts.Count; i++)
                         {
-                            fromAgy.AccountId = accId;
-                            fromAgy.AccountLabel = accLabel;
-                            return fromAgy;
+                            AiQuotaAccountConfig p = allAccounts[i];
+                            if (p == null || AiQuotaAccountConfig.NormalizeProviderKey(p.ProviderKey) != KeyGemini) continue;
+                            if (string.Equals((p.BoundEmail ?? "").Trim(), normActive, StringComparison.OrdinalIgnoreCase))
+                            {
+                                ownerId = p.Id;
+                                break;
+                            }
                         }
                     }
+
+                    if (!string.IsNullOrEmpty(ownerId))
+                    {
+                        shouldLiveSync = string.Equals(acc.Id, ownerId, StringComparison.OrdinalIgnoreCase);
+                    }
+                    else if (string.IsNullOrEmpty(accBound))
+                    {
+                        // Nobody owns normActive yet: let the first unbound default Gemini slot claim it first,
+                        // otherwise the first unbound Gemini slot.
+                        string claimId = "";
+                        if (allAccounts != null)
+                        {
+                            for (int i = 0; i < allAccounts.Count; i++)
+                            {
+                                AiQuotaAccountConfig p = allAccounts[i];
+                                if (p == null || AiQuotaAccountConfig.NormalizeProviderKey(p.ProviderKey) != KeyGemini) continue;
+                                if (string.IsNullOrEmpty((p.BoundEmail ?? "").Trim()) && p.IsDefaultProfile) { claimId = p.Id; break; }
+                            }
+                            if (string.IsNullOrEmpty(claimId))
+                            {
+                                for (int i = 0; i < allAccounts.Count; i++)
+                                {
+                                    AiQuotaAccountConfig p = allAccounts[i];
+                                    if (p == null || AiQuotaAccountConfig.NormalizeProviderKey(p.ProviderKey) != KeyGemini) continue;
+                                    if (string.IsNullOrEmpty((p.BoundEmail ?? "").Trim())) { claimId = p.Id; break; }
+                                }
+                            }
+                        }
+                        shouldLiveSync = string.IsNullOrEmpty(claimId) || string.Equals(acc.Id, claimId, StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+                else if (acc.IsDefaultProfile)
+                {
+                    // If `agy login --status` returned no email string, default Gemini slot still gets live agy usage
+                    shouldLiveSync = true;
+                }
+
+                if (shouldLiveSync)
+                {
+                    if (!string.IsNullOrEmpty(normActive))
+                    {
+                        // Ensure no duplicate BoundEmail stays on a sibling Gemini slot after an explicit rebind
+                        if (allowRebind && allAccounts != null)
+                        {
+                            for (int i = 0; i < allAccounts.Count; i++)
+                            {
+                                AiQuotaAccountConfig p = allAccounts[i];
+                                if (p == null || string.Equals(p.Id, acc.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                                if (AiQuotaAccountConfig.NormalizeProviderKey(p.ProviderKey) == KeyGemini
+                                    && string.Equals((p.BoundEmail ?? "").Trim(), normActive, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    p.BoundEmail = "";
+                                }
+                            }
+                        }
+                        acc.BoundEmail = normActive;
+                    }
+                    acc.HasCachedSnapshot = true;
+                    acc.CachedFiveHourPercent = activeSnap.FiveHourPercent;
+                    acc.CachedFiveHourResetIsoUtc = activeSnap.FiveHourResetUtc.HasValue
+                        ? activeSnap.FiveHourResetUtc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
+                    acc.CachedSevenDayPercent = activeSnap.SevenDayPercent;
+                    acc.CachedSevenDayResetIsoUtc = activeSnap.SevenDayResetUtc.HasValue
+                        ? activeSnap.SevenDayResetUtc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
+                    acc.CachedSyncedIsoUtc = nowUtc.ToString("o", CultureInfo.InvariantCulture);
+                    acc.CachedPlanLabel = string.IsNullOrEmpty(activeSnap.PlanLabel) ? "Antigravity" : activeSnap.PlanLabel;
+                    configMutated = true;
+
+                    AiProviderSnapshot liveCopy = activeSnap.Clone();
+                    liveCopy.AccountId = acc.Id;
+                    liveCopy.AccountLabel = acc.Label ?? "";
+                    liveCopy.DetailNote = "已通过 Antigravity CLI 实时同步" + (!string.IsNullOrEmpty(normActive) ? (" (" + normActive + ")") : "") + "。";
+                    return liveCopy;
                 }
             }
 
-            // 2) Secondary enterprise/GCP path: Gemini CLI OAuth -> loadCodeAssist (project) -> retrieveUserQuota({"project":...})
+            // Inactive account with a previously recorded official Antigravity snapshot -> keep counting down!
+            if (acc.HasCachedSnapshot)
+            {
+                return BuildCachedSnapshot(acc, nowUtc);
+            }
+            return null;
+        }
+
+        private static AiProviderSnapshot ProbeGeminiWithSharedAgy(
+            AiQuotaAccountConfig acc,
+            IList<AiQuotaAccountConfig> allAccounts,
+            string activeEmail,
+            AiProviderSnapshot activeSnap,
+            string agyPath,
+            bool allowRebind,
+            DateTime nowUtc,
+            out bool configMutated)
+        {
+            AiProviderSnapshot fromAgy = ResolveGeminiAccountWithAntigravity(acc, allAccounts, activeEmail, activeSnap, allowRebind, nowUtc, out configMutated);
+            if (fromAgy != null) return fromAgy;
+
+            // Fallback: enterprise/GCP Gemini CLI OAuth -> loadCodeAssist -> retrieveUserQuota({"project":...})
+            AiProviderSnapshot snap = CreateEmpty(acc.Id, acc.Label, KeyGemini);
+            string profileDir = acc.ProfileDir ?? "";
+            bool isIsolated = !string.IsNullOrEmpty(profileDir);
             string token = ReadGeminiAccessToken(profileDir);
             string ineligibleReason = "";
             if (!string.IsNullOrEmpty(token))
@@ -706,8 +986,8 @@ namespace GlassDesk
                         AiProviderSnapshot parsed = ParseGeminiQuotaJson(body, nowUtc);
                         if (parsed != null)
                         {
-                            parsed.AccountId = accId;
-                            parsed.AccountLabel = accLabel;
+                            parsed.AccountId = acc.Id;
+                            parsed.AccountLabel = acc.Label ?? "";
                             parsed.DetailNote = isIsolated
                                 ? "已通过独立隔离账号直连 Gemini 企业额度接口。"
                                 : "已通过本机 Gemini CLI 企业项目直连官方额度接口。";
@@ -717,9 +997,9 @@ namespace GlassDesk
                 }
             }
 
-            if (isIsolated)
+            if (!string.IsNullOrEmpty(activeEmail) && isIsolated)
             {
-                snap.DetailNote = "Antigravity 个人账号由系统凭据库统一管理，主号已支持实时直连；独立副号如需追踪多个 Google 账号请勾选手动计时（企业 GCP 账号支持目录隔离）。";
+                snap.DetailNote = "当前本机 Antigravity 登录的是 " + activeEmail + "。点击「一键官方登录」切到此副号同步一次即可永久记下它的余量（含 0%）与精确恢复倒计时，切回主号后仍会持续倒计时；也可直接在下方勾选手动计时。";
             }
             else if (ineligibleReason.IndexOf("UNSUPPORTED_CLIENT", StringComparison.OrdinalIgnoreCase) >= 0)
             {
@@ -734,6 +1014,24 @@ namespace GlassDesk
                 snap.DetailNote = "未连接：双击卡片点击「一键官方登录」自动安装并登录 Antigravity CLI (agy) 即可实时同步 Gemini 余量。";
             }
             return snap;
+        }
+
+        private static AiProviderSnapshot ProbeGemini(string accId, string accLabel, string profileDir)
+        {
+            AiQuotaAccountConfig temp = new AiQuotaAccountConfig
+            {
+                Id = accId ?? "default-gemini",
+                ProviderKey = KeyGemini,
+                Label = accLabel ?? "",
+                ProfileDir = profileDir ?? ""
+            };
+            string activeEmail, agyPath;
+            AiProviderSnapshot activeSnap;
+            ProbeActiveAntigravitySession(out activeEmail, out activeSnap, out agyPath);
+            bool mutated;
+            List<AiQuotaAccountConfig> single = new List<AiQuotaAccountConfig>();
+            single.Add(temp);
+            return ProbeGeminiWithSharedAgy(temp, single, activeEmail, activeSnap, agyPath, false, DateTime.UtcNow, out mutated);
         }
 
         private static string EscapeJsonString(string s)
@@ -1196,12 +1494,26 @@ namespace GlassDesk
             {
                 Dictionary<string, object> b = buckets[i] as Dictionary<string, object>;
                 if (b == null) continue;
-                double rem = GetDouble(b, "remaining_fraction", GetDouble(b, "remainingFraction", -1.0));
-                if (rem < 0.0) continue;
-                double usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, (1.0 - rem) * 100.0)), 1);
 
                 DateTime? rt = ParseIsoUtc(GetStr(b, "reset_time") ?? GetStr(b, "resetTime"));
                 if (rt.HasValue && rt.Value.Year <= 1971) rt = null; // Ignore untouched 1970-01-01 epoch sentinel
+
+                double rem = GetDouble(b, "remaining_fraction", GetDouble(b, "remainingFraction", -1.0));
+                if (rem < 0.0)
+                {
+                    // Go's `encoding/json` `omitempty` omits `remaining_fraction` when it equals 0.0 (exhausted bucket)!
+                    // If a real future reset_time (or exhausted description) is present, accurately treat it as 0% remaining.
+                    string bDesc = (GetStr(b, "description") ?? "").ToLowerInvariant();
+                    if (rt.HasValue || bDesc.IndexOf("exhaust", StringComparison.Ordinal) >= 0 || bDesc.IndexOf("limit", StringComparison.Ordinal) >= 0 || bDesc.IndexOf("0%", StringComparison.Ordinal) >= 0)
+                    {
+                        rem = 0.0;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                }
+                double usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, (1.0 - rem) * 100.0)), 1);
 
                 string win = (GetStr(b, "window") ?? "").ToLowerInvariant();
                 string bid = (GetStr(b, "id") ?? GetStr(b, "bucketId") ?? "").ToLowerInvariant();
@@ -1227,6 +1539,35 @@ namespace GlassDesk
                     double hrs = rt.HasValue ? (rt.Value - nowUtc).TotalHours : 5.0;
                     if (hrs > 26.0) { sevenUsed = usedPct; sevenReset = rt; }
                     else { fiveUsed = usedPct; fiveReset = rt; }
+                }
+            }
+
+            // Secondary TSV fallback from `response` string (e.g. "Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-15T13:18:00Z")
+            string respText = GetStr(root, "response");
+            if (!string.IsNullOrEmpty(respText) && (fiveUsed < 0.0 || sevenUsed < 0.0))
+            {
+                string[] tsvLines = respText.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < tsvLines.Length; i++)
+                {
+                    string[] cols = tsvLines[i].Split('\t');
+                    if (cols.Length < 3) continue;
+                    if (cols[0].IndexOf("gemini", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    string pctStr = cols[2].Trim().TrimEnd('%');
+                    double remPct;
+                    if (!double.TryParse(pctStr, NumberStyles.Float, CultureInfo.InvariantCulture, out remPct)) continue;
+                    double usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, 100.0 - remPct)), 1);
+                    DateTime? rt = (cols.Length >= 4) ? ParseIsoUtc(cols[3].Trim()) : null;
+                    if (rt.HasValue && rt.Value.Year <= 1971) rt = null;
+                    if (cols[1].IndexOf("week", StringComparison.OrdinalIgnoreCase) >= 0 && sevenUsed < 0.0)
+                    {
+                        sevenUsed = usedPct;
+                        sevenReset = rt;
+                    }
+                    else if (cols[1].IndexOf("five", StringComparison.OrdinalIgnoreCase) >= 0 && fiveUsed < 0.0)
+                    {
+                        fiveUsed = usedPct;
+                        fiveReset = rt;
+                    }
                 }
             }
 
@@ -1328,6 +1669,43 @@ namespace GlassDesk
         {
             if (string.IsNullOrWhiteSpace(rawInput)) return null;
             string s = rawInput.Trim();
+
+            // 1) Natural duration shorthand: "3天21时", "3d 21h", "2天", "2h 30m", "45分钟"
+            Match durM = Regex.Match(s, @"^(?:(\d+(?:\.\d+)?)\s*(?:天|d|days?))?\s*(?:(\d+(?:\.\d+)?)\s*(?:小?时|h|hrs?|hours?))?\s*(?:(\d+(?:\.\d+)?)\s*(?:分|分钟|m|mins?))?$", RegexOptions.IgnoreCase);
+            if (durM.Success && (durM.Groups[1].Success || durM.Groups[2].Success || durM.Groups[3].Success))
+            {
+                double totalHrs = 0.0;
+                double v;
+                if (durM.Groups[1].Success && double.TryParse(durM.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) totalHrs += v * 24.0;
+                if (durM.Groups[2].Success && double.TryParse(durM.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) totalHrs += v;
+                if (durM.Groups[3].Success && double.TryParse(durM.Groups[3].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) totalHrs += v / 60.0;
+                if (totalHrs > 0.0)
+                {
+                    double maxHrs = isHoursUnit ? maxUnits : (maxUnits / 60.0);
+                    return nowUtc.AddHours(Math.Min(maxHrs, totalHrs));
+                }
+            }
+
+            // 2) Full or month-day date + time: "2026-12-15 05:18" or "12-15 05:18" or "12/15 05:18"
+            Match dtM = Regex.Match(s, @"^(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})\s+(\d{1,2}):(\d{2})$");
+            if (dtM.Success)
+            {
+                DateTime localNow = nowUtc.ToLocalTime();
+                int yr = dtM.Groups[1].Success ? int.Parse(dtM.Groups[1].Value, CultureInfo.InvariantCulture) : localNow.Year;
+                int mo = int.Parse(dtM.Groups[2].Value, CultureInfo.InvariantCulture);
+                int dy = int.Parse(dtM.Groups[3].Value, CultureInfo.InvariantCulture);
+                int hh = int.Parse(dtM.Groups[4].Value, CultureInfo.InvariantCulture);
+                int mm = int.Parse(dtM.Groups[5].Value, CultureInfo.InvariantCulture);
+                try
+                {
+                    DateTime cand = new DateTime(yr, mo, dy, hh, mm, 0, DateTimeKind.Local);
+                    if (!dtM.Groups[1].Success && cand <= localNow.AddMinutes(1)) cand = cand.AddYears(1);
+                    return cand.ToUniversalTime();
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+            }
+
+            // 3) Clock time: "16:30"
             int colon = s.IndexOf(':');
             if (colon > 0 && colon < s.Length - 1)
             {
@@ -1341,6 +1719,8 @@ namespace GlassDesk
                     return candidate.ToUniversalTime();
                 }
             }
+
+            // 4) Plain number (minutes for 5h window, hours for 7d window)
             double val;
             if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out val) && val > 0.0)
             {

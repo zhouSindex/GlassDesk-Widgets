@@ -462,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.3.1" && AppInfo.ShortVersion == "v2.3.1", "AppInfo version expected 2.3.1");
+                    Assert(AppInfo.Version == "2.3.2" && AppInfo.ShortVersion == "v2.3.2", "AppInfo version expected 2.3.2");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.1"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.2"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.3.0 -> 2.3.1) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.0";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "2.3.0 -> 2.3.1 must auto-pop What's New");
-
-                    // 4) Already saw 2.3.1 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.3.1 -> 2.3.2) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.1";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.1"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "2.3.1 -> 2.3.2 must auto-pop What's New");
+
+                    // 4) Already saw 2.3.2 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.2";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -934,7 +934,7 @@ namespace GlassDeskTests
                     string psGm  = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("gemini", gm2.ProfileDir, gm2.Label);
                     Assert(psGpt.Contains("$env:CODEX_HOME") && psGpt.Contains("codex login"), "ChatGPT login script missing CODEX_HOME");
                     Assert(psCl.Contains("$env:CLAUDE_CONFIG_DIR") && psCl.Contains("@anthropic-ai/claude-code"), "Claude login script missing CLAUDE_CONFIG_DIR");
-                    Assert(psGm.Contains("$env:GEMINI_CLI_HOME") && psGm.Contains("@google/gemini-cli"), "Gemini login script missing GEMINI_CLI_HOME");
+                    Assert(psGm.Contains("agyExe logout") && psGm.Contains("agyExe login"), "extra Gemini slot script must switch via official agy login");
 
                     // 3) Strict isolation check: empty isolated Codex profile must NEVER read default home credentials!
                     Directory.CreateDirectory(gpt2.ProfileDir);
@@ -989,6 +989,66 @@ namespace GlassDeskTests
                     // 4) Default personal Gemini login script now uses official Antigravity CLI (`agy login`), not deprecated gemini-cli
                     string psGemDefault = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("gemini", "", "主号");
                     Assert(psGemDefault.Contains("antigravity.google/cli/install.ps1") && psGemDefault.Contains("agyExe login"), "default Gemini script must use official agy login");
+                });
+
+                Run("H6_MultiAccountAgyEmailMatchingZeroPercentAndNaturalDates", delegate
+                {
+                    DateTime now = new DateTime(2026, 12, 11, 16, 0, 0, DateTimeKind.Utc);
+
+                    // 1) Exhausted 0% weekly bucket where Go `omitempty` omits `remaining_fraction` MUST still parse as 0% remaining + exact reset time!
+                    string exhaustedJson =
+                        "{\"status\":\"SUCCESS\",\"response\":\"Gemini Models\\tWeekly Limit Remaining\\t0%\\t2026-12-16T08:00:00Z\\nGemini Models\\tFive Hour Limit Remaining\\t0%\\t2026-12-11T21:00:00Z\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[" +
+                        "{\"name\":\"Gemini Models\",\"buckets\":[" +
+                        "{\"id\":\"gemini-weekly\",\"window\":\"weekly\",\"reset_time\":\"2026-12-16T08:00:00Z\"}," +
+                        "{\"id\":\"gemini-5h\",\"window\":\"5h\",\"reset_time\":\"2026-12-11T21:00:00Z\"}" +
+                        "]}]}}}";
+                    AiProviderSnapshot exSnap = AiQuotaMonitorService.ParseAgyUsageJson(exhaustedJson, now);
+                    Assert(exSnap != null && AiQuotaMonitorService.ComputeRemainingPercent(exSnap.SevenDayPercent) == 0.0, "0% exhausted weekly bucket must parse as 0% remaining");
+                    Assert(exSnap.SevenDayResetUtc.HasValue && exSnap.SevenDayResetUtc.Value.Day == 16 && exSnap.SevenDayResetUtc.Value.Hour == 8, "0% exhausted weekly bucket must preserve exact reset time");
+                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(exSnap.FiveHourPercent) == 0.0 && exSnap.FiveHourResetUtc.HasValue, "0% exhausted 5h bucket must preserve exact reset time");
+
+                    // 2) `agy login --status` email parser
+                    Assert(AiQuotaMonitorService.ParseAgyLoginStatusEmail("Signed in as User.One@Gmail.com (Google OAuth).") == "user.one@gmail.com", "email status parser failed");
+
+                    // 3) Multi-account email-matched binding & persistent countdown after switching accounts!
+                    AiQuotaAccountConfig acc1 = AiQuotaAccountConfig.CreateDefaultForProvider("gemini", "主号", true);
+                    AiQuotaAccountConfig acc2 = AiQuotaAccountConfig.CreateIsolatedAccount("gemini", "账号 2", Path.Combine(sandbox, "iso_agy"));
+                    List<AiQuotaAccountConfig> list = new List<AiQuotaAccountConfig> { acc1, acc2 };
+
+                    AiProviderSnapshot active1 = new AiProviderSnapshot
+                    {
+                        ProviderKey = "gemini", SourceKind = "live_api", PlanLabel = "Antigravity",
+                        FiveHourPercent = 74.0, FiveHourResetUtc = now.AddHours(1),
+                        SevenDayPercent = 90.0, SevenDayResetUtc = now.AddDays(3)
+                    };
+                    bool m1, m2;
+                    AiProviderSnapshot r1 = AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(acc1, list, "main@gmail.com", active1, false, now, out m1);
+                    AiProviderSnapshot r2 = AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(acc2, list, "main@gmail.com", active1, false, now, out m2);
+                    Assert(r1 != null && r1.SourceKind == "live_api" && acc1.BoundEmail == "main@gmail.com" && m1, "acc1 must claim main@gmail.com");
+                    Assert(r2 == null && string.IsNullOrEmpty(acc2.BoundEmail) && !m2, "acc2 must NOT steal main@gmail.com data");
+
+                    // Switch Antigravity to exhausted 2nd account -> bind acc2 and cache 0% + reset time!
+                    AiProviderSnapshot r2Synced = AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(acc2, list, "second@gmail.com", exSnap, true, now, out m2);
+                    Assert(r2Synced != null && r2Synced.SourceKind == "live_api" && acc2.BoundEmail == "second@gmail.com" && acc2.HasCachedSnapshot, "acc2 must bind second@gmail.com and cache snapshot");
+
+                    // Switch Antigravity BACK to main@gmail.com -> acc1 is live_api AND acc2 retains cached_snapshot with 0% + exact countdown!
+                    AiProviderSnapshot r1Back = AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(acc1, list, "main@gmail.com", active1, false, now, out m1);
+                    AiProviderSnapshot r2Cached = AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(acc2, list, "main@gmail.com", active1, false, now, out m2);
+                    Assert(r1Back != null && r1Back.SourceKind == "live_api", "acc1 must resume live_api");
+                    Assert(r2Cached != null && r2Cached.SourceKind == "cached_snapshot", "acc2 must retain cached_snapshot after switching back");
+                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(r2Cached.SevenDayPercent) == 0.0 && r2Cached.SevenDayResetUtc.HasValue && r2Cached.SevenDayResetUtc.Value.Day == 16, "acc2 cached 0% + reset countdown must persist");
+
+                    // Once acc2's reset time passes, rollover automatically restores it to 100% remaining!
+                    AiProviderSnapshot r2Restored = AiQuotaMonitorService.ApplyAccountManualAndRollover(r2Cached, acc2, new DateTime(2026, 12, 16, 8, 1, 0, DateTimeKind.Utc));
+                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(r2Restored.SevenDayPercent) == 100.0 && !r2Restored.SevenDayResetUtc.HasValue, "expired cached weekly reset must roll over to 100%");
+
+                    // 4) Natural manual duration & date inputs
+                    DateTime? dZh = AiQuotaMonitorService.ParseFlexibleResetInput("3天21时", true, 168.0, now);
+                    Assert(dZh.HasValue && Math.Abs((dZh.Value - now).TotalHours - 93.0) < 0.01, "expected 3天21时 == 93h");
+                    DateTime? dEn = AiQuotaMonitorService.ParseFlexibleResetInput("2d 6h", true, 168.0, now);
+                    Assert(dEn.HasValue && Math.Abs((dEn.Value - now).TotalHours - 54.0) < 0.01, "expected 2d 6h == 54h");
+                    DateTime? dDt = AiQuotaMonitorService.ParseFlexibleResetInput("2026-12-15 05:18", true, 168.0, now);
+                    Assert(dDt.HasValue && dDt.Value.ToLocalTime().Day == 15 && dDt.Value.ToLocalTime().Minute == 18, "expected yyyy-MM-dd HH:mm parse");
                 });
             }
             finally

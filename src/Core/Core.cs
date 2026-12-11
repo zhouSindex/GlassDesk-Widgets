@@ -25,18 +25,18 @@ using MediaPoint = System.Windows.Point;
 
 [assembly: System.Reflection.AssemblyTitle("GlassDesk Widgets")]
 [assembly: System.Reflection.AssemblyProduct("GlassDesk Widgets")]
-[assembly: System.Reflection.AssemblyVersion("2.3.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.3.1.0")]
+[assembly: System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.3.2.0")]
 
 namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "2.3.1";
-        public const string ShortVersion = "v2.3.1";
+        public const string Version = "2.3.2";
+        public const string ShortVersion = "v2.3.2";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/2.3.1";
+        public const string UserAgent = "GlassDesk-Widgets/2.3.2";
     }
 
     public static class AppLog
@@ -1293,6 +1293,32 @@ namespace GlassDesk
         [DataMember]
         public string SevenDayResetIsoUtc { get; set; }
 
+        // Email-matched official snapshot persistence (essential for single-session CLIs like Antigravity `agy`
+        // so inactive accounts retain their exact real 0%/remaining % and reset countdown after switching!)
+        [DataMember(EmitDefaultValue = false)]
+        public string BoundEmail { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public bool HasCachedSnapshot { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public double CachedFiveHourPercent { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public string CachedFiveHourResetIsoUtc { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public double CachedSevenDayPercent { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public string CachedSevenDayResetIsoUtc { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public string CachedSyncedIsoUtc { get; set; }
+
+        [DataMember(EmitDefaultValue = false)]
+        public string CachedPlanLabel { get; set; }
+
         public bool IsDefaultProfile
         {
             get { return string.IsNullOrEmpty(ProfileDir); }
@@ -1477,6 +1503,11 @@ namespace GlassDesk
                 if (string.IsNullOrEmpty(a.Id)) a.Id = "acc-" + a.ProviderKey + "-" + i;
                 if (a.Label == null) a.Label = "";
                 if (a.ProfileDir == null) a.ProfileDir = "";
+                if (a.BoundEmail == null) a.BoundEmail = "";
+                if (a.CachedFiveHourResetIsoUtc == null) a.CachedFiveHourResetIsoUtc = "";
+                if (a.CachedSevenDayResetIsoUtc == null) a.CachedSevenDayResetIsoUtc = "";
+                if (a.CachedSyncedIsoUtc == null) a.CachedSyncedIsoUtc = "";
+                if (a.CachedPlanLabel == null) a.CachedPlanLabel = "";
             }
         }
 
