@@ -462,7 +462,7 @@ namespace GlassDesk
                 FontSize = 10.0,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),
-                Width = 28,
+                Width = 48,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(tagLbl, 0);
@@ -471,10 +471,10 @@ namespace GlassDesk
             pctLbl = new TextBlock
             {
                 Text = "--%",
-                FontSize = 10.4,
+                FontSize = 10.6,
                 FontWeight = FontWeights.Bold,
                 FontFamily = new FontFamily("Segoe UI, Consolas"),
-                Width = 40,
+                Width = 44,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(pctLbl, 1);
@@ -1054,22 +1054,23 @@ namespace GlassDesk
 
                 ui.StatusLbl.Text = srcTxt;
                 ui.StatusLbl.Foreground = new SolidColorBrush(_lastIsDark ? badgeColor : MediaColor.FromRgb(40, 52, 76));
+                ui.Card.ToolTip = !string.IsNullOrEmpty(s.DetailNote) ? s.DetailNote : L.T("aiq_tip_calibrate");
 
-                // 5-hour bar & live countdown
-                double p5 = (s.FiveHourPercent >= 0.0) ? Math.Max(0.0, Math.Min(100.0, s.FiveHourPercent)) : 0.0;
-                ui.FivePctLbl.Text = (s.FiveHourPercent >= 0.0) ? string.Format("{0:0}%", Math.Round(p5)) : "--%";
+                // 5-hour REMAINING quota energy bar (100% = full healthy bar, drains down -> amber -> crimson)
+                double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(s.FiveHourPercent);
+                ui.FivePctLbl.Text = (rem5 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem5)) : "--%";
                 ui.FiveResetLbl.Text = AiQuotaMonitorService.FormatResetSummary(s.FiveHourResetUtc, nowUtc, isZh);
                 double w5 = (ui.FiveTrack.ActualWidth > 20.0) ? ui.FiveTrack.ActualWidth : trackW;
-                ui.FiveFill.Width = (s.FiveHourPercent >= 0.0) ? Math.Max(p5 > 0.5 ? 4.0 : 0.0, w5 * (p5 / 100.0)) : 0.0;
-                ui.FiveFill.Background = BuildGaugeBrush(ui.BrandColor, p5);
+                ui.FiveFill.Width = (rem5 >= 0.0) ? Math.Max(rem5 > 0.5 ? 4.0 : 0.0, w5 * (rem5 / 100.0)) : 0.0;
+                ui.FiveFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem5);
 
-                // 7-day bar & live countdown
-                double p7 = (s.SevenDayPercent >= 0.0) ? Math.Max(0.0, Math.Min(100.0, s.SevenDayPercent)) : 0.0;
-                ui.SevenPctLbl.Text = (s.SevenDayPercent >= 0.0) ? string.Format("{0:0}%", Math.Round(p7)) : "--%";
+                // 7-day REMAINING quota energy bar
+                double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent);
+                ui.SevenPctLbl.Text = (rem7 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem7)) : "--%";
                 ui.SevenResetLbl.Text = AiQuotaMonitorService.FormatResetSummary(s.SevenDayResetUtc, nowUtc, isZh);
                 double w7 = (ui.SevenTrack.ActualWidth > 20.0) ? ui.SevenTrack.ActualWidth : trackW;
-                ui.SevenFill.Width = (s.SevenDayPercent >= 0.0) ? Math.Max(p7 > 0.5 ? 4.0 : 0.0, w7 * (p7 / 100.0)) : 0.0;
-                ui.SevenFill.Background = BuildGaugeBrush(ui.BrandColor, p7);
+                ui.SevenFill.Width = (rem7 >= 0.0) ? Math.Max(rem7 > 0.5 ? 4.0 : 0.0, w7 * (rem7 / 100.0)) : 0.0;
+                ui.SevenFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem7);
 
                 bool visible = (s.ProviderKey == AiQuotaMonitorService.KeyClaude && _cfg.ShowClaude)
                     || (s.ProviderKey == AiQuotaMonitorService.KeyGemini && _cfg.ShowGemini)
@@ -1077,7 +1078,7 @@ namespace GlassDesk
                 if (visible)
                 {
                     string shortTag = (s.ProviderKey == AiQuotaMonitorService.KeyClaude) ? "C" : ((s.ProviderKey == AiQuotaMonitorService.KeyGemini) ? "G" : "O");
-                    compactParts.Add(shortTag + " " + ui.FivePctLbl.Text);
+                    compactParts.Add(shortTag + " " + (isZh ? "余" : "") + ui.FivePctLbl.Text);
                 }
             }
 
@@ -1087,21 +1088,24 @@ namespace GlassDesk
             }
         }
 
-        private static MediaBrush BuildGaugeBrush(MediaColor brand, double pct)
+        private static MediaBrush BuildRemainingGaugeBrush(MediaColor brand, double remainingPct)
         {
             MediaColor c1, c2;
-            if (pct >= 90.0)
+            if (remainingPct >= 0.0 && remainingPct <= 10.0)
             {
+                // Critical low remaining quota (<= 10%): glowing crimson alert
                 c1 = MediaColor.FromRgb(255, 118, 64);
                 c2 = MediaColor.FromRgb(255, 58, 92);
             }
-            else if (pct >= 72.0)
+            else if (remainingPct >= 0.0 && remainingPct <= 28.0)
             {
+                // Low remaining quota (11%..28%): amber caution
                 c1 = MediaColor.FromRgb(255, 206, 76);
                 c2 = MediaColor.FromRgb(255, 134, 58);
             }
             else
             {
+                // Healthy remaining quota (> 28%): vibrant provider brand energy gradient
                 c1 = MediaColor.FromRgb(
                     (byte)Math.Min(255, brand.R + 28),
                     (byte)Math.Min(255, brand.G + 28),
@@ -1157,9 +1161,9 @@ namespace GlassDesk
             };
             sp.Children.Add(chkManual);
 
-            TextBox txt5Pct = MakeCalRow(sp, L.T("aiq_cal_5h_pct"), "0");
+            TextBox txt5Pct = MakeCalRow(sp, L.T("aiq_cal_5h_pct"), "100");
             TextBox txt5Min = MakeCalRow(sp, L.T("aiq_cal_5h_mins"), "300");
-            TextBox txt7Pct = MakeCalRow(sp, L.T("aiq_cal_7d_pct"), "0");
+            TextBox txt7Pct = MakeCalRow(sp, L.T("aiq_cal_7d_pct"), "100");
             TextBox txt7Hrs = MakeCalRow(sp, L.T("aiq_cal_7d_hrs"), "168");
 
             Func<string> getSelectedKey = delegate
@@ -1174,12 +1178,14 @@ namespace GlassDesk
                 AiProviderCalibration c = _cfg.GetOrCreateCalibration(pk);
                 DateTime nowUtc = DateTime.UtcNow;
                 chkManual.IsChecked = c.UseManualOverride;
-                txt5Pct.Text = Math.Round(c.FiveHourPercent).ToString(CultureInfo.InvariantCulture);
+                double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(c.FiveHourPercent);
+                txt5Pct.Text = Math.Round(rem5 < 0.0 ? 100.0 : rem5).ToString(CultureInfo.InvariantCulture);
                 DateTime? r5 = AiQuotaMonitorService.ParseIsoUtc(c.FiveHourResetIsoUtc);
                 int m5 = (r5.HasValue && r5.Value > nowUtc) ? (int)Math.Round((r5.Value - nowUtc).TotalMinutes) : 300;
                 txt5Min.Text = m5.ToString(CultureInfo.InvariantCulture);
 
-                txt7Pct.Text = Math.Round(c.SevenDayPercent).ToString(CultureInfo.InvariantCulture);
+                double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(c.SevenDayPercent);
+                txt7Pct.Text = Math.Round(rem7 < 0.0 ? 100.0 : rem7).ToString(CultureInfo.InvariantCulture);
                 DateTime? r7 = AiQuotaMonitorService.ParseIsoUtc(c.SevenDayResetIsoUtc);
                 int h7 = (r7.HasValue && r7.Value > nowUtc) ? (int)Math.Round((r7.Value - nowUtc).TotalHours) : 168;
                 txt7Hrs.Text = h7.ToString(CultureInfo.InvariantCulture);
@@ -1199,8 +1205,8 @@ namespace GlassDesk
             {
                 chkManual.IsChecked = true;
                 txt5Min.Text = "300";
-                double curP;
-                if (!double.TryParse(txt5Pct.Text, out curP) || curP <= 0.0) txt5Pct.Text = "5";
+                double curRem;
+                if (!double.TryParse(txt5Pct.Text, out curRem) || curRem >= 100.0) txt5Pct.Text = "95";
             };
             sp.Children.Add(btnStart5h);
 
@@ -1213,17 +1219,21 @@ namespace GlassDesk
                 string pk = getSelectedKey();
                 AiProviderCalibration c = _cfg.GetOrCreateCalibration(pk);
                 c.UseManualOverride = (chkManual.IsChecked == true);
-                double p5 = 0, m5 = 300, p7 = 0, h7 = 168;
-                double.TryParse(txt5Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out p5);
-                double.TryParse(txt5Min.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out m5);
-                double.TryParse(txt7Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out p7);
-                double.TryParse(txt7Hrs.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h7);
+                double rem5 = 100.0, rem7 = 100.0;
+                double.TryParse(txt5Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem5);
+                double.TryParse(txt7Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem7);
+                rem5 = Math.Max(0.0, Math.Min(100.0, rem5));
+                rem7 = Math.Max(0.0, Math.Min(100.0, rem7));
 
                 DateTime nowUtc = DateTime.UtcNow;
-                c.FiveHourPercent = Math.Max(0.0, Math.Min(100.0, p5));
-                c.FiveHourResetIsoUtc = (m5 > 0.0) ? nowUtc.AddMinutes(Math.Min(300.0, m5)).ToString("o", CultureInfo.InvariantCulture) : "";
-                c.SevenDayPercent = Math.Max(0.0, Math.Min(100.0, p7));
-                c.SevenDayResetIsoUtc = (h7 > 0.0) ? nowUtc.AddHours(Math.Min(168.0, h7)).ToString("o", CultureInfo.InvariantCulture) : "";
+                DateTime? r5Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt5Min.Text, false, 300.0, nowUtc);
+                DateTime? r7Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt7Hrs.Text, true, 168.0, nowUtc);
+
+                // Stored internally as used% so auto-rollover cleanly resets used% -> 0 (remaining -> 100%)
+                c.FiveHourPercent = Math.Round(100.0 - rem5, 1);
+                c.FiveHourResetIsoUtc = r5Utc.HasValue ? r5Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
+                c.SevenDayPercent = Math.Round(100.0 - rem7, 1);
+                c.SevenDayResetIsoUtc = r7Utc.HasValue ? r7Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
 
                 if (_host != null) AppDataStore.Save(_host.Config);
                 RefreshUiFromSnapshots(DateTime.UtcNow);

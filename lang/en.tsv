@@ -1039,15 +1039,15 @@ clock_menu_hide	Hide Clock Widget
 widget_menu_scale	Widget Scale
 tray_show_aiq	Show AI Quota Monitor Widget
 set_aiq_enable_title	AI Quota Monitor Widget (Claude / Gemini / ChatGPT)
-set_aiq_enable_desc	Real-time 5-hour rolling & 7-day weekly usage bars with live recovery countdowns. Inherits all GlassDesk themes, Lace/Feather/Liquid Glass borders, and festival particle effects.
+set_aiq_enable_desc	Real-time 5-hour & 7-day REMAINING quota bars with live recovery countdowns. Inherits all GlassDesk themes, Lace/Feather/Liquid Glass borders, and festival particle effects.
 set_aiq_autocli_title	Auto-Sync Local CLI Credentials & Logs
 set_aiq_autocli_desc	Automatically reads local official CLI sessions (~/.claude, ~/.codex, ~/.gemini) directly with zero third-party relays.
 set_aiq_poll_label	Background Refresh Interval
-set_aiq_compact_desc	Collapse the widget into a sleek single-row mini pill showing 5h percentages.
-set_aiq_cal_desc	Manually set 5h/7d usage or start a live 5-hour countdown for web-only accounts.
-aiq_title	AI Quota Monitor
-aiq_win_5h	5h
-aiq_win_7d	7d
+set_aiq_compact_desc	Collapse the widget into a sleek single-row mini pill showing 5h remaining quota percentages.
+set_aiq_cal_desc	Manually enter remaining 5h/7d quota or a reset time (HH:mm) for web-only or Antigravity accounts.
+aiq_title	AI Quota Remaining
+aiq_win_5h	5h Left
+aiq_win_7d	7d Left
 aiq_src_api	Live API
 aiq_src_log	Local Log
 aiq_src_manual	Manual Timer
@@ -1065,10 +1065,10 @@ aiq_corner_follow	Follow Conveyor Radius
 aiq_btn_calibrate	Calibrate...
 aiq_btn_save	Save
 aiq_cal_title	AI Quota Calibration & Reset Timer
-aiq_cal_desc	For browser-only accounts (or manual override), enter current usage and remaining reset time. Countdown ticks live every second and auto-resets to 0% upon expiry.
+aiq_cal_desc	For browser-only or Antigravity accounts, enter current remaining quota (%) and reset time (either minutes/hours left or direct clock time like 16:30). Automatically restores to 100% upon expiry.
 aiq_cal_use_manual	Use manual calibration (override auto CLI detection)
-aiq_cal_5h_pct	5-Hour Used (%)
-aiq_cal_5h_mins	5-Hour Reset In (minutes, max 300)
-aiq_cal_7d_pct	7-Day Used (%)
-aiq_cal_7d_hrs	7-Day Reset In (hours, max 168)
+aiq_cal_5h_pct	5-Hour Remaining (%)
+aiq_cal_5h_mins	5-Hour Reset (mins or HH:mm)
+aiq_cal_7d_pct	7-Day Remaining (%)
+aiq_cal_7d_hrs	7-Day Reset (hours or HH:mm)
 aiq_cal_start_now	Start Fresh 5-Hour Window From Now (300 min)

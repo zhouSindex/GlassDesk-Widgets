@@ -835,6 +835,15 @@ namespace GlassDeskTests
                     string fmt7 = AiQuotaMonitorService.FormatResetSummary(nowUtc.AddHours(50), nowUtc, true);
                     Assert(fmt7.Contains("2天2时"), "7d countdown format unexpected: " + fmt7);
 
+                    // 4b) Remaining-quota math (100 - used) & flexible reset input ("140" mins and "16:30" HH:mm)
+                    Assert(Math.Abs(AiQuotaMonitorService.ComputeRemainingPercent(38.0) - 62.0) < 0.1, "remaining% mismatch");
+                    Assert(Math.Abs(AiQuotaMonitorService.ComputeRemainingPercent(0.0) - 100.0) < 0.1, "0 used must equal 100% remaining");
+                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(-1.0) < 0.0, "unknown must stay < 0");
+                    DateTime? fMin = AiQuotaMonitorService.ParseFlexibleResetInput("140", false, 300.0, nowUtc);
+                    Assert(fMin.HasValue && Math.Abs((fMin.Value - nowUtc).TotalMinutes - 140.0) < 0.5, "flexible minutes parse mismatch");
+                    DateTime? fClock = AiQuotaMonitorService.ParseFlexibleResetInput("16:30", false, 300.0, nowUtc);
+                    Assert(fClock.HasValue && fClock.Value > nowUtc, "flexible HH:mm parse must resolve future UTC timestamp");
+
                     // 5) AiQuotaWidgetSettings round-trip save/load persistence
                     GlassDeskConfig acfg = GlassDeskConfig.CreateDefault();
                     acfg.AiQuotaWidget.Enabled = false;

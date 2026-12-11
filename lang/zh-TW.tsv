@@ -1039,15 +1039,15 @@ clock_menu_hide	隱藏時鐘組件
 widget_menu_scale	組件縮放比例
 tray_show_aiq	顯示 AI 額度監控組件
 set_aiq_enable_title	開啟 AI 額度即時監控組件（Claude / Gemini / ChatGPT）
-set_aiq_enable_desc	即時顯示三家模型的 5 小時滾動用量與 7 天週用量進度條及精準恢復倒數；完整繼承傳送帶所有主題、液態玻璃、蕾絲/羽化描邊與節日火焰粒子特效。
+set_aiq_enable_desc	即時顯示三家模型的 5 小時滾動餘量與 7 天週餘量能量條及精準恢復倒數；完整繼承傳送帶所有主題、液態玻璃、蕾絲/羽化描邊與節日火焰粒子特效。
 set_aiq_autocli_title	自動同步本機 CLI 登入憑證與日誌
 set_aiq_autocli_desc	直接讀取本機官方工具憑證與本地日誌（~/.claude、~/.codex、~/.gemini），純本地直連無任何第三方中轉。
 set_aiq_poll_label	背景自動更新頻率
-set_aiq_compact_desc	摺疊為精簡單行橫條，僅顯示三家 5 小時即時用量百分比。
-set_aiq_cal_desc	網頁版帳號可雙擊任意模型卡片或點擊右側按鈕手動校準用量並開啟精確倒數。
-aiq_title	AI 額度監控
-aiq_win_5h	5h
-aiq_win_7d	7d
+set_aiq_compact_desc	摺疊為精簡單行橫條，僅顯示三家 5 小時即時剩餘餘量百分比。
+set_aiq_cal_desc	網頁版或 Antigravity 帳號可雙擊任意模型卡片直接填入剩餘餘量與恢復時間（支援填分鐘數或 16:30 時刻）。
+aiq_title	AI 額度餘量
+aiq_win_5h	5h 餘量
+aiq_win_7d	7d 餘量
 aiq_src_api	即時 API
 aiq_src_log	本地日誌
 aiq_src_manual	手動計時
@@ -1065,10 +1065,10 @@ aiq_corner_follow	跟隨傳送帶圓角
 aiq_btn_calibrate	校準計時...
 aiq_btn_save	儲存
 aiq_cal_title	AI 額度校準與恢復倒數
-aiq_cal_desc	網頁版帳號或需要手動覆寫時，可輸入目前使用百分比與剩餘恢復時間；儲存後每秒精準倒數，到期自動歸零重設。
+aiq_cal_desc	網頁版或 Antigravity 帳號可直接輸入目前剩餘餘量 (%) 與恢復時間（填剩餘分鐘/小時數，或直接填時刻如 16:30）；儲存後每秒精準倒數，到期自動回滿 100%。
 aiq_cal_use_manual	啟用手動校準（覆寫本機 CLI 自動偵測）
-aiq_cal_5h_pct	5 小時已用百分比 (%)
-aiq_cal_5h_mins	距離 5 小時恢復（分鐘，最大 300）
-aiq_cal_7d_pct	7 天已用百分比 (%)
-aiq_cal_7d_hrs	距離 7 天恢復（小時，最大 168）
+aiq_cal_5h_pct	5 小時剩餘餘量 (%)
+aiq_cal_5h_mins	5 小時恢復（分鐘數或 16:30）
+aiq_cal_7d_pct	7 天剩餘餘量 (%)
+aiq_cal_7d_hrs	7 天恢復（小時數或 HH:mm）
 aiq_cal_start_now	從現在起開啟新 5 小時滾動視窗（300 分鐘）

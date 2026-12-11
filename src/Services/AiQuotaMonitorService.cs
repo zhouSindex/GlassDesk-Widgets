@@ -209,6 +209,9 @@ namespace GlassDesk
                 "*.jsonl", KeyClaude, "Claude", nowUtc, 45, 320);
             if (local != null) return local;
 
+            snap.DetailNote = string.IsNullOrEmpty(token)
+                ? "未检测到 Claude Code CLI 凭据 (~/.claude/.credentials.json)，双击卡片可手动录入余量与恢复时间。"
+                : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动校准。";
             return snap;
         }
 
@@ -225,14 +228,21 @@ namespace GlassDesk
                 if (TryHttpJson("GET", "https://chatgpt.com/backend-api/wham/usage", token, accountId, null, out body))
                 {
                     AiProviderSnapshot parsed = ParseChatGptUsageJson(body, nowUtc);
-                    if (parsed != null) return parsed;
+                    if (parsed != null)
+                    {
+                        parsed.DetailNote = "已通过本机 Codex OAuth 直连官方额度接口。";
+                        return parsed;
+                    }
                 }
             }
 
-            // Offline exact fallback: Codex CLI writes real rate_limits into ~/.codex/sessions/**/*.jsonl!
+            // Offline exact fallback: Codex CLI writes real rate_limits into ~/.codex/sessions/YYYY/MM/DD/*.jsonl!
             AiProviderSnapshot fromSession = ReadLatestCodexSessionRateLimits(nowUtc);
             if (fromSession != null) return fromSession;
 
+            snap.DetailNote = string.IsNullOrEmpty(token)
+                ? "未检测到 Codex CLI 凭据 (~/.codex/auth.json)，双击卡片可手动录入余量与恢复时间。"
+                : "ChatGPT 额度接口受限且近 7 天 Codex 本地会话中暂无 rate_limits 记录，双击卡片可手动校准。";
             return snap;
         }
 
@@ -248,17 +258,24 @@ namespace GlassDesk
                 if (TryHttpJson("POST", "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", token, null, null, out body))
                 {
                     AiProviderSnapshot parsed = ParseGeminiQuotaJson(body, nowUtc);
-                    if (parsed != null) return parsed;
+                    if (parsed != null)
+                    {
+                        parsed.DetailNote = "已通过本机 Gemini CLI 凭据直连官方额度接口。";
+                        return parsed;
+                    }
                 }
             }
 
-            // Offline fallback: track recent Gemini CLI / Antigravity local workspace activity windows
+            // Offline fallback: track recent Gemini CLI local workspace activity windows
             string geminiDir = Path.Combine(GetHomeDir(), ".gemini");
             AiProviderSnapshot local = ScanLocalJsonlRollingWindow(
                 Path.Combine(geminiDir, "tmp"),
                 "*.json", KeyGemini, "Gemini", nowUtc, 60, 420);
             if (local != null) return local;
 
+            snap.DetailNote = string.IsNullOrEmpty(token)
+                ? "未检测到 Gemini CLI 凭据 (~/.gemini/oauth_creds.json)；Antigravity 暂不共用此凭据，双击卡片可直接填入当前余量与恢复时间。"
+                : "Gemini 额度接口暂未返回数据，双击卡片可手动录入余量与恢复时间。";
             return snap;
         }
 
@@ -354,23 +371,41 @@ namespace GlassDesk
             if (!Directory.Exists(root)) return null;
             try
             {
-                string newest = null;
-                DateTime newestUtc = DateTime.MinValue;
-                foreach (string f in SafeEnumFiles(root, "*.jsonl", 2))
-                {
-                    DateTime wt = File.GetLastWriteTimeUtc(f);
-                    if (wt > newestUtc) { newestUtc = wt; newest = f; }
-                }
-                if (string.IsNullOrEmpty(newest) || (nowUtc - newestUtc).TotalDays > 7.5) return null;
+                // Codex stores sessions at ~/.codex/sessions/YYYY/MM/DD/*.jsonl (depth 3+) -> scan up to depth 5!
+                List<string> all = SafeEnumFiles(root, "*.jsonl", 5);
+                if (all.Count == 0) return null;
 
-                // Read tail up to 128 KB so huge sessions stay instant
-                string tail = ReadFileTailUtf8(newest, 131072);
-                string[] lines = tail.Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
-                for (int i = lines.Length - 1; i >= 0; i--)
+                List<KeyValuePair<DateTime, string>> recent = new List<KeyValuePair<DateTime, string>>(all.Count);
+                for (int i = 0; i < all.Count; i++)
                 {
-                    if (lines[i].IndexOf("rate_limits", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    AiProviderSnapshot parsed = ParseCodexSessionRateLimitJson(lines[i], nowUtc);
-                    if (parsed != null) return parsed;
+                    DateTime wt = File.GetLastWriteTimeUtc(all[i]);
+                    if ((nowUtc - wt).TotalDays <= 7.5)
+                    {
+                        recent.Add(new KeyValuePair<DateTime, string>(wt, all[i]));
+                    }
+                }
+                if (recent.Count == 0) return null;
+                recent.Sort(delegate(KeyValuePair<DateTime, string> a, KeyValuePair<DateTime, string> b)
+                {
+                    return b.Key.CompareTo(a.Key);
+                });
+
+                int checkedCount = Math.Min(6, recent.Count);
+                for (int fIdx = 0; fIdx < checkedCount; fIdx++)
+                {
+                    // Read tail up to 256 KB so large sessions stay instant
+                    string tail = ReadFileTailUtf8(recent[fIdx].Value, 262144);
+                    string[] lines = tail.Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+                    for (int i = lines.Length - 1; i >= 0; i--)
+                    {
+                        if (lines[i].IndexOf("rate_limits", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        AiProviderSnapshot parsed = ParseCodexSessionRateLimitJson(lines[i], nowUtc);
+                        if (parsed != null)
+                        {
+                            parsed.DetailNote = "已从本机 Codex 会话日志同步 (~/.codex/sessions)。";
+                            return parsed;
+                        }
+                    }
                 }
             }
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
@@ -390,7 +425,7 @@ namespace GlassDesk
                 int count5h = 0;
                 int count7d = 0;
 
-                foreach (string f in SafeEnumFiles(rootDir, pattern, 2))
+                foreach (string f in SafeEnumFiles(rootDir, pattern, 5))
                 {
                     DateTime wt = File.GetLastWriteTimeUtc(f);
                     if (wt < cut7d) continue;
@@ -594,13 +629,52 @@ namespace GlassDesk
             return Math.Max(0.0, Math.Min(100.0, Math.Round(raw, 1)));
         }
 
+        /// <summary>
+        /// Converts consumed utilization percentage [0..100] (or -1 if unknown) into remaining quota percentage [0..100] (or -1 if unknown).
+        /// </summary>
+        public static double ComputeRemainingPercent(double usedPercent)
+        {
+            if (usedPercent < 0.0) return -1.0;
+            return Math.Max(0.0, Math.Min(100.0, Math.Round(100.0 - usedPercent, 1)));
+        }
+
+        /// <summary>
+        /// Parses either a remaining-duration number (minutes for 5h / hours for 7d) OR a direct local clock time "HH:mm"
+        /// into a UTC reset timestamp. Directly unit-testable!
+        /// </summary>
+        public static DateTime? ParseFlexibleResetInput(string rawInput, bool isHoursUnit, double maxUnits, DateTime nowUtc)
+        {
+            if (string.IsNullOrWhiteSpace(rawInput)) return null;
+            string s = rawInput.Trim();
+            int colon = s.IndexOf(':');
+            if (colon > 0 && colon < s.Length - 1)
+            {
+                int hh, mm;
+                if (int.TryParse(s.Substring(0, colon), out hh) && int.TryParse(s.Substring(colon + 1), out mm) &&
+                    hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59)
+                {
+                    DateTime localNow = nowUtc.ToLocalTime();
+                    DateTime candidate = new DateTime(localNow.Year, localNow.Month, localNow.Day, hh, mm, 0, DateTimeKind.Local);
+                    if (candidate <= localNow.AddMinutes(1)) candidate = candidate.AddDays(1);
+                    return candidate.ToUniversalTime();
+                }
+            }
+            double val;
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out val) && val > 0.0)
+            {
+                double clamped = Math.Min(maxUnits, val);
+                return isHoursUnit ? nowUtc.AddHours(clamped) : nowUtc.AddMinutes(clamped);
+            }
+            return null;
+        }
+
         // ==================== COUNTDOWN & RESET TIME FORMATTERS ====================
 
         public static string FormatResetSummary(DateTime? resetUtc, DateTime nowUtc, bool isZh)
         {
-            if (!resetUtc.HasValue) return isZh ? "未触发窗口" : "Idle";
+            if (!resetUtc.HasValue) return isZh ? "满额待用" : "Full / Ready";
             TimeSpan rem = resetUtc.Value - nowUtc;
-            if (rem.TotalSeconds <= 1.0) return isZh ? "已恢复" : "Reset";
+            if (rem.TotalSeconds <= 1.0) return isZh ? "已满额恢复" : "Restored 100%";
 
             DateTime localReset = resetUtc.Value.ToLocalTime();
             DateTime localNow = nowUtc.ToLocalTime();
