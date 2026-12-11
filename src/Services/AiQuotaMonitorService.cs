@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -10,11 +11,13 @@ namespace GlassDesk
 {
     public sealed class AiProviderSnapshot
     {
+        public string AccountId;         // Unique account slot id (e.g. "default-chatgpt" or "acc-chatgpt-a1b2c3d4")
+        public string AccountLabel;      // Optional nickname (e.g. "主号" | "副号" | "工作号")
         public string ProviderKey;       // "claude" | "gemini" | "chatgpt"
         public string DisplayName;       // "Claude" | "Gemini" | "ChatGPT"
-        public double FiveHourPercent;   // 0..100 (or -1 if unknown)
+        public double FiveHourPercent;   // Consumed 0..100 (or -1 if unknown/unlinked)
         public DateTime? FiveHourResetUtc;
-        public double SevenDayPercent;   // 0..100 (or -1 if unknown)
+        public double SevenDayPercent;   // Consumed 0..100 (or -1 if unknown/unlinked)
         public DateTime? SevenDayResetUtc;
         public string SourceKind;        // "live_api" | "local_log" | "manual" | "unlinked"
         public string PlanLabel;
@@ -25,6 +28,8 @@ namespace GlassDesk
         {
             return new AiProviderSnapshot
             {
+                AccountId = AccountId,
+                AccountLabel = AccountLabel,
                 ProviderKey = ProviderKey,
                 DisplayName = DisplayName,
                 FiveHourPercent = FiveHourPercent,
@@ -40,12 +45,12 @@ namespace GlassDesk
     }
 
     /// <summary>
-    /// Zero-dependency, local-first AI Quota Monitor for Claude, Gemini, and ChatGPT (Codex).
+    /// Zero-dependency, local-first Multi-Account AI Quota Monitor for Claude, Gemini, and ChatGPT (Codex).
     /// Supports:
-    /// 1) Official local CLI credential reuse (Claude ~/.claude/.credentials.json, Codex ~/.codex/auth.json, Gemini ~/.gemini/oauth_creds.json)
-    /// 2) Offline local CLI session log fallback (Codex sessions/*.jsonl rate_limits, Claude projects/*.jsonl rolling window, Gemini local session activity)
-    /// 3) Manual / web-account live countdown calibration with automatic window expiration reset.
-    /// Strict privacy: zero third-party relays — only reads user-owned local files and queries official provider endpoints directly.
+    /// 1) Strictly isolated multi-account profiles via official CLI environment variables
+    ///    (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`) so multiple accounts coexist without clobbering each other.
+    /// 2) One-click official CLI browser OAuth login (auto-installs official npm CLI package if missing, never handles passwords).
+    /// 3) Strict 100% honest reporting: ZERO file-count guesswork; unlinked accounts always show --% unless user enables Manual Timer.
     /// </summary>
     public sealed class AiQuotaMonitorService
     {
@@ -53,26 +58,30 @@ namespace GlassDesk
         public const string KeyGemini = "gemini";
         public const string KeyChatGpt = "chatgpt";
 
-        private static readonly string[] OrderedKeys = new string[] { KeyClaude, KeyGemini, KeyChatGpt };
         private readonly object _lock = new object();
-        private readonly Dictionary<string, AiProviderSnapshot> _snapshots = new Dictionary<string, AiProviderSnapshot>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, AiProviderSnapshot> _snapshotsByAccountId = new Dictionary<string, AiProviderSnapshot>(StringComparer.OrdinalIgnoreCase);
         private volatile bool _isRefreshing = false;
 
         public bool IsRefreshing { get { return _isRefreshing; } }
 
-        public AiQuotaMonitorService()
+        public static string ProfilesRootDir
         {
-            _snapshots[KeyClaude] = CreateEmpty(KeyClaude, "Claude");
-            _snapshots[KeyGemini] = CreateEmpty(KeyGemini, "Gemini");
-            _snapshots[KeyChatGpt] = CreateEmpty(KeyChatGpt, "ChatGPT");
+            get
+            {
+                string dir = Path.Combine(AppDataStore.DataDir, "ai_profiles");
+                AppDataStore.EnsureDirectory(dir);
+                return dir;
+            }
         }
 
-        private static AiProviderSnapshot CreateEmpty(string key, string displayName)
+        private static AiProviderSnapshot CreateEmpty(string accountId, string accountLabel, string providerKey)
         {
             return new AiProviderSnapshot
             {
-                ProviderKey = key,
-                DisplayName = displayName,
+                AccountId = accountId ?? ("default-" + providerKey),
+                AccountLabel = accountLabel ?? "",
+                ProviderKey = providerKey,
+                DisplayName = GetDefaultDisplayName(providerKey),
                 FiveHourPercent = -1.0,
                 SevenDayPercent = -1.0,
                 SourceKind = "unlinked",
@@ -80,23 +89,6 @@ namespace GlassDesk
                 DetailNote = "",
                 LastUpdatedUtc = DateTime.MinValue
             };
-        }
-
-        public List<AiProviderSnapshot> GetEffectiveSnapshots(AiQuotaWidgetSettings cfg, DateTime nowUtc)
-        {
-            List<AiProviderSnapshot> list = new List<AiProviderSnapshot>(3);
-            lock (_lock)
-            {
-                for (int i = 0; i < OrderedKeys.Length; i++)
-                {
-                    string k = OrderedKeys[i];
-                    AiProviderSnapshot live;
-                    if (!_snapshots.TryGetValue(k, out live)) live = CreateEmpty(k, GetDefaultDisplayName(k));
-                    AiProviderCalibration cal = (cfg != null) ? cfg.FindCalibration(k) : null;
-                    list.Add(ApplyManualAndRollover(live, cal, nowUtc));
-                }
-            }
-            return list;
         }
 
         public static string GetDefaultDisplayName(string providerKey)
@@ -107,22 +99,52 @@ namespace GlassDesk
             return providerKey ?? "AI";
         }
 
-        /// <summary>
-        /// Pure deterministic combiner applying manual web-account calibrations and auto-zeroing expired rolling windows.
-        /// Directly unit-testable!
-        /// </summary>
-        public static AiProviderSnapshot ApplyManualAndRollover(AiProviderSnapshot liveSnap, AiProviderCalibration cal, DateTime nowUtc)
+        public List<AiProviderSnapshot> GetEffectiveSnapshots(AiQuotaWidgetSettings cfg, DateTime nowUtc)
         {
-            AiProviderSnapshot res = (liveSnap != null) ? liveSnap.Clone() : CreateEmpty(cal != null ? cal.ProviderKey : KeyClaude, GetDefaultDisplayName(cal != null ? cal.ProviderKey : KeyClaude));
+            List<AiProviderSnapshot> list = new List<AiProviderSnapshot>();
+            if (cfg == null) cfg = AiQuotaWidgetSettings.CreateDefault();
+            cfg.EnsureAccountsInitialized();
 
-            if (cal != null && cal.UseManualOverride)
+            lock (_lock)
+            {
+                for (int i = 0; i < cfg.Accounts.Count; i++)
+                {
+                    AiQuotaAccountConfig acc = cfg.Accounts[i];
+                    if (acc == null) continue;
+                    AiProviderSnapshot live;
+                    if (!_snapshotsByAccountId.TryGetValue(acc.Id, out live))
+                    {
+                        live = CreateEmpty(acc.Id, acc.Label, acc.ProviderKey);
+                    }
+                    list.Add(ApplyAccountManualAndRollover(live, acc, nowUtc));
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Pure deterministic combiner applying manual web/Antigravity timer overrides ONLY when UseManualOverride is true,
+        /// and automatically resetting expired rolling windows to 0% used (100% remaining). Directly unit-testable!
+        /// </summary>
+        public static AiProviderSnapshot ApplyAccountManualAndRollover(AiProviderSnapshot liveSnap, AiQuotaAccountConfig acc, DateTime nowUtc)
+        {
+            string pk = (acc != null) ? AiQuotaAccountConfig.NormalizeProviderKey(acc.ProviderKey) : (liveSnap != null ? liveSnap.ProviderKey : KeyClaude);
+            string id = (acc != null && !string.IsNullOrEmpty(acc.Id)) ? acc.Id : (liveSnap != null ? liveSnap.AccountId : ("default-" + pk));
+            string lbl = (acc != null) ? (acc.Label ?? "") : (liveSnap != null ? (liveSnap.AccountLabel ?? "") : "");
+
+            AiProviderSnapshot res = (liveSnap != null) ? liveSnap.Clone() : CreateEmpty(id, lbl, pk);
+            res.AccountId = id;
+            res.AccountLabel = lbl;
+            res.ProviderKey = pk;
+            res.DisplayName = GetDefaultDisplayName(pk);
+
+            if (acc != null && acc.UseManualOverride)
             {
                 res.SourceKind = "manual";
-                res.FiveHourPercent = Math.Max(0.0, Math.Min(100.0, cal.FiveHourPercent));
-                res.SevenDayPercent = Math.Max(0.0, Math.Min(100.0, cal.SevenDayPercent));
-                res.FiveHourResetUtc = ParseIsoUtc(cal.FiveHourResetIsoUtc);
-                res.SevenDayResetUtc = ParseIsoUtc(cal.SevenDayResetIsoUtc);
-                if (!string.IsNullOrEmpty(cal.PlanLabel)) res.PlanLabel = cal.PlanLabel;
+                res.FiveHourPercent = Math.Max(0.0, Math.Min(100.0, acc.FiveHourPercent));
+                res.SevenDayPercent = Math.Max(0.0, Math.Min(100.0, acc.SevenDayPercent));
+                res.FiveHourResetUtc = ParseIsoUtc(acc.FiveHourResetIsoUtc);
+                res.SevenDayResetUtc = ParseIsoUtc(acc.SevenDayResetIsoUtc);
                 res.DetailNote = "当前使用手动计时校准（双击卡片可修改或取消勾选恢复自动检测）。";
             }
 
@@ -140,25 +162,69 @@ namespace GlassDesk
             return res;
         }
 
+        /// <summary>
+        /// Backward-compatible wrapper retained for unit tests &amp; legacy calibration callers.
+        /// Strictly requires UseManualOverride == true; NEVER leaks stale timestamps onto unlinked providers!
+        /// </summary>
+        public static AiProviderSnapshot ApplyManualAndRollover(AiProviderSnapshot liveSnap, AiProviderCalibration cal, DateTime nowUtc)
+        {
+            AiQuotaAccountConfig tempAcc = null;
+            if (cal != null)
+            {
+                tempAcc = new AiQuotaAccountConfig
+                {
+                    Id = "legacy-" + cal.ProviderKey,
+                    ProviderKey = cal.ProviderKey,
+                    Label = cal.PlanLabel ?? "",
+                    UseManualOverride = cal.UseManualOverride,
+                    FiveHourPercent = cal.FiveHourPercent,
+                    FiveHourResetIsoUtc = cal.FiveHourResetIsoUtc,
+                    SevenDayPercent = cal.SevenDayPercent,
+                    SevenDayResetIsoUtc = cal.SevenDayResetIsoUtc
+                };
+            }
+            return ApplyAccountManualAndRollover(liveSnap, tempAcc, nowUtc);
+        }
+
         public void RefreshAllAsync(AiQuotaWidgetSettings cfg, Action onCompleted)
         {
             if (_isRefreshing) return;
             _isRefreshing = true;
-            bool autoCli = (cfg == null || cfg.AutoSyncLocalCli);
+            if (cfg == null) cfg = AiQuotaWidgetSettings.CreateDefault();
+            cfg.EnsureAccountsInitialized();
+            bool autoCli = cfg.AutoSyncLocalCli;
+
+            // Snapshot account list safely on caller thread before entering ThreadPool
+            List<AiQuotaAccountConfig> workList = new List<AiQuotaAccountConfig>(cfg.Accounts.Count);
+            for (int i = 0; i < cfg.Accounts.Count; i++)
+            {
+                AiQuotaAccountConfig a = cfg.Accounts[i];
+                if (a == null) continue;
+                workList.Add(new AiQuotaAccountConfig
+                {
+                    Id = a.Id,
+                    ProviderKey = a.ProviderKey,
+                    Label = a.Label,
+                    ProfileDir = a.ProfileDir,
+                    Visible = a.Visible,
+                    UseManualOverride = a.UseManualOverride
+                });
+            }
+
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     if (autoCli)
                     {
-                        AiProviderSnapshot cl = ProbeClaude();
-                        AiProviderSnapshot gm = ProbeGemini();
-                        AiProviderSnapshot cg = ProbeChatGpt();
-                        lock (_lock)
+                        for (int i = 0; i < workList.Count; i++)
                         {
-                            if (cl != null) _snapshots[KeyClaude] = cl;
-                            if (gm != null) _snapshots[KeyGemini] = gm;
-                            if (cg != null) _snapshots[KeyChatGpt] = cg;
+                            AiQuotaAccountConfig acc = workList[i];
+                            AiProviderSnapshot snap = ProbeAccount(acc);
+                            if (snap != null)
+                            {
+                                lock (_lock) { _snapshotsByAccountId[acc.Id] = snap; }
+                            }
                         }
                     }
                 }
@@ -177,51 +243,246 @@ namespace GlassDesk
             });
         }
 
-        // ==================== PROVIDER PROBERS ====================
-
-        private static AiProviderSnapshot ProbeClaude()
+        public void RefreshSingleAccountAsync(AiQuotaAccountConfig acc, Action onCompleted)
         {
-            AiProviderSnapshot snap = CreateEmpty(KeyClaude, "Claude");
-            DateTime nowUtc = DateTime.UtcNow;
+            if (acc == null) return;
+            AiQuotaAccountConfig copy = new AiQuotaAccountConfig
+            {
+                Id = acc.Id,
+                ProviderKey = acc.ProviderKey,
+                Label = acc.Label,
+                ProfileDir = acc.ProfileDir,
+                Visible = acc.Visible,
+                UseManualOverride = acc.UseManualOverride
+            };
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    AiProviderSnapshot snap = ProbeAccount(copy);
+                    if (snap != null)
+                    {
+                        lock (_lock) { _snapshotsByAccountId[copy.Id] = snap; }
+                    }
+                }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                finally
+                {
+                    if (onCompleted != null)
+                    {
+                        try { onCompleted(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                    }
+                }
+            });
+        }
 
-            string token = ReadClaudeAccessToken();
+        // ==================== ONE-CLICK ISOLATED OFFICIAL CLI LOGIN LAUNCHER ====================
+
+        public static bool HasCredentialsForAccount(AiQuotaAccountConfig acc)
+        {
+            if (acc == null) return false;
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(acc.ProviderKey);
+            if (pk == KeyClaude) return !string.IsNullOrEmpty(ReadClaudeAccessToken(acc.ProfileDir));
+            if (pk == KeyGemini) return !string.IsNullOrEmpty(ReadGeminiAccessToken(acc.ProfileDir));
+            string tok, aid;
+            ReadCodexCredentials(acc.ProfileDir, out tok, out aid);
+            return !string.IsNullOrEmpty(tok);
+        }
+
+        /// <summary>
+        /// Builds the safe PowerShell script launching the official CLI login flow inside an isolated profile directory
+        /// (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, or `GEMINI_CLI_HOME`). Auto-installs official npm CLI package if missing.
+        /// Directly unit-testable!
+        /// </summary>
+        public static string BuildIsolatedLoginPowerShellScript(string providerKey, string profileDir, string accountLabel)
+        {
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(providerKey);
+            string safeDir = (profileDir ?? "").Replace("'", "''");
+            string safeLbl = (string.IsNullOrWhiteSpace(accountLabel) ? GetDefaultDisplayName(pk) : accountLabel).Replace("'", "''");
+
+            string envVar, cliCmd, npmPkg, loginCmd, hint;
+            if (pk == KeyChatGpt)
+            {
+                envVar = "CODEX_HOME";
+                cliCmd = "codex";
+                npmPkg = "@openai/codex";
+                loginCmd = "codex login";
+                hint = "请在弹出的浏览器中登录您的 ChatGPT 账号，授权成功后关闭此窗口即可。";
+            }
+            else if (pk == KeyGemini)
+            {
+                envVar = "GEMINI_CLI_HOME";
+                cliCmd = "gemini";
+                npmPkg = "@google/gemini-cli";
+                loginCmd = "gemini";
+                hint = "请在启动后选择 Login with Google 完成授权，看到对话提示符后输入 /quit 或直接关闭此窗口即可。";
+            }
+            else
+            {
+                envVar = "CLAUDE_CONFIG_DIR";
+                cliCmd = "claude";
+                npmPkg = "@anthropic-ai/claude-code";
+                loginCmd = "claude";
+                hint = "请在启动后按提示完成 Claude 登录（或输入 /login），成功后按 Ctrl+C 或关闭此窗口即可。";
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("$Host.UI.RawUI.WindowTitle = 'GlassDesk · " + safeLbl + " 官方登录'");
+            sb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
+            sb.AppendLine("Write-Host '  GlassDesk 多账号隔离官方登录 · " + safeLbl + "' -ForegroundColor White");
+            sb.AppendLine("Write-Host '  " + hint + "' -ForegroundColor Yellow");
+            if (!string.IsNullOrEmpty(safeDir))
+            {
+                sb.AppendLine("New-Item -ItemType Directory -Force -Path '" + safeDir + "' | Out-Null");
+                sb.AppendLine("$env:" + envVar + " = '" + safeDir + "'");
+                sb.AppendLine("Write-Host ('  隔离凭据目录 (' + '" + envVar + "' + '): " + safeDir + "') -ForegroundColor DarkGray");
+            }
+            sb.AppendLine("Write-Host '======================================================' -ForegroundColor Cyan");
+            sb.AppendLine("if (-not (Get-Command " + cliCmd + " -ErrorAction SilentlyContinue)) {");
+            sb.AppendLine("  if (Get-Command npm -ErrorAction SilentlyContinue) {");
+            sb.AppendLine("    Write-Host '未检测到 " + cliCmd + " CLI，正在通过官方 npm 自动安装 " + npmPkg + " ...' -ForegroundColor Green");
+            sb.AppendLine("    npm install -g " + npmPkg);
+            sb.AppendLine("  } else {");
+            sb.AppendLine("    Write-Host '未检测到 Node.js / npm，请先安装 Node.js (https://nodejs.org) 后重试。' -ForegroundColor Red");
+            sb.AppendLine("    Read-Host '按回车键关闭'");
+            sb.AppendLine("    exit 1");
+            sb.AppendLine("  }");
+            sb.AppendLine("}");
+            sb.AppendLine("Write-Host '正在启动官方登录流程: " + loginCmd + " ...' -ForegroundColor Cyan");
+            sb.AppendLine(loginCmd);
+            sb.AppendLine("Write-Host ''");
+            sb.AppendLine("Write-Host '登录流程已结束，GlassDesk 将自动刷新您的余量！' -ForegroundColor Green");
+            sb.AppendLine("Start-Sleep -Seconds 2");
+            return sb.ToString();
+        }
+
+        public static bool LaunchOfficialAccountLogin(AiQuotaAccountConfig acc, Action onProcessExited, out string errorMsg)
+        {
+            errorMsg = "";
+            if (acc == null) { errorMsg = "Account is null"; return false; }
+            try
+            {
+                if (!string.IsNullOrEmpty(acc.ProfileDir))
+                {
+                    AppDataStore.EnsureDirectory(acc.ProfileDir);
+                }
+                string scriptText = BuildIsolatedLoginPowerShellScript(acc.ProviderKey, acc.ProfileDir, acc.Label);
+                string scriptPath = Path.Combine(Path.GetTempPath(), "glassdesk_login_" + acc.Id + ".ps1");
+                File.WriteAllText(scriptPath, scriptText, new UTF8Encoding(true)); // UTF-8 BOM for Windows PowerShell 5.1 CJK safety!
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoLogo -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+                    UseShellExecute = true
+                };
+                Process proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        try
+                        {
+                            proc.WaitForExit();
+                            try { File.Delete(scriptPath); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                        }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                        finally
+                        {
+                            if (onProcessExited != null)
+                            {
+                                try { onProcessExited(); } catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                            }
+                        }
+                    });
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Swallow(ex, "AiQuotaMonitorService");
+                errorMsg = ex.Message;
+                return false;
+            }
+        }
+
+        // ==================== STRICT ISOLATED PROVIDER PROBERS ====================
+
+        public static AiProviderSnapshot ProbeAccount(AiQuotaAccountConfig acc)
+        {
+            if (acc == null) return null;
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(acc.ProviderKey);
+            AiProviderSnapshot snap;
+            if (pk == KeyChatGpt) snap = ProbeChatGpt(acc.Id, acc.Label, acc.ProfileDir);
+            else if (pk == KeyGemini) snap = ProbeGemini(acc.Id, acc.Label, acc.ProfileDir);
+            else snap = ProbeClaude(acc.Id, acc.Label, acc.ProfileDir);
+
+            if (snap != null)
+            {
+                snap.AccountId = acc.Id;
+                snap.AccountLabel = acc.Label ?? "";
+            }
+            return snap;
+        }
+
+        private static AiProviderSnapshot ProbeClaude(string accId, string accLabel, string profileDir)
+        {
+            AiProviderSnapshot snap = CreateEmpty(accId, accLabel, KeyClaude);
+            DateTime nowUtc = DateTime.UtcNow;
+            bool isIsolated = !string.IsNullOrEmpty(profileDir);
+
+            string token = ReadClaudeAccessToken(profileDir);
             if (!string.IsNullOrEmpty(token))
             {
                 string body;
                 if (TryHttpJson("GET", "https://api.anthropic.com/api/oauth/usage", token, null, "oauth-2025-04-20", out body))
                 {
                     AiProviderSnapshot parsed = ParseAnthropicUsageJson(body, nowUtc);
-                    if (parsed != null) return parsed;
+                    if (parsed != null)
+                    {
+                        parsed.AccountId = accId;
+                        parsed.AccountLabel = accLabel;
+                        parsed.DetailNote = isIsolated
+                            ? "已通过独立隔离账号直连 Claude 官方额度接口。"
+                            : "已通过本机 Claude Code OAuth 直连官方额度接口。";
+                        return parsed;
+                    }
                 }
             }
 
-            // Official Claude Desktop local plan-usage-history.json (ONLY when server actually populated 5h/7d fields!)
-            string planHistPath;
-            bool planHistFoundButEmpty;
-            AiProviderSnapshot fromPlanHist = ReadClaudePlanUsageHistory(nowUtc, out planHistPath, out planHistFoundButEmpty);
-            if (fromPlanHist != null) return fromPlanHist;
+            // Only check global Claude Desktop plan-usage-history.json for the default (non-isolated) account!
+            if (!isIsolated)
+            {
+                string planHistPath;
+                bool planHistFoundButEmpty;
+                AiProviderSnapshot fromPlanHist = ReadClaudePlanUsageHistory(nowUtc, out planHistPath, out planHistFoundButEmpty);
+                if (fromPlanHist != null)
+                {
+                    fromPlanHist.AccountId = accId;
+                    fromPlanHist.AccountLabel = accLabel;
+                    return fromPlanHist;
+                }
+                if (planHistFoundButEmpty)
+                {
+                    snap.DetailNote = "未连接：检测到桌面版记录 (" + planHistPath + ") 但无 5h/7d 统计；双击卡片点「一键官方登录」即可直连。";
+                    return snap;
+                }
+            }
 
-            // Strict honesty: never fabricate or guess percentages from local file counts.
-            if (planHistFoundButEmpty)
-            {
-                snap.DetailNote = "已检测到 Claude Desktop 本地记录 (" + planHistPath + ")，但官方未写入 5h/7d 额度字段；仅 Claude Code CLI 支持自动直连，桌面/网页版可双击手动计时。";
-            }
-            else
-            {
-                snap.DetailNote = string.IsNullOrEmpty(token)
-                    ? "未连接：仅支持 Claude Code CLI (~/.claude/.credentials.json) 自动直连；桌面版/网页版暂无法自动读取，双击卡片可手动计时。"
-                    : "Claude OAuth 接口暂未返回额度（请检查网络/代理或登录态），双击卡片可手动计时。";
-            }
+            snap.DetailNote = string.IsNullOrEmpty(token)
+                ? "未连接：双击卡片点击「一键官方登录」即可绑定此 Claude 账号，或勾选手动计时。"
+                : "Claude OAuth 接口暂未返回额度（请检查网络/代理或重新登录）。";
             return snap;
         }
 
-        private static AiProviderSnapshot ProbeChatGpt()
+        private static AiProviderSnapshot ProbeChatGpt(string accId, string accLabel, string profileDir)
         {
-            AiProviderSnapshot snap = CreateEmpty(KeyChatGpt, "ChatGPT");
+            AiProviderSnapshot snap = CreateEmpty(accId, accLabel, KeyChatGpt);
             DateTime nowUtc = DateTime.UtcNow;
+            bool isIsolated = !string.IsNullOrEmpty(profileDir);
 
             string token, accountId;
-            ReadCodexCredentials(out token, out accountId);
+            ReadCodexCredentials(profileDir, out token, out accountId);
             if (!string.IsNullOrEmpty(token))
             {
                 string body;
@@ -230,28 +491,37 @@ namespace GlassDesk
                     AiProviderSnapshot parsed = ParseChatGptUsageJson(body, nowUtc);
                     if (parsed != null)
                     {
-                        parsed.DetailNote = "已通过本机 Codex OAuth 直连官方额度接口。";
+                        parsed.AccountId = accId;
+                        parsed.AccountLabel = accLabel;
+                        parsed.DetailNote = isIsolated
+                            ? "已通过独立隔离账号直连 ChatGPT 官方额度接口。"
+                            : "已通过本机 Codex OAuth 直连官方额度接口。";
                         return parsed;
                     }
                 }
             }
 
-            // Offline exact fallback: Codex CLI writes real rate_limits into ~/.codex/sessions/YYYY/MM/DD/*.jsonl!
-            AiProviderSnapshot fromSession = ReadLatestCodexSessionRateLimits(nowUtc);
-            if (fromSession != null) return fromSession;
+            AiProviderSnapshot fromSession = ReadLatestCodexSessionRateLimits(profileDir, nowUtc);
+            if (fromSession != null)
+            {
+                fromSession.AccountId = accId;
+                fromSession.AccountLabel = accLabel;
+                return fromSession;
+            }
 
             snap.DetailNote = string.IsNullOrEmpty(token)
-                ? "未检测到 Codex CLI 凭据 (~/.codex/auth.json)，双击卡片可手动录入余量与恢复时间。"
-                : "ChatGPT 额度接口受限且近 7 天 Codex 本地会话中暂无 rate_limits 记录，双击卡片可手动校准。";
+                ? "未连接：双击卡片点击「一键官方登录」即可绑定此 ChatGPT 账号，互不覆盖主号。"
+                : "ChatGPT 额度接口暂未返回数据（请检查网络/代理或重新登录）。";
             return snap;
         }
 
-        private static AiProviderSnapshot ProbeGemini()
+        private static AiProviderSnapshot ProbeGemini(string accId, string accLabel, string profileDir)
         {
-            AiProviderSnapshot snap = CreateEmpty(KeyGemini, "Gemini");
+            AiProviderSnapshot snap = CreateEmpty(accId, accLabel, KeyGemini);
             DateTime nowUtc = DateTime.UtcNow;
+            bool isIsolated = !string.IsNullOrEmpty(profileDir);
 
-            string token = ReadGeminiAccessToken();
+            string token = ReadGeminiAccessToken(profileDir);
             if (!string.IsNullOrEmpty(token))
             {
                 string body;
@@ -260,23 +530,23 @@ namespace GlassDesk
                     AiProviderSnapshot parsed = ParseGeminiQuotaJson(body, nowUtc);
                     if (parsed != null)
                     {
-                        parsed.DetailNote = "已通过本机 Gemini CLI 凭据直连官方额度接口。";
+                        parsed.AccountId = accId;
+                        parsed.AccountLabel = accLabel;
+                        parsed.DetailNote = isIsolated
+                            ? "已通过独立隔离账号直连 Gemini 官方额度接口。"
+                            : "已通过本机 Gemini CLI 凭据直连官方额度接口。";
                         return parsed;
                     }
                 }
             }
 
-            // Strict honesty: never estimate Gemini quota from local file counts!
-            bool hasDesktopGemini = Directory.Exists(@"D:\Apps\Gemini") || Directory.Exists(@"D:\Apps\Antigravity");
             snap.DetailNote = string.IsNullOrEmpty(token)
-                ? (hasDesktopGemini
-                    ? "未连接：已检测到桌面版 Gemini / Antigravity，但桌面客户端不导出明文 OAuth 凭据；仅 Gemini CLI (~/.gemini/oauth_creds.json) 支持自动直连，或双击卡片手动计时。"
-                    : "未连接：仅支持 Gemini CLI (~/.gemini/oauth_creds.json) 自动直连；桌面版/网页版暂无法自动读取，双击卡片可手动计时。")
-                : "Gemini 官方额度接口暂未返回数据（请检查网络/代理或 CLI 登录态），双击卡片可手动计时。";
+                ? "未连接：双击卡片点击「一键官方登录」绑定 Google 账号（或勾选手动计时追踪 Antigravity 额度）。"
+                : "Gemini 官方额度接口暂未返回数据（请检查网络/代理或重新登录）。";
             return snap;
         }
 
-        // ==================== LOCAL CREDENTIAL READERS ====================
+        // ==================== STRICT ISOLATED LOCAL CREDENTIAL READERS ====================
 
         private static string GetHomeDir()
         {
@@ -284,27 +554,34 @@ namespace GlassDesk
             catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); return ""; }
         }
 
-        private static string ReadClaudeAccessToken()
+        private static string ReadClaudeAccessToken(string profileDir)
         {
-            string home = GetHomeDir();
-            string appData = "";
-            try { appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) ?? ""; }
-            catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
-            string envDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? "";
-
             List<string> paths = new List<string>();
-            if (!string.IsNullOrEmpty(envDir))
+            if (!string.IsNullOrEmpty(profileDir))
             {
-                paths.Add(Path.Combine(envDir, ".credentials.json"));
-                paths.Add(Path.Combine(envDir, "credentials.json"));
+                // Strictly isolated to this account's own CLAUDE_CONFIG_DIR!
+                paths.Add(Path.Combine(profileDir, ".credentials.json"));
+                paths.Add(Path.Combine(profileDir, "credentials.json"));
             }
-            paths.Add(Path.Combine(home, ".claude", ".credentials.json"));
-            paths.Add(Path.Combine(home, ".claude", "credentials.json"));
-            paths.Add(Path.Combine(appData, "claude", "credentials.json"));
-            paths.Add(@"D:\Claude\.credentials.json");
-            paths.Add(@"D:\Claude\credentials.json");
-            paths.Add(@"D:\Claude\data\.credentials.json");
-            paths.Add(@"D:\Claude\data\credentials.json");
+            else
+            {
+                string home = GetHomeDir();
+                string appData = "";
+                try { appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) ?? ""; }
+                catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaMonitorService"); }
+                string envDir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? "";
+                if (!string.IsNullOrEmpty(envDir))
+                {
+                    paths.Add(Path.Combine(envDir, ".credentials.json"));
+                    paths.Add(Path.Combine(envDir, "credentials.json"));
+                }
+                paths.Add(Path.Combine(home, ".claude", ".credentials.json"));
+                paths.Add(Path.Combine(home, ".claude", "credentials.json"));
+                paths.Add(Path.Combine(appData, "claude", "credentials.json"));
+                paths.Add(@"D:\Claude\.credentials.json");
+                paths.Add(@"D:\Claude\credentials.json");
+                paths.Add(@"D:\Claude\data\.credentials.json");
+            }
 
             for (int i = 0; i < paths.Count; i++)
             {
@@ -312,8 +589,7 @@ namespace GlassDesk
                 try
                 {
                     string json = File.ReadAllText(paths[i], Encoding.UTF8);
-                    object root = MiniJson.Parse(json);
-                    Dictionary<string, object> d = root as Dictionary<string, object>;
+                    Dictionary<string, object> d = MiniJson.Parse(json) as Dictionary<string, object>;
                     if (d == null) continue;
                     Dictionary<string, object> oauth = GetDict(d, "claudeAiOauth");
                     string tok = GetStr(oauth, "accessToken");
@@ -373,10 +649,6 @@ namespace GlassDesk
             return null;
         }
 
-        /// <summary>
-        /// Parses Claude Desktop's `plan-usage-history.json` (`version: 2`, `samples[].u.five_hour / seven_day`).
-        /// Directly unit-testable!
-        /// </summary>
         public static AiProviderSnapshot ParseClaudePlanUsageHistoryJson(string json, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -395,7 +667,7 @@ namespace GlassDesk
                 Dictionary<string, object> d7 = GetDict(u, "seven_day");
                 if (d5 == null && d7 == null) continue;
 
-                AiProviderSnapshot s = CreateEmpty(KeyClaude, "Claude");
+                AiProviderSnapshot s = CreateEmpty("default-claude", "", KeyClaude);
                 s.SourceKind = "local_log";
                 s.PlanLabel = "Claude Desktop";
                 s.LastUpdatedUtc = nowUtc;
@@ -414,16 +686,24 @@ namespace GlassDesk
             return null;
         }
 
-        private static void ReadCodexCredentials(out string accessToken, out string accountId)
+        private static void ReadCodexCredentials(string profileDir, out string accessToken, out string accountId)
         {
             accessToken = null;
             accountId = null;
-            string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
             List<string> paths = new List<string>();
-            if (!string.IsNullOrEmpty(envDir)) paths.Add(Path.Combine(envDir, "auth.json"));
-            paths.Add(Path.Combine(GetHomeDir(), ".codex", "auth.json"));
-            paths.Add(@"D:\Codex\auth.json");
-            paths.Add(@"D:\Tools\codex\auth.json");
+            if (!string.IsNullOrEmpty(profileDir))
+            {
+                // Strictly isolated to this account's own CODEX_HOME!
+                paths.Add(Path.Combine(profileDir, "auth.json"));
+            }
+            else
+            {
+                string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
+                if (!string.IsNullOrEmpty(envDir)) paths.Add(Path.Combine(envDir, "auth.json"));
+                paths.Add(Path.Combine(GetHomeDir(), ".codex", "auth.json"));
+                paths.Add(@"D:\Codex\auth.json");
+                paths.Add(@"D:\Tools\codex\auth.json");
+            }
 
             for (int i = 0; i < paths.Count; i++)
             {
@@ -443,17 +723,31 @@ namespace GlassDesk
             }
         }
 
-        private static string ReadGeminiAccessToken()
+        private static string ReadGeminiAccessToken(string profileDir)
         {
-            string home = GetHomeDir();
-            string envDir = Environment.GetEnvironmentVariable("GEMINI_CLI_HOME") ?? "";
             List<string> paths = new List<string>();
-            if (!string.IsNullOrEmpty(envDir)) paths.Add(Path.Combine(envDir, "oauth_creds.json"));
-            paths.Add(Path.Combine(home, ".gemini", "oauth_creds.json"));
-            paths.Add(Path.Combine(home, ".config", "gemini", "oauth_creds.json"));
-            paths.Add(@"D:\Gemini\oauth_creds.json");
-            paths.Add(@"D:\Apps\Gemini\oauth_creds.json");
-            paths.Add(@"D:\Tools\gemini\oauth_creds.json");
+            if (!string.IsNullOrEmpty(profileDir))
+            {
+                // GEMINI_CLI_HOME creates a `.gemini` folder inside it (and also check root directly)
+                paths.Add(Path.Combine(profileDir, ".gemini", "oauth_creds.json"));
+                paths.Add(Path.Combine(profileDir, "oauth_creds.json"));
+            }
+            else
+            {
+                string home = GetHomeDir();
+                string envDir = Environment.GetEnvironmentVariable("GEMINI_CLI_HOME") ?? "";
+                if (!string.IsNullOrEmpty(envDir))
+                {
+                    paths.Add(Path.Combine(envDir, ".gemini", "oauth_creds.json"));
+                    paths.Add(Path.Combine(envDir, "oauth_creds.json"));
+                }
+                paths.Add(Path.Combine(home, ".gemini", "oauth_creds.json"));
+                paths.Add(Path.Combine(home, ".config", "gemini", "oauth_creds.json"));
+                paths.Add(@"D:\Gemini\.gemini\oauth_creds.json");
+                paths.Add(@"D:\Gemini\oauth_creds.json");
+                paths.Add(@"D:\Apps\Gemini\oauth_creds.json");
+                paths.Add(@"D:\Tools\gemini\oauth_creds.json");
+            }
 
             for (int i = 0; i < paths.Count; i++)
             {
@@ -472,13 +766,20 @@ namespace GlassDesk
             return null;
         }
 
-        private static AiProviderSnapshot ReadLatestCodexSessionRateLimits(DateTime nowUtc)
+        private static AiProviderSnapshot ReadLatestCodexSessionRateLimits(string profileDir, DateTime nowUtc)
         {
-            string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
             List<string> roots = new List<string>();
-            if (!string.IsNullOrEmpty(envDir)) roots.Add(Path.Combine(envDir, "sessions"));
-            roots.Add(Path.Combine(GetHomeDir(), ".codex", "sessions"));
-            roots.Add(@"D:\Codex\sessions");
+            if (!string.IsNullOrEmpty(profileDir))
+            {
+                roots.Add(Path.Combine(profileDir, "sessions"));
+            }
+            else
+            {
+                string envDir = Environment.GetEnvironmentVariable("CODEX_HOME") ?? "";
+                if (!string.IsNullOrEmpty(envDir)) roots.Add(Path.Combine(envDir, "sessions"));
+                roots.Add(Path.Combine(GetHomeDir(), ".codex", "sessions"));
+                roots.Add(@"D:\Codex\sessions");
+            }
 
             List<string> all = new List<string>();
             for (int r = 0; r < roots.Count; r++)
@@ -509,7 +810,6 @@ namespace GlassDesk
                 int checkedCount = Math.Min(6, recent.Count);
                 for (int fIdx = 0; fIdx < checkedCount; fIdx++)
                 {
-                    // Read tail up to 256 KB so large sessions stay instant
                     string tail = ReadFileTailUtf8(recent[fIdx].Value, 262144);
                     string[] lines = tail.Split(new char[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
                     for (int i = lines.Length - 1; i >= 0; i--)
@@ -518,7 +818,7 @@ namespace GlassDesk
                         AiProviderSnapshot parsed = ParseCodexSessionRateLimitJson(lines[i], nowUtc);
                         if (parsed != null)
                         {
-                            parsed.DetailNote = "已从本机 Codex 会话日志同步 (~/.codex/sessions)。";
+                            parsed.DetailNote = "已从 Codex 会话日志同步官方 rate_limits。";
                             return parsed;
                         }
                     }
@@ -530,10 +830,6 @@ namespace GlassDesk
 
         // ==================== PURE UNIT-TESTABLE JSON PARSERS ====================
 
-        /// <summary>
-        /// Parses Anthropic OAuth usage JSON (`five_hour` &amp; `seven_day` utilization + resets_at).
-        /// Accepts utilization both as fraction [0..1] or percentage [0..100].
-        /// </summary>
         public static AiProviderSnapshot ParseAnthropicUsageJson(string json, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -544,7 +840,7 @@ namespace GlassDesk
             Dictionary<string, object> d7 = GetDict(root, "seven_day");
             if (d5 == null && d7 == null) return null;
 
-            AiProviderSnapshot s = CreateEmpty(KeyClaude, "Claude");
+            AiProviderSnapshot s = CreateEmpty("default-claude", "", KeyClaude);
             s.SourceKind = "live_api";
             s.PlanLabel = "OAuth";
             s.LastUpdatedUtc = nowUtc;
@@ -562,9 +858,6 @@ namespace GlassDesk
             return s;
         }
 
-        /// <summary>
-        /// Parses OpenAI ChatGPT / Codex WHAM usage JSON (`rate_limit.primary_window` &amp; `secondary_window` or top-level).
-        /// </summary>
         public static AiProviderSnapshot ParseChatGptUsageJson(string json, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -576,7 +869,7 @@ namespace GlassDesk
             Dictionary<string, object> w2 = GetDict(rl, "secondary_window");
             if (w1 == null && w2 == null) return null;
 
-            AiProviderSnapshot s = CreateEmpty(KeyChatGpt, "ChatGPT");
+            AiProviderSnapshot s = CreateEmpty("default-chatgpt", "", KeyChatGpt);
             s.SourceKind = "live_api";
             s.PlanLabel = GetStr(root, "plan_type") ?? "Codex";
             s.LastUpdatedUtc = nowUtc;
@@ -586,9 +879,6 @@ namespace GlassDesk
             return s;
         }
 
-        /// <summary>
-        /// Parses a Codex CLI local session `.jsonl` line containing `rate_limits.primary` and `rate_limits.secondary`.
-        /// </summary>
         public static AiProviderSnapshot ParseCodexSessionRateLimitJson(string jsonLine, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(jsonLine)) return null;
@@ -603,7 +893,7 @@ namespace GlassDesk
             Dictionary<string, object> sec = GetDict(rl, "secondary");
             if (p == null && sec == null) return null;
 
-            AiProviderSnapshot s = CreateEmpty(KeyChatGpt, "ChatGPT");
+            AiProviderSnapshot s = CreateEmpty("default-chatgpt", "", KeyChatGpt);
             s.SourceKind = "local_log";
             s.PlanLabel = "Codex CLI";
             s.LastUpdatedUtc = nowUtc;
@@ -621,10 +911,6 @@ namespace GlassDesk
             return s;
         }
 
-        /// <summary>
-        /// Parses Google Cloud Code / Gemini quota bucket JSON (`buckets[].remainingFraction` &amp; `resetTime`).
-        /// Maps short-horizon (&lt;= 24h) bucket to 5h gauge and multi-day bucket to 7d gauge cleanly.
-        /// </summary>
         public static AiProviderSnapshot ParseGeminiQuotaJson(string json, DateTime nowUtc)
         {
             if (string.IsNullOrEmpty(json)) return null;
@@ -634,7 +920,7 @@ namespace GlassDesk
             List<object> buckets = root.ContainsKey("buckets") ? (root["buckets"] as List<object>) : null;
             if (buckets == null || buckets.Count == 0) return null;
 
-            AiProviderSnapshot s = CreateEmpty(KeyGemini, "Gemini");
+            AiProviderSnapshot s = CreateEmpty("default-gemini", "", KeyGemini);
             s.SourceKind = "live_api";
             s.PlanLabel = "Gemini CLI";
             s.LastUpdatedUtc = nowUtc;
@@ -698,19 +984,12 @@ namespace GlassDesk
             return Math.Max(0.0, Math.Min(100.0, Math.Round(raw, 1)));
         }
 
-        /// <summary>
-        /// Converts consumed utilization percentage [0..100] (or -1 if unknown) into remaining quota percentage [0..100] (or -1 if unknown).
-        /// </summary>
         public static double ComputeRemainingPercent(double usedPercent)
         {
             if (usedPercent < 0.0) return -1.0;
             return Math.Max(0.0, Math.Min(100.0, Math.Round(100.0 - usedPercent, 1)));
         }
 
-        /// <summary>
-        /// Parses either a remaining-duration number (minutes for 5h / hours for 7d) OR a direct local clock time "HH:mm"
-        /// into a UTC reset timestamp. Directly unit-testable!
-        /// </summary>
         public static DateTime? ParseFlexibleResetInput(string rawInput, bool isHoursUnit, double maxUnits, DateTime nowUtc)
         {
             if (string.IsNullOrWhiteSpace(rawInput)) return null;
@@ -736,8 +1015,6 @@ namespace GlassDesk
             }
             return null;
         }
-
-        // ==================== COUNTDOWN & RESET TIME FORMATTERS ====================
 
         public static string FormatResetSummary(DateTime? resetUtc, DateTime nowUtc, bool isZh)
         {
@@ -776,9 +1053,7 @@ namespace GlassDesk
                 int h = (int)Math.Floor(rem.TotalHours);
                 int m = rem.Minutes;
                 int sec = rem.Seconds;
-                return isZh
-                    ? string.Format("{0:D2}:{1:D2}:{2:D2} · {3}", h, m, sec, clockStr)
-                    : string.Format("{0:D2}:{1:D2}:{2:D2} · {3}", h, m, sec, clockStr);
+                return string.Format("{0:D2}:{1:D2}:{2:D2} · {3}", h, m, sec, clockStr);
             }
         }
 
@@ -805,15 +1080,13 @@ namespace GlassDesk
             double epoch = GetDouble(d, "reset_at", GetDouble(d, "resets_at", -1.0));
             if (epoch > 1000000000.0)
             {
-                if (epoch > 100000000000.0) epoch /= 1000.0; // milliseconds
+                if (epoch > 100000000000.0) epoch /= 1000.0;
                 return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(epoch);
             }
             double afterSec = GetDouble(d, "reset_after_seconds", -1.0);
             if (afterSec > 0.0) return nowUtc.AddSeconds(afterSec);
             return null;
         }
-
-        // ==================== HTTP & FILE HELPERS ====================
 
         private static bool TryHttpJson(string method, string url, string bearerToken, string accountId, string anthropicBeta, out string responseText)
         {
@@ -827,18 +1100,9 @@ namespace GlassDesk
                 req.ReadWriteTimeout = 6500;
                 req.UserAgent = "GlassDesk/" + AppInfo.Version;
                 req.Accept = "application/json";
-                if (!string.IsNullOrEmpty(bearerToken))
-                {
-                    req.Headers["Authorization"] = "Bearer " + bearerToken;
-                }
-                if (!string.IsNullOrEmpty(accountId))
-                {
-                    req.Headers["ChatGPT-Account-Id"] = accountId;
-                }
-                if (!string.IsNullOrEmpty(anthropicBeta))
-                {
-                    req.Headers["anthropic-beta"] = anthropicBeta;
-                }
+                if (!string.IsNullOrEmpty(bearerToken)) req.Headers["Authorization"] = "Bearer " + bearerToken;
+                if (!string.IsNullOrEmpty(accountId)) req.Headers["ChatGPT-Account-Id"] = accountId;
+                if (!string.IsNullOrEmpty(anthropicBeta)) req.Headers["anthropic-beta"] = anthropicBeta;
                 if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
                 {
                     byte[] payload = Encoding.UTF8.GetBytes("{}");
@@ -925,8 +1189,6 @@ namespace GlassDesk
             return fallback;
         }
 
-        // ==================== MINIMAL ZERO-DEPENDENCY JSON PARSER (C# 5.0) ====================
-
         internal static class MiniJson
         {
             public static object Parse(string json)
@@ -958,7 +1220,7 @@ namespace GlassDesk
             private static Dictionary<string, object> ParseObject(string s, ref int i)
             {
                 Dictionary<string, object> obj = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
-                i++; // '{'
+                i++;
                 SkipWs(s, ref i);
                 if (i < s.Length && s[i] == '}') { i++; return obj; }
                 while (i < s.Length)
@@ -982,7 +1244,7 @@ namespace GlassDesk
             private static List<object> ParseArray(string s, ref int i)
             {
                 List<object> list = new List<object>();
-                i++; // '['
+                i++;
                 SkipWs(s, ref i);
                 if (i < s.Length && s[i] == ']') { i++; return list; }
                 while (i < s.Length)
@@ -999,7 +1261,7 @@ namespace GlassDesk
             private static string ParseString(string s, ref int i)
             {
                 StringBuilder sb = new StringBuilder();
-                i++; // '"'
+                i++;
                 while (i < s.Length)
                 {
                     char c = s[i++];

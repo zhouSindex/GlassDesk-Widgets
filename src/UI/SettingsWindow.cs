@@ -2972,9 +2972,18 @@ namespace GlassDesk
                     try { if (_host.AiQuotaWin != null) _host.AiQuotaWin.SetCompactMode(v); }
                     finally { _inInternalLivePreview = false; }
                 });
-                AddActionRow(widgetsCard, L.T("aiq_menu_calibrate"), L.T("set_aiq_cal_desc"), L.T("aiq_btn_calibrate"), false, false, IconTarget, delegate
+                int curDispIdx = (AiQuotaWidgetSettings.NormalizeDisplayMode(cfg.AiQuotaWidget.DisplayMode) == "tabs") ? 1 : 0;
+                AddPillGroupRow(widgetsCard, L.T("aiq_menu_display_mode"),
+                    new string[] { L.T("aiq_mode_all"), L.T("aiq_mode_tabs") },
+                    curDispIdx, delegate(int idx)
                 {
-                    if (_host.AiQuotaWin != null) _host.AiQuotaWin.OpenCalibrationDialog(AiQuotaMonitorService.KeyClaude);
+                    _inInternalLivePreview = true;
+                    try { if (_host.AiQuotaWin != null) _host.AiQuotaWin.SetDisplayMode(idx == 1 ? "tabs" : "all"); }
+                    finally { _inInternalLivePreview = false; }
+                });
+                AddActionRow(widgetsCard, L.T("aiq_menu_accounts"), L.T("set_aiq_mgr_desc"), L.T("aiq_btn_accounts"), true, false, IconTarget, delegate
+                {
+                    if (_host.AiQuotaWin != null) _host.AiQuotaWin.OpenAccountManagerDialog("");
                 });
             }
 

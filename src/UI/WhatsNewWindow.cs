@@ -132,6 +132,16 @@ namespace GlassDesk
             return list;
         }
 
+        private static List<WhatsNewBullet> GetBuiltInV230Bullets()
+        {
+            return new List<WhatsNewBullet>
+            {
+                new WhatsNewBullet { Badge = "🔐", Title = L.T("wn_v230_1_t"), Desc = L.T("wn_v230_1_d") },
+                new WhatsNewBullet { Badge = "⊞", Title = L.T("wn_v230_2_t"), Desc = L.T("wn_v230_2_d") },
+                new WhatsNewBullet { Badge = "✓", Title = L.T("wn_v230_3_t"), Desc = L.T("wn_v230_3_d") }
+            };
+        }
+
         private static List<WhatsNewBullet> GetBuiltInV220Bullets()
         {
             return new List<WhatsNewBullet>
@@ -296,7 +306,7 @@ namespace GlassDesk
                 StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
                 _tab200 = BuildVersionTab(L.F("wn_tab_current", AppInfo.ShortVersion), true, out _tab200Txt, delegate { SelectVersionTab(0); });
                 _tab200.Margin = new Thickness(0, 0, 8, 0);
-                _tab170 = BuildVersionTab(L.T("wn_tab_prev_210"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
+                _tab170 = BuildVersionTab(L.T("wn_tab_prev_220"), false, out _tab170Txt, delegate { SelectVersionTab(1); });
                 tabs.Children.Add(_tab200);
                 tabs.Children.Add(_tab170);
                 hdrLeft.Children.Add(tabs);
@@ -440,7 +450,7 @@ namespace GlassDesk
                 _tab170Txt.Foreground = !cur ? _pal.OnAccent : _pal.TextSub;
                 _tab170Txt.FontWeight = !cur ? FontWeights.SemiBold : FontWeights.Normal;
             }
-            PopulateBullets(cur ? GetBuiltInV220Bullets() : GetBuiltInV210Bullets());
+            PopulateBullets(cur ? GetBuiltInV230Bullets() : GetBuiltInV220Bullets());
         }
 
         private void PopulateBullets(List<WhatsNewBullet> bullets)
@@ -591,7 +601,7 @@ namespace GlassDesk
             WhatsNewWindow win = new WhatsNewWindow(
                 AppInfo.ShortVersion,
                 L.T("wn_subtitle_current"),
-                GetBuiltInV220Bullets(),
+                GetBuiltInV230Bullets(),
                 false);
             _openCurrentWin = win;
             win.Closed += delegate

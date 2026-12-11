@@ -1082,3 +1082,33 @@ wn_v220_3_t	英雄大飾件專屬傳送帶，其餘組件換裝精緻角標小�
 wn_v220_3_d	三大新組件與檔案箱全面繼承傳送帶所有主題、液態玻璃、蕾絲/羽化描邊與粒子特效；同時僅保留傳送帶的旗艦大飾件，其餘組件輕盈點綴主題小飾品不搶鏡。
 wn_v220_4_t	「鬥破蒼穹 · 異火蓮」電影級視效重製
 wn_v220_4_d	重鑄鎏金雙螺旋邊框、流體動態火焰與 23 瓣晶透火蓮，開場衝擊波升級為鏡面維度時空碎裂裂隙，歸位落座觸發全螢幕震盪波與傳送帶物理震動。
+aiq_acct_default_lbl	主號
+aiq_tip_accounts	管理多帳號與一鍵官方登入
+aiq_tip_mode	切換「多帳號平鋪同顯 / 平台標籤切換」
+aiq_menu_accounts	多帳號管理與一鍵登入...
+aiq_menu_display_mode	多帳號顯示方式
+aiq_mode_all	同螢幕平鋪所有帳號
+aiq_mode_tabs	依平台標籤切換
+aiq_btn_accounts	管理多帳號...
+set_aiq_mgr_desc	支援為 ChatGPT / Claude / Gemini 新增多個完全隔離的帳號槽位，組件內一鍵喚起官方登入，互不覆蓋原有主號。
+aiq_mgr_title	AI 額度多帳號中心與一鍵官方登入
+aiq_mgr_list_hdr	已設定帳號清單
+aiq_mgr_add_lbl	新增獨立隔離帳號：
+aiq_mgr_alias	帳號備註名稱
+aiq_mgr_visible	在桌面組件中顯示此帳號
+aiq_mgr_cred_ok	已偵測到本機登入憑證（可自動同步真實餘量）
+aiq_mgr_cred_missing	尚未登入 — 點擊下方「一鍵官方登入」即可綁定此帳號
+aiq_mgr_prof_default	憑證目錄：本機預設 CLI 目錄（~/.codex / ~/.claude / ~/.gemini）
+aiq_mgr_prof_isolated	獨立隔離目錄：{0}
+aiq_mgr_btn_login	🔐 一鍵官方登入
+aiq_mgr_btn_refresh_one	立即更新
+aiq_mgr_btn_delete	刪除此帳號
+aiq_mgr_hidden_tag	已隱藏
+aiq_mgr_new_alias_fmt	帳號 {0}
+wn_tab_prev_220	v2.2.x 往期
+wn_v230_1_t	AI 組件內建「多帳號中心」與一鍵官方登入
+wn_v230_1_d	點擊組件右上角「+」即可為 ChatGPT、Claude、Gemini 新增多個獨立隔離帳號並一鍵喚起官方瀏覽器登入（自動隔離目錄，絕不覆蓋主號），登入完成自動更新即時餘量。
+wn_v230_2_t	支援「同螢幕平鋪多帳號」與「平台標籤秒切」雙模式
+wn_v230_2_d	右上角一鍵在「全部帳號平鋪同顯」與「同平台小標籤切換 [主號][副號]」間自由切換，支援自訂備註名稱、單獨隱藏與刪除。
+wn_v230_3_t	100% 真實餘量能量條顯示
+wn_v230_3_d	能量條直覺顯示剩餘可用百分比與精確本地恢復倒數，杜絕任何猜測數值，未登入帳號誠實顯示 --% 未連線。

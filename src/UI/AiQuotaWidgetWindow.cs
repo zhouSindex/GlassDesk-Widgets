@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,30 +19,34 @@ using MediaPoint = System.Windows.Point;
 namespace GlassDesk
 {
     /// <summary>
-    /// Flagship floating GlassDesk AI Quota Monitor Widget for Claude, Gemini, and ChatGPT (Codex).
-    /// Displays real-time 5-hour rolling usage &amp; 7-day weekly usage bars plus exact live recovery countdowns.
-    /// Inherits 100% of Conveyor/FileBox visual &amp; foundation features via GlassWidgetChrome:
-    /// themes, colors, frost/opacity, Liquid Glass + glint, Feather/Sideless/Lace borders, Corner Radius,
-    /// Starry day/night, BTTH live dynamic flames + filigree, all Festival particles &amp; external frame ornaments,
-    /// live 60fps color/border pickers, Pin-to-Wallpaper/Topmost, Lock, Scale, Snap, Fullscreen avoidance,
-    /// Compact Fold mode, Multi-Monitor recovery, and Independent On/Off Switch.
+    /// Flagship Multi-Account GlassDesk AI Quota Remaining Widget for Claude, Gemini, and ChatGPT (Codex).
+    /// Features:
+    /// - Multi-account isolated profiles (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`) with in-widget One-Click Official Login
+    /// - 2 display modes: Tiled All Accounts (`all`) OR Per-Provider Interactive Pill Switcher (`tabs`)
+    /// - 100% honest remaining-quota energy bars (5h &amp; 7d + live exact recovery countdowns, zero guessed numbers)
+    /// - Full Conveyor/FileBox theme, border, lace, Liquid Glass glint, festival particle, and mini-charm inheritance via GlassWidgetChrome.
     /// </summary>
     public sealed class AiQuotaWidgetWindow : Window
     {
-        private const double BaseWidth = 348.0;
+        private const double BaseWidth = 356.0;
         private const double BaseHeaderH = 38.0;
-        private const double BaseCardH = 92.0;
+        private const double BaseCardH = 94.0;
+        private const double BaseTabCardH = 120.0;
         private const double BaseCompactH = 40.0;
+        private const double MaxBodyHeight = 520.0;
 
-        private sealed class ProviderRowUi
+        private sealed class AccountCardUi
         {
-            public string Key;
+            public string AccountId;
+            public string ProviderKey;
             public MediaColor BrandColor;
             public Border Card;
-            public Border AccentStripe;
             public TextBlock NameLbl;
+            public Border AliasPill;
+            public TextBlock AliasLbl;
             public Border StatusPill;
             public TextBlock StatusLbl;
+            public WrapPanel TabsRow;
             public TextBlock FiveLbl;
             public TextBlock FivePctLbl;
             public TextBlock FiveResetLbl;
@@ -57,7 +62,7 @@ namespace GlassDesk
         private readonly GlassDeskHost _host;
         private readonly AiQuotaWidgetSettings _cfg;
         private readonly AiQuotaMonitorService _service = new AiQuotaMonitorService();
-        private readonly Dictionary<string, ProviderRowUi> _rows = new Dictionary<string, ProviderRowUi>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<AccountCardUi> _cards = new List<AccountCardUi>();
         private readonly List<Button> _headerBtns = new List<Button>();
 
         private GlassWidgetChrome _chrome;
@@ -66,9 +71,11 @@ namespace GlassDesk
         private MediaImage _themeEmblem;
         private TextBlock _titleLabel;
         private TextBlock _compactSummaryTxt;
+        private ScrollViewer _cardsScroller;
         private StackPanel _cardsStack;
+        private Button _btnAddAcct;
+        private Button _btnMode;
         private Button _btnRefresh;
-        private Button _btnCalibrate;
         private Button _btnFold;
 
         private IntPtr _hwnd;
@@ -83,9 +90,9 @@ namespace GlassDesk
         private double _lastFrameSec = 0.0;
         private readonly Stopwatch _sw = Stopwatch.StartNew();
         private List<AiProviderSnapshot> _previewOverrideSnapshots = null;
-        private ResolvedGlassStyle _lastStyle;
         private bool _lastIsDark = true;
         private ThemeSettings _previewThemeDraft = null;
+        private string _lastTopologySignature = "";
 
         public IntPtr WindowHandlePublic { get { return _hwnd; } }
 
@@ -95,6 +102,7 @@ namespace GlassDesk
             _cfg = (_host != null && _host.Config != null && _host.Config.AiQuotaWidget != null)
                 ? _host.Config.AiQuotaWidget
                 : AiQuotaWidgetSettings.CreateDefault();
+            _cfg.EnsureAccountsInitialized();
 
             Title = "GlassDesk AI Quota Widget";
             WindowStyle = WindowStyle.None;
@@ -105,6 +113,7 @@ namespace GlassDesk
             Topmost = false;
 
             BuildUi();
+            RebuildCardsIfNeeded(true);
             ApplyScaledDimensions();
             PositionFromConfig(false);
 
@@ -180,13 +189,70 @@ namespace GlassDesk
             return 14.0;
         }
 
-        private int VisibleProviderCount()
+        private static MediaColor GetBrandColor(string providerKey)
         {
-            int n = 0;
-            if (_cfg.ShowClaude) n++;
-            if (_cfg.ShowGemini) n++;
-            if (_cfg.ShowChatGpt) n++;
-            return Math.Max(1, n);
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(providerKey);
+            if (pk == AiQuotaMonitorService.KeyGemini) return MediaColor.FromRgb(76, 172, 255);
+            if (pk == AiQuotaMonitorService.KeyChatGpt) return MediaColor.FromRgb(42, 214, 158);
+            return MediaColor.FromRgb(242, 138, 92);
+        }
+
+        private string GetEffectiveAccountDisplayAlias(AiQuotaAccountConfig acc, int sameProviderCount)
+        {
+            if (acc == null) return "";
+            if (!string.IsNullOrWhiteSpace(acc.Label)) return acc.Label.Trim();
+            if (sameProviderCount > 1) return acc.IsDefaultProfile ? L.T("aiq_acct_default_lbl") : acc.Id;
+            return "";
+        }
+
+        /// <summary>
+        /// Computes which accounts are actively rendered as cards according to DisplayMode ("all" vs "tabs").
+        /// Pure helper used by both layout and visual preview!
+        /// </summary>
+        private List<AiQuotaAccountConfig> ResolveRenderedAccounts(out Dictionary<string, List<AiQuotaAccountConfig>> tabsByProvider)
+        {
+            _cfg.EnsureAccountsInitialized();
+            tabsByProvider = new Dictionary<string, List<AiQuotaAccountConfig>>(StringComparer.OrdinalIgnoreCase);
+
+            List<AiQuotaAccountConfig> visible = new List<AiQuotaAccountConfig>();
+            for (int i = 0; i < _cfg.Accounts.Count; i++)
+            {
+                AiQuotaAccountConfig a = _cfg.Accounts[i];
+                if (a != null && a.Visible) visible.Add(a);
+            }
+            if (visible.Count == 0 && _cfg.Accounts.Count > 0) visible.Add(_cfg.Accounts[0]);
+
+            for (int i = 0; i < visible.Count; i++)
+            {
+                string pk = visible[i].ProviderKey;
+                List<AiQuotaAccountConfig> grp;
+                if (!tabsByProvider.TryGetValue(pk, out grp))
+                {
+                    grp = new List<AiQuotaAccountConfig>();
+                    tabsByProvider[pk] = grp;
+                }
+                grp.Add(visible[i]);
+            }
+
+            if (AiQuotaWidgetSettings.NormalizeDisplayMode(_cfg.DisplayMode) == "tabs")
+            {
+                List<AiQuotaAccountConfig> singlePerProvider = new List<AiQuotaAccountConfig>();
+                string[] order = new string[] { AiQuotaMonitorService.KeyClaude, AiQuotaMonitorService.KeyGemini, AiQuotaMonitorService.KeyChatGpt };
+                for (int i = 0; i < order.Length; i++)
+                {
+                    List<AiQuotaAccountConfig> grp;
+                    if (!tabsByProvider.TryGetValue(order[i], out grp) || grp.Count == 0) continue;
+                    string selId = _cfg.GetSelectedAccountId(order[i]);
+                    AiQuotaAccountConfig chosen = grp[0];
+                    for (int j = 0; j < grp.Count; j++)
+                    {
+                        if (string.Equals(grp[j].Id, selId, StringComparison.OrdinalIgnoreCase)) { chosen = grp[j]; break; }
+                    }
+                    singlePerProvider.Add(chosen);
+                }
+                return singlePerProvider;
+            }
+            return visible;
         }
 
         private void ApplyScaledDimensions()
@@ -199,19 +265,19 @@ namespace GlassDesk
             }
             else
             {
-                int vis = VisibleProviderCount();
-                Height = Math.Round((BaseHeaderH + vis * BaseCardH + 14.0) * sc);
+                double bodyH = 14.0;
+                for (int i = 0; i < _cards.Count; i++)
+                {
+                    bool hasTabs = (_cards[i].TabsRow != null && _cards[i].TabsRow.Visibility == Visibility.Visible);
+                    bodyH += hasTabs ? BaseTabCardH : BaseCardH;
+                }
+                if (bodyH < BaseCardH + 14.0) bodyH = BaseCardH + 14.0;
+                bodyH = Math.Min(MaxBodyHeight, bodyH);
+                Height = Math.Round((BaseHeaderH + bodyH) * sc);
             }
             if (_rootGrid != null)
             {
-                if (Math.Abs(sc - 1.0) > 0.01)
-                {
-                    _rootGrid.LayoutTransform = new ScaleTransform(sc, sc);
-                }
-                else
-                {
-                    _rootGrid.LayoutTransform = Transform.Identity;
-                }
+                _rootGrid.LayoutTransform = (Math.Abs(sc - 1.0) > 0.01) ? (Transform)new ScaleTransform(sc, sc) : Transform.Identity;
             }
         }
 
@@ -221,11 +287,10 @@ namespace GlassDesk
             _rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(BaseHeaderH) });
             _rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            // Header bar (draggable, shows Starry/BTTH emblem + title + compact summary + Refresh/Calibrate/Fold)
             _headerBar = new Border
             {
                 BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(12, 0, 9, 0),
+                Padding = new Thickness(12, 0, 8, 0),
                 Cursor = _cfg.Locked ? Cursors.Arrow : Cursors.SizeAll
             };
 
@@ -258,10 +323,10 @@ namespace GlassDesk
             _compactSummaryTxt = new TextBlock
             {
                 Text = "",
-                FontSize = 11.0,
+                FontSize = 10.6,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = new FontFamily("Segoe UI, Consolas"),
-                Margin = new Thickness(8, 0, 0, 0),
+                Margin = new Thickness(8, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed,
                 TextTrimming = TextTrimming.CharacterEllipsis
@@ -272,14 +337,21 @@ namespace GlassDesk
             hdr.Children.Add(leftTitle);
 
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            // Vector Refresh icon
+            // '+' Manage & Add Multi-Account / One-Click Login
+            _btnAddAcct = CreateIconBtn("M 6,2.0 L 6,10.0 M 2.0,6 L 10.0,6", L.T("aiq_tip_accounts"), delegate { OpenAccountManagerDialog(""); });
+            // Grid / Tabs display mode switch
+            _btnMode = CreateIconBtn("M 1.8,2.0 L 5.2,2.0 L 5.2,5.2 L 1.8,5.2 Z M 6.8,2.0 L 10.2,2.0 L 10.2,5.2 L 6.8,5.2 Z M 1.8,6.8 L 10.2,6.8 L 10.2,10.0 L 1.8,10.0 Z", L.T("aiq_tip_mode"), delegate
+            {
+                string next = (AiQuotaWidgetSettings.NormalizeDisplayMode(_cfg.DisplayMode) == "tabs") ? "all" : "tabs";
+                SetDisplayMode(next);
+            });
+            // Refresh all accounts
             _btnRefresh = CreateIconBtn("M 10,3.2 A 4.4,4.4 0 1 0 10.6,7.2 M 10,1.4 L 10,4.2 L 7.2,4.2", L.T("aiq_tip_refresh"), delegate { TriggerPollNow(); });
-            // Vector Calibrate / Sliders icon
-            _btnCalibrate = CreateIconBtn("M 1.5,3.5 L 10.5,3.5 M 1.5,8.5 L 10.5,8.5 M 4.2,2.0 L 4.2,5.0 M 7.8,7.0 L 7.8,10.0", L.T("aiq_tip_calibrate"), delegate { OpenCalibrationDialog(AiQuotaMonitorService.KeyClaude); });
-            // Vector Fold / Expand chevron
+            // Compact fold chevron
             _btnFold = CreateIconBtn("M 2.5,4.2 L 6.0,7.8 L 9.5,4.2", L.T("aiq_tip_compact"), delegate { SetCompactMode(!_cfg.CompactMode); });
+            btns.Children.Add(_btnAddAcct);
+            btns.Children.Add(_btnMode);
             btns.Children.Add(_btnRefresh);
-            btns.Children.Add(_btnCalibrate);
             btns.Children.Add(_btnFold);
             Grid.SetColumn(btns, 1);
             hdr.Children.Add(btns);
@@ -288,14 +360,15 @@ namespace GlassDesk
             Grid.SetRow(_headerBar, 0);
             _rootGrid.Children.Add(_headerBar);
 
-            // Body: 3 provider cards (Claude, Gemini, ChatGPT)
             _cardsStack = new StackPanel { Margin = new Thickness(10, 6, 10, 8) };
-            BuildProviderCard(AiQuotaMonitorService.KeyClaude, "Claude", MediaColor.FromRgb(242, 138, 92));
-            BuildProviderCard(AiQuotaMonitorService.KeyGemini, "Gemini", MediaColor.FromRgb(76, 172, 255));
-            BuildProviderCard(AiQuotaMonitorService.KeyChatGpt, "ChatGPT", MediaColor.FromRgb(42, 214, 158));
-
-            Grid.SetRow(_cardsStack, 1);
-            _rootGrid.Children.Add(_cardsStack);
+            _cardsScroller = new ScrollViewer
+            {
+                Content = _cardsStack,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            Grid.SetRow(_cardsScroller, 1);
+            _rootGrid.Children.Add(_cardsScroller);
 
             _chrome = new GlassWidgetChrome(_rootGrid, ResolveCornerRadius());
             Content = _chrome.OuterBorder;
@@ -310,19 +383,19 @@ namespace GlassDesk
             {
                 Data = Geometry.Parse(strokePathData),
                 Stroke = MediaBrushes.White,
-                StrokeThickness = 1.45,
+                StrokeThickness = 1.4,
                 StrokeStartLineCap = PenLineCap.Round,
                 StrokeEndLineCap = PenLineCap.Round,
                 StrokeLineJoin = PenLineJoin.Round,
-                Width = 12,
-                Height = 12,
+                Width = 11.5,
+                Height = 11.5,
                 Stretch = Stretch.Uniform,
                 IsHitTestVisible = false
             };
             Button b = new Button
             {
                 Content = ico,
-                Width = 24, Height = 22,
+                Width = 23, Height = 22,
                 Margin = new Thickness(3, 0, 0, 0),
                 Cursor = Cursors.Hand,
                 ToolTip = tooltip,
@@ -346,9 +419,47 @@ namespace GlassDesk
             return b;
         }
 
-        private void BuildProviderCard(string key, string displayName, MediaColor brand)
+        private void RebuildCardsIfNeeded(bool force)
         {
-            ProviderRowUi ui = new ProviderRowUi { Key = key, BrandColor = brand };
+            Dictionary<string, List<AiQuotaAccountConfig>> tabsByProvider;
+            List<AiQuotaAccountConfig> rendered = ResolveRenderedAccounts(out tabsByProvider);
+            bool isTabsMode = (AiQuotaWidgetSettings.NormalizeDisplayMode(_cfg.DisplayMode) == "tabs");
+
+            System.Text.StringBuilder sig = new System.Text.StringBuilder();
+            sig.Append(isTabsMode ? "T|" : "A|");
+            for (int i = 0; i < rendered.Count; i++)
+            {
+                AiQuotaAccountConfig a = rendered[i];
+                int grpCnt = tabsByProvider.ContainsKey(a.ProviderKey) ? tabsByProvider[a.ProviderKey].Count : 1;
+                sig.Append(a.Id).Append(':').Append(a.Label).Append(':').Append(grpCnt).Append(';');
+            }
+            string nextSig = sig.ToString();
+            if (!force && nextSig == _lastTopologySignature) return;
+            _lastTopologySignature = nextSig;
+
+            _cards.Clear();
+            _cardsStack.Children.Clear();
+
+            for (int i = 0; i < rendered.Count; i++)
+            {
+                AiQuotaAccountConfig acc = rendered[i];
+                List<AiQuotaAccountConfig> grp = tabsByProvider.ContainsKey(acc.ProviderKey) ? tabsByProvider[acc.ProviderKey] : null;
+                int grpCount = (grp != null) ? grp.Count : 1;
+                AccountCardUi cardUi = BuildAccountCard(acc, isTabsMode && grpCount > 1 ? grp : null, grpCount);
+                _cards.Add(cardUi);
+                _cardsStack.Children.Add(cardUi.Card);
+            }
+        }
+
+        private AccountCardUi BuildAccountCard(AiQuotaAccountConfig acc, List<AiQuotaAccountConfig> tabGroup, int sameProviderCount)
+        {
+            MediaColor brand = GetBrandColor(acc.ProviderKey);
+            AccountCardUi ui = new AccountCardUi
+            {
+                AccountId = acc.Id,
+                ProviderKey = acc.ProviderKey,
+                BrandColor = brand
+            };
 
             Border card = new Border
             {
@@ -358,23 +469,24 @@ namespace GlassDesk
                 Margin = new Thickness(0, 0, 0, 6),
                 Cursor = Cursors.Hand
             };
-            string provKey = key;
+            string capturedId = acc.Id;
             card.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs ev)
             {
+                if (IsInsideButton(ev.OriginalSource as DependencyObject)) return;
                 if (ev.ClickCount == 2)
                 {
                     ev.Handled = true;
-                    OpenCalibrationDialog(provKey);
+                    OpenAccountManagerDialog(capturedId);
                 }
             };
 
             Grid g = new Grid();
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // top header
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // optional tab pills
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // 5h bar
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // 7d bar
 
-            // Top row: Brand pill dot + Provider Name + Source status badge
-            Grid top = new Grid { Margin = new Thickness(0, 0, 0, 5) };
+            Grid top = new Grid { Margin = new Thickness(0, 0, 0, 4.5) };
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -386,20 +498,43 @@ namespace GlassDesk
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 7, 0)
             };
-            ui.AccentStripe = dot;
             Grid.SetColumn(dot, 0);
             top.Children.Add(dot);
 
+            StackPanel nameAndAlias = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             ui.NameLbl = new TextBlock
             {
-                Text = displayName,
+                Text = AiQuotaMonitorService.GetDefaultDisplayName(acc.ProviderKey),
                 FontSize = 12.2,
                 FontWeight = FontWeights.SemiBold,
                 FontFamily = L.GetUiFontFamily(),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetColumn(ui.NameLbl, 1);
-            top.Children.Add(ui.NameLbl);
+            nameAndAlias.Children.Add(ui.NameLbl);
+
+            string alias = GetEffectiveAccountDisplayAlias(acc, sameProviderCount);
+            ui.AliasPill = new Border
+            {
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5, 0.5, 5, 0.5),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = string.IsNullOrEmpty(alias) ? Visibility.Collapsed : Visibility.Visible
+            };
+            ui.AliasLbl = new TextBlock
+            {
+                Text = alias,
+                FontSize = 9.5,
+                FontWeight = FontWeights.Medium,
+                FontFamily = L.GetUiFontFamily(),
+                MaxWidth = 105,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            ui.AliasPill.Child = ui.AliasLbl;
+            nameAndAlias.Children.Add(ui.AliasPill);
+
+            Grid.SetColumn(nameAndAlias, 1);
+            top.Children.Add(nameAndAlias);
 
             ui.StatusPill = new Border
             {
@@ -421,21 +556,81 @@ namespace GlassDesk
             Grid.SetRow(top, 0);
             g.Children.Add(top);
 
-            // Row 1: 5-hour rolling quota meter + live recovery countdown
+            // Optional interactive multi-account pill switcher row (when DisplayMode == "tabs" and provider has 2+ accounts)
+            ui.TabsRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 5), Visibility = (tabGroup != null && tabGroup.Count > 1) ? Visibility.Visible : Visibility.Collapsed };
+            if (tabGroup != null && tabGroup.Count > 1)
+            {
+                for (int t = 0; t < tabGroup.Count; t++)
+                {
+                    AiQuotaAccountConfig tabAcc = tabGroup[t];
+                    bool selected = string.Equals(tabAcc.Id, acc.Id, StringComparison.OrdinalIgnoreCase);
+                    string tabText = !string.IsNullOrWhiteSpace(tabAcc.Label) ? tabAcc.Label.Trim() : (tabAcc.IsDefaultProfile ? L.T("aiq_acct_default_lbl") : ("#" + (t + 1)));
+                    Button tabBtn = CreateAccountTabPill(tabText, brand, selected, tabAcc.ProviderKey, tabAcc.Id);
+                    ui.TabsRow.Children.Add(tabBtn);
+                }
+            }
+            Grid.SetRow(ui.TabsRow, 1);
+            g.Children.Add(ui.TabsRow);
+
             Grid r5 = BuildMeterRow(L.T("aiq_win_5h"), brand, out ui.FiveLbl, out ui.FivePctLbl, out ui.FiveResetLbl, out ui.FiveTrack, out ui.FiveFill);
             r5.Margin = new Thickness(0, 0, 0, 4);
-            Grid.SetRow(r5, 1);
+            Grid.SetRow(r5, 2);
             g.Children.Add(r5);
 
-            // Row 2: 7-day weekly quota meter + live recovery countdown
             Grid r7 = BuildMeterRow(L.T("aiq_win_7d"), brand, out ui.SevenLbl, out ui.SevenPctLbl, out ui.SevenResetLbl, out ui.SevenTrack, out ui.SevenFill);
-            Grid.SetRow(r7, 2);
+            Grid.SetRow(r7, 3);
             g.Children.Add(r7);
 
             card.Child = g;
             ui.Card = card;
-            _rows[key] = ui;
-            _cardsStack.Children.Add(card);
+            return ui;
+        }
+
+        private Button CreateAccountTabPill(string text, MediaColor brand, bool selected, string providerKey, string accountId)
+        {
+            Button b = new Button
+            {
+                Content = text,
+                Height = 19,
+                Padding = new Thickness(7, 0, 7, 0),
+                Margin = new Thickness(0, 0, 4, 2),
+                FontSize = 9.5,
+                FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
+                FontFamily = L.GetUiFontFamily(),
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                Foreground = selected ? MediaBrushes.White : new SolidColorBrush(MediaColor.FromArgb(205, 214, 224, 240)),
+                Background = selected
+                    ? new SolidColorBrush(MediaColor.FromArgb(145, brand.R, brand.G, brand.B))
+                    : new SolidColorBrush(MediaColor.FromArgb(34, 255, 255, 255)),
+                BorderBrush = selected
+                    ? new SolidColorBrush(MediaColor.FromArgb(220, brand.R, brand.G, brand.B))
+                    : new SolidColorBrush(MediaColor.FromArgb(62, 255, 255, 255)),
+                BorderThickness = new Thickness(0.8)
+            };
+            ControlTemplate tpl = new ControlTemplate(typeof(Button));
+            FrameworkElementFactory bd = new FrameworkElementFactory(typeof(Border));
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Button.BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Button.BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Button.BorderThicknessProperty));
+            FrameworkElementFactory cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            tpl.VisualTree = bd;
+            b.Template = tpl;
+            string pk = providerKey;
+            string aid = accountId;
+            b.Click += delegate(object s, RoutedEventArgs ev)
+            {
+                ev.Handled = true;
+                _cfg.SetSelectedAccountId(pk, aid);
+                RebuildAndRelayout(true);
+                SaveAndNotify();
+            };
+            return b;
         }
 
         private Grid BuildMeterRow(
@@ -632,15 +827,26 @@ namespace GlassDesk
         private void OnWindowRightClick(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            _cfg.EnsureAccountsInitialized();
             ContextMenu cm = new ContextMenu();
+
+            MenuItem miAccts = new MenuItem { Header = L.T("aiq_menu_accounts"), FontWeight = FontWeights.SemiBold };
+            miAccts.Click += delegate { OpenAccountManagerDialog(""); };
+            cm.Items.Add(miAccts);
 
             MenuItem miRefresh = new MenuItem { Header = L.T("aiq_menu_refresh") };
             miRefresh.Click += delegate { TriggerPollNow(); };
             cm.Items.Add(miRefresh);
 
-            MenuItem miCal = new MenuItem { Header = L.T("aiq_menu_calibrate") };
-            miCal.Click += delegate { OpenCalibrationDialog(AiQuotaMonitorService.KeyClaude); };
-            cm.Items.Add(miCal);
+            MenuItem modeSub = new MenuItem { Header = L.T("aiq_menu_display_mode") };
+            bool isTabs = (AiQuotaWidgetSettings.NormalizeDisplayMode(_cfg.DisplayMode) == "tabs");
+            MenuItem mAll = new MenuItem { Header = L.T("aiq_mode_all"), IsChecked = !isTabs };
+            mAll.Click += delegate { SetDisplayMode("all"); };
+            MenuItem mTabs = new MenuItem { Header = L.T("aiq_mode_tabs"), IsChecked = isTabs };
+            mTabs.Click += delegate { SetDisplayMode("tabs"); };
+            modeSub.Items.Add(mAll);
+            modeSub.Items.Add(mTabs);
+            cm.Items.Add(modeSub);
 
             MenuItem miCompact = new MenuItem { Header = L.T("aiq_menu_compact"), IsChecked = _cfg.CompactMode };
             miCompact.Click += delegate { SetCompactMode(!_cfg.CompactMode); };
@@ -648,18 +854,26 @@ namespace GlassDesk
 
             cm.Items.Add(new Separator());
 
-            // Show/Hide individual AI providers
+            // Show/Hide individual configured accounts
             MenuItem provSub = new MenuItem { Header = L.T("aiq_menu_providers") };
-            MenuItem pCl = new MenuItem { Header = "Claude", IsChecked = _cfg.ShowClaude };
-            pCl.Click += delegate { _cfg.ShowClaude = !_cfg.ShowClaude; ApplyProviderVisibilityAndResize(); };
-            MenuItem pGm = new MenuItem { Header = "Gemini", IsChecked = _cfg.ShowGemini };
-            pGm.Click += delegate { _cfg.ShowGemini = !_cfg.ShowGemini; ApplyProviderVisibilityAndResize(); };
-            MenuItem pCg = new MenuItem { Header = "ChatGPT (Codex)", IsChecked = _cfg.ShowChatGpt };
-            pCg.Click += delegate { _cfg.ShowChatGpt = !_cfg.ShowChatGpt; ApplyProviderVisibilityAndResize(); };
-            provSub.Items.Add(pCl); provSub.Items.Add(pGm); provSub.Items.Add(pCg);
+            for (int i = 0; i < _cfg.Accounts.Count; i++)
+            {
+                AiQuotaAccountConfig acc = _cfg.Accounts[i];
+                if (acc == null) continue;
+                string lbl = AiQuotaMonitorService.GetDefaultDisplayName(acc.ProviderKey);
+                if (!string.IsNullOrWhiteSpace(acc.Label)) lbl += " · " + acc.Label.Trim();
+                MenuItem ai = new MenuItem { Header = lbl, IsChecked = acc.Visible };
+                ai.Click += delegate
+                {
+                    acc.Visible = !acc.Visible;
+                    RebuildAndRelayout(true);
+                    SaveAndNotify();
+                };
+                provSub.Items.Add(ai);
+            }
             cm.Items.Add(provSub);
 
-            // Corner radius (inherited from Conveyor!)
+            // Corner radius (inherited from Conveyor)
             MenuItem crSub = new MenuItem { Header = L.T("menu_tray_corner") };
             MenuItem crFollow = new MenuItem { Header = L.T("aiq_corner_follow"), IsChecked = (_cfg.CornerRadius < 0.0) };
             crFollow.Click += delegate { SetCornerRadius(-1.0); };
@@ -674,7 +888,6 @@ namespace GlassDesk
             }
             cm.Items.Add(crSub);
 
-            // Scale %
             MenuItem scaleSub = new MenuItem { Header = L.T("widget_menu_scale") };
             int[] scales = new int[] { 80, 100, 115, 130 };
             for (int i = 0; i < scales.Length; i++)
@@ -686,7 +899,6 @@ namespace GlassDesk
             }
             cm.Items.Add(scaleSub);
 
-            // Quick Theme / Border / Color customization inherited from Conveyor!
             MenuItem themeSub = new MenuItem { Header = L.T("aiq_menu_appearance") };
             MenuItem miCol = new MenuItem { Header = L.T("custom_color") };
             miCol.Click += delegate { if (_host != null) _host.OpenLiveCustomColorPicker(true); };
@@ -725,10 +937,17 @@ namespace GlassDesk
             cm.IsOpen = true;
         }
 
+        public void SetDisplayMode(string mode)
+        {
+            _cfg.DisplayMode = AiQuotaWidgetSettings.NormalizeDisplayMode(mode);
+            RebuildAndRelayout(true);
+            SaveAndNotify();
+        }
+
         public void SetCompactMode(bool compact)
         {
             _cfg.CompactMode = compact;
-            if (_cardsStack != null) _cardsStack.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            if (_cardsScroller != null) _cardsScroller.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             if (_compactSummaryTxt != null) _compactSummaryTxt.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             if (_btnFold != null)
             {
@@ -759,17 +978,13 @@ namespace GlassDesk
             SaveAndNotify();
         }
 
-        public void ApplyProviderVisibilityAndResize()
+        public void RebuildAndRelayout(bool forceCards)
         {
-            if (!_cfg.ShowClaude && !_cfg.ShowGemini && !_cfg.ShowChatGpt) _cfg.ShowClaude = true;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyClaude)) _rows[AiQuotaMonitorService.KeyClaude].Card.Visibility = _cfg.ShowClaude ? Visibility.Visible : Visibility.Collapsed;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyGemini)) _rows[AiQuotaMonitorService.KeyGemini].Card.Visibility = _cfg.ShowGemini ? Visibility.Visible : Visibility.Collapsed;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyChatGpt)) _rows[AiQuotaMonitorService.KeyChatGpt].Card.Visibility = _cfg.ShowChatGpt ? Visibility.Visible : Visibility.Collapsed;
+            RebuildCardsIfNeeded(forceCards);
             ApplyScaledDimensions();
             EnsureVisibleOnConnectedMonitors(false);
             ApplyTheme(false);
             RefreshUiFromSnapshots(DateTime.UtcNow);
-            SaveAndNotify();
         }
 
         private void SaveAndNotify()
@@ -788,7 +1003,6 @@ namespace GlassDesk
             }
             else
             {
-                // Clean left-column stack directly below Clock (top=28) and Music (top=168)
                 Left = Math.Round(wa.Left + 28.0);
                 Top = Math.Round(Math.Min(wa.Bottom - Height - 28.0, wa.Top + 314.0));
                 _cfg.Left = Left;
@@ -832,13 +1046,14 @@ namespace GlassDesk
         public void ApplyLanguage()
         {
             if (_titleLabel != null) _titleLabel.Text = L.T("aiq_title");
+            if (_btnAddAcct != null) _btnAddAcct.ToolTip = L.T("aiq_tip_accounts");
+            if (_btnMode != null) _btnMode.ToolTip = L.T("aiq_tip_mode");
             if (_btnRefresh != null) _btnRefresh.ToolTip = L.T("aiq_tip_refresh");
-            if (_btnCalibrate != null) _btnCalibrate.ToolTip = L.T("aiq_tip_calibrate");
             if (_btnFold != null) _btnFold.ToolTip = L.T("aiq_tip_compact");
-            foreach (KeyValuePair<string, ProviderRowUi> kv in _rows)
+            for (int i = 0; i < _cards.Count; i++)
             {
-                kv.Value.FiveLbl.Text = L.T("aiq_win_5h");
-                kv.Value.SevenLbl.Text = L.T("aiq_win_7d");
+                _cards[i].FiveLbl.Text = L.T("aiq_win_5h");
+                _cards[i].SevenLbl.Text = L.T("aiq_win_7d");
             }
             RefreshUiFromSnapshots(DateTime.UtcNow);
         }
@@ -857,7 +1072,6 @@ namespace GlassDesk
                 this, _hwnd, active, _cfg.PinToDesktop, ResolveCornerRadius(),
                 _isDragging, false, fastDraft,
                 out isStarry, out isStarryDay, out isBtth);
-            _lastStyle = style;
             bool dark = style.IsDarkBackground || isBtth;
             _lastIsDark = dark;
 
@@ -905,6 +1119,15 @@ namespace GlassDesk
                 if (ico != null) ico.Stroke = primaryFg;
             }
 
+            ApplyCardColors(primaryFg, secondaryFg, dark, isBtth);
+
+            if (_cardsScroller != null) _cardsScroller.Visibility = _cfg.CompactMode ? Visibility.Collapsed : Visibility.Visible;
+            if (_compactSummaryTxt != null) _compactSummaryTxt.Visibility = _cfg.CompactMode ? Visibility.Visible : Visibility.Collapsed;
+            SyncRenderLoopOnly();
+        }
+
+        private void ApplyCardColors(MediaBrush primaryFg, MediaBrush secondaryFg, bool dark, bool isBtth)
+        {
             MediaBrush cardBg = dark
                 ? new SolidColorBrush(MediaColor.FromArgb(isBtth ? (byte)92 : (byte)64, 14, 18, 30))
                 : new SolidColorBrush(MediaColor.FromArgb(82, 255, 255, 255));
@@ -914,13 +1137,18 @@ namespace GlassDesk
             MediaBrush trackBg = dark
                 ? new SolidColorBrush(MediaColor.FromArgb(52, 255, 255, 255))
                 : new SolidColorBrush(MediaColor.FromArgb(46, 24, 34, 58));
+            MediaBrush pillBg = dark
+                ? new SolidColorBrush(MediaColor.FromArgb(42, 255, 255, 255))
+                : new SolidColorBrush(MediaColor.FromArgb(36, 22, 34, 58));
 
-            foreach (KeyValuePair<string, ProviderRowUi> kv in _rows)
+            for (int i = 0; i < _cards.Count; i++)
             {
-                ProviderRowUi u = kv.Value;
+                AccountCardUi u = _cards[i];
                 u.Card.Background = cardBg;
                 u.Card.BorderBrush = cardBorder;
                 u.NameLbl.Foreground = primaryFg;
+                u.AliasPill.Background = pillBg;
+                u.AliasLbl.Foreground = primaryFg;
                 u.FiveLbl.Foreground = secondaryFg;
                 u.FivePctLbl.Foreground = primaryFg;
                 u.FiveResetLbl.Foreground = secondaryFg;
@@ -929,22 +1157,12 @@ namespace GlassDesk
                 u.SevenPctLbl.Foreground = primaryFg;
                 u.SevenResetLbl.Foreground = secondaryFg;
                 u.SevenTrack.Background = trackBg;
-                u.StatusPill.Background = dark
-                    ? new SolidColorBrush(MediaColor.FromArgb(42, 255, 255, 255))
-                    : new SolidColorBrush(MediaColor.FromArgb(36, 22, 34, 58));
+                u.StatusPill.Background = pillBg;
                 u.StatusLbl.Foreground = secondaryFg;
             }
-
-            if (_cardsStack != null) _cardsStack.Visibility = _cfg.CompactMode ? Visibility.Collapsed : Visibility.Visible;
-            if (_compactSummaryTxt != null) _compactSummaryTxt.Visibility = _cfg.CompactMode ? Visibility.Visible : Visibility.Collapsed;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyClaude)) _rows[AiQuotaMonitorService.KeyClaude].Card.Visibility = _cfg.ShowClaude ? Visibility.Visible : Visibility.Collapsed;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyGemini)) _rows[AiQuotaMonitorService.KeyGemini].Card.Visibility = _cfg.ShowGemini ? Visibility.Visible : Visibility.Collapsed;
-            if (_rows.ContainsKey(AiQuotaMonitorService.KeyChatGpt)) _rows[AiQuotaMonitorService.KeyChatGpt].Card.Visibility = _cfg.ShowChatGpt ? Visibility.Visible : Visibility.Collapsed;
-
-            SyncRenderLoopOnly();
         }
 
-        // ==================== LIVE 60FPS COLOR & BORDER PREVIEW (CONVEYOR PARITY) ====================
+        // ==================== LIVE 60FPS COLOR & BORDER PREVIEW ====================
 
         public void BeginLiveColorPreview() { if (_chrome != null) _chrome.BeginLiveColorPreview(ActiveTheme); }
         public void UpdateLiveColorPreview(byte r, byte g, byte b, byte previewAlpha, bool isDark) { if (_chrome != null) _chrome.UpdateLiveColorPreview(this, ActiveTheme, r, g, b, previewAlpha, isDark); }
@@ -953,7 +1171,7 @@ namespace GlassDesk
         public void UpdateLiveBorderPreview(byte r, byte g, byte b) { if (_chrome != null) _chrome.UpdateLiveBorderPreview(this, ActiveTheme, r, g, b); }
         public void EndLiveBorderPreview() { if (_chrome != null) _chrome.EndLiveBorderPreview(); ApplyTheme(false); }
 
-        // ==================== LIVE POLLING, 1-SECOND COUNTDOWN & ANIMATION LOOP ====================
+        // ==================== POLLING, 1-SECOND COUNTDOWN & ANIMATION ====================
 
         public void TriggerPollNow()
         {
@@ -1027,6 +1245,23 @@ namespace GlassDesk
         internal void SetSimulatedPreview(List<AiProviderSnapshot> snapshots, DateTime refNowUtc)
         {
             _previewOverrideSnapshots = snapshots;
+            if (snapshots != null && snapshots.Count > 0)
+            {
+                _cfg.Accounts = new List<AiQuotaAccountConfig>();
+                for (int i = 0; i < snapshots.Count; i++)
+                {
+                    AiProviderSnapshot s = snapshots[i];
+                    _cfg.Accounts.Add(new AiQuotaAccountConfig
+                    {
+                        Id = string.IsNullOrEmpty(s.AccountId) ? ("sim-" + i) : s.AccountId,
+                        ProviderKey = s.ProviderKey,
+                        Label = s.AccountLabel ?? "",
+                        Visible = true
+                    });
+                }
+            }
+            RebuildCardsIfNeeded(true);
+            ApplyScaledDimensions();
             ApplyTheme(false);
             RefreshUiFromSnapshots(refNowUtc);
         }
@@ -1034,17 +1269,22 @@ namespace GlassDesk
         private void RefreshUiFromSnapshots(DateTime nowUtc)
         {
             List<AiProviderSnapshot> snaps = _previewOverrideSnapshots ?? _service.GetEffectiveSnapshots(_cfg, nowUtc);
+            Dictionary<string, AiProviderSnapshot> byId = new Dictionary<string, AiProviderSnapshot>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < snaps.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(snaps[i].AccountId)) byId[snaps[i].AccountId] = snaps[i];
+            }
+
             bool isZh = (L.CurrentLanguage != null && L.CurrentLanguage.StartsWith("zh", StringComparison.OrdinalIgnoreCase));
             List<string> compactParts = new List<string>();
             double trackW = Math.Max(120.0, BaseWidth - 44.0);
 
-            for (int i = 0; i < snaps.Count; i++)
+            for (int i = 0; i < _cards.Count; i++)
             {
-                AiProviderSnapshot s = snaps[i];
-                ProviderRowUi ui;
-                if (!_rows.TryGetValue(s.ProviderKey, out ui)) continue;
+                AccountCardUi ui = _cards[i];
+                AiProviderSnapshot s;
+                if (!byId.TryGetValue(ui.AccountId, out s)) continue;
 
-                // Source badge label & subtle tint
                 string srcTxt;
                 MediaColor badgeColor;
                 if (s.SourceKind == "live_api") { srcTxt = L.T("aiq_src_api"); badgeColor = MediaColor.FromRgb(42, 226, 174); }
@@ -1054,9 +1294,8 @@ namespace GlassDesk
 
                 ui.StatusLbl.Text = srcTxt;
                 ui.StatusLbl.Foreground = new SolidColorBrush(_lastIsDark ? badgeColor : MediaColor.FromRgb(40, 52, 76));
-                ui.Card.ToolTip = !string.IsNullOrEmpty(s.DetailNote) ? s.DetailNote : L.T("aiq_tip_calibrate");
+                ui.Card.ToolTip = !string.IsNullOrEmpty(s.DetailNote) ? s.DetailNote : L.T("aiq_tip_accounts");
 
-                // 5-hour REMAINING quota energy bar (100% = full healthy bar, drains down -> amber -> crimson; --% when unlinked!)
                 double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(s.FiveHourPercent);
                 ui.FivePctLbl.Text = (rem5 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem5)) : "--%";
                 ui.FiveResetLbl.Text = (rem5 >= 0.0)
@@ -1066,7 +1305,6 @@ namespace GlassDesk
                 ui.FiveFill.Width = (rem5 >= 0.0) ? Math.Max(rem5 > 0.5 ? 4.0 : 0.0, w5 * (rem5 / 100.0)) : 0.0;
                 ui.FiveFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem5);
 
-                // 7-day REMAINING quota energy bar
                 double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent);
                 ui.SevenPctLbl.Text = (rem7 >= 0.0) ? string.Format("{0:0}%", Math.Round(rem7)) : "--%";
                 ui.SevenResetLbl.Text = (rem7 >= 0.0)
@@ -1076,14 +1314,9 @@ namespace GlassDesk
                 ui.SevenFill.Width = (rem7 >= 0.0) ? Math.Max(rem7 > 0.5 ? 4.0 : 0.0, w7 * (rem7 / 100.0)) : 0.0;
                 ui.SevenFill.Background = BuildRemainingGaugeBrush(ui.BrandColor, rem7);
 
-                bool visible = (s.ProviderKey == AiQuotaMonitorService.KeyClaude && _cfg.ShowClaude)
-                    || (s.ProviderKey == AiQuotaMonitorService.KeyGemini && _cfg.ShowGemini)
-                    || (s.ProviderKey == AiQuotaMonitorService.KeyChatGpt && _cfg.ShowChatGpt);
-                if (visible)
-                {
-                    string shortTag = (s.ProviderKey == AiQuotaMonitorService.KeyClaude) ? "C" : ((s.ProviderKey == AiQuotaMonitorService.KeyGemini) ? "G" : "O");
-                    compactParts.Add(shortTag + " " + (isZh ? "余" : "") + ui.FivePctLbl.Text);
-                }
+                string shortTag = (s.ProviderKey == AiQuotaMonitorService.KeyClaude) ? "C" : ((s.ProviderKey == AiQuotaMonitorService.KeyGemini) ? "G" : "O");
+                if (!string.IsNullOrWhiteSpace(s.AccountLabel) && s.AccountLabel.Trim().Length <= 3) shortTag += s.AccountLabel.Trim();
+                compactParts.Add(shortTag + " " + (isZh ? "余" : "") + ui.FivePctLbl.Text);
             }
 
             if (_compactSummaryTxt != null)
@@ -1097,19 +1330,16 @@ namespace GlassDesk
             MediaColor c1, c2;
             if (remainingPct >= 0.0 && remainingPct <= 10.0)
             {
-                // Critical low remaining quota (<= 10%): glowing crimson alert
                 c1 = MediaColor.FromRgb(255, 118, 64);
                 c2 = MediaColor.FromRgb(255, 58, 92);
             }
             else if (remainingPct >= 0.0 && remainingPct <= 28.0)
             {
-                // Low remaining quota (11%..28%): amber caution
                 c1 = MediaColor.FromRgb(255, 206, 76);
                 c2 = MediaColor.FromRgb(255, 134, 58);
             }
             else
             {
-                // Healthy remaining quota (> 28%): vibrant provider brand energy gradient
                 c1 = MediaColor.FromRgb(
                     (byte)Math.Min(255, brand.R + 28),
                     (byte)Math.Min(255, brand.G + 28),
@@ -1121,90 +1351,177 @@ namespace GlassDesk
             return lg;
         }
 
-        // ==================== QUICK CALIBRATION / WEB-ACCOUNT TIMER DIALOG ====================
+        // ==================== MULTI-ACCOUNT MANAGER & ONE-CLICK OFFICIAL LOGIN DIALOG ====================
 
-        public void OpenCalibrationDialog(string initialProviderKey)
+        public void OpenCalibrationDialog(string providerOrAccountHint)
         {
-            string activeKey = string.IsNullOrEmpty(initialProviderKey) ? AiQuotaMonitorService.KeyClaude : initialProviderKey;
+            _cfg.EnsureAccountsInitialized();
+            string targetId = "";
+            if (!string.IsNullOrEmpty(providerOrAccountHint))
+            {
+                AiQuotaAccountConfig byId = _cfg.FindAccountById(providerOrAccountHint);
+                if (byId != null) targetId = byId.Id;
+                else
+                {
+                    for (int i = 0; i < _cfg.Accounts.Count; i++)
+                    {
+                        if (string.Equals(_cfg.Accounts[i].ProviderKey, providerOrAccountHint, StringComparison.OrdinalIgnoreCase))
+                        {
+                            targetId = _cfg.Accounts[i].Id;
+                            break;
+                        }
+                    }
+                }
+            }
+            OpenAccountManagerDialog(targetId);
+        }
+
+        public void OpenAccountManagerDialog(string initialAccountId)
+        {
+            _cfg.EnsureAccountsInitialized();
 
             Window dlg = new Window
             {
-                Title = L.T("aiq_cal_title"),
-                Width = 410,
-                SizeToContent = SizeToContent.Height,
+                Title = L.T("aiq_mgr_title"),
+                Width = 650,
+                Height = 492,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen,
                 ResizeMode = ResizeMode.NoResize,
-                Background = new SolidColorBrush(MediaColor.FromRgb(20, 24, 38)),
+                Background = new SolidColorBrush(MediaColor.FromRgb(18, 22, 36)),
                 Foreground = MediaBrushes.White,
                 FontFamily = L.GetUiFontFamily(),
                 Topmost = true
             };
 
-            StackPanel sp = new StackPanel { Margin = new Thickness(18, 16, 18, 16) };
-            sp.Children.Add(new TextBlock
-            {
-                Text = L.T("aiq_cal_desc"),
-                FontSize = 11.5,
-                Foreground = new SolidColorBrush(MediaColor.FromRgb(186, 202, 226)),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 12)
-            });
+            Grid outer = new Grid { Margin = new Thickness(16, 14, 16, 14) };
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            ComboBox cmbProv = new ComboBox { Margin = new Thickness(0, 0, 0, 10), Padding = new Thickness(8, 5, 8, 5) };
-            cmbProv.Items.Add("Claude");
-            cmbProv.Items.Add("Gemini");
-            cmbProv.Items.Add("ChatGPT (Codex)");
-            cmbProv.SelectedIndex = (activeKey == AiQuotaMonitorService.KeyGemini) ? 1 : ((activeKey == AiQuotaMonitorService.KeyChatGpt) ? 2 : 0);
-            sp.Children.Add(cmbProv);
+            // LEFT PANE: Account list + "+ Add Account" buttons
+            Grid leftPane = new Grid();
+            leftPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            leftPane.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            leftPane.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            CheckBox chkManual = new CheckBox
+            TextBlock listHdr = new TextBlock
             {
-                Content = L.T("aiq_cal_use_manual"),
+                Text = L.T("aiq_mgr_list_hdr"),
+                FontSize = 13, FontWeight = FontWeights.SemiBold,
+                Foreground = MediaBrushes.White, Margin = new Thickness(0, 0, 0, 8)
+            };
+            Grid.SetRow(listHdr, 0);
+            leftPane.Children.Add(listHdr);
+
+            ListBox acctList = new ListBox
+            {
+                Background = new SolidColorBrush(MediaColor.FromRgb(26, 31, 48)),
+                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(75, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
                 Foreground = MediaBrushes.White,
-                Margin = new Thickness(0, 0, 0, 10)
+                Padding = new Thickness(3)
             };
-            sp.Children.Add(chkManual);
+            Grid.SetRow(acctList, 1);
+            leftPane.Children.Add(acctList);
 
-            TextBox txt5Pct = MakeCalRow(sp, L.T("aiq_cal_5h_pct"), "100");
-            TextBox txt5Min = MakeCalRow(sp, L.T("aiq_cal_5h_mins"), "300");
-            TextBox txt7Pct = MakeCalRow(sp, L.T("aiq_cal_7d_pct"), "100");
-            TextBox txt7Hrs = MakeCalRow(sp, L.T("aiq_cal_7d_hrs"), "168");
+            StackPanel addBtns = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            TextBlock addLbl = new TextBlock { Text = L.T("aiq_mgr_add_lbl"), FontSize = 10.8, Foreground = new SolidColorBrush(MediaColor.FromRgb(166, 186, 214)), Margin = new Thickness(0, 0, 0, 4) };
+            addBtns.Children.Add(addLbl);
+            WrapPanel addRow = new WrapPanel();
+            Grid.SetRow(addBtns, 2);
+            addBtns.Children.Add(addRow);
+            leftPane.Children.Add(addBtns);
 
-            Func<string> getSelectedKey = delegate
+            Grid.SetColumn(leftPane, 0);
+            outer.Children.Add(leftPane);
+
+            // RIGHT PANE: Account detail editor + One-Click Isolated Login + Manual Timer
+            ScrollViewer rightScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            StackPanel rightPane = new StackPanel();
+            rightScroll.Content = rightPane;
+            Grid.SetColumn(rightScroll, 2);
+            outer.Children.Add(rightScroll);
+
+            TextBlock detailTitle = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = MediaBrushes.White, Margin = new Thickness(0, 0, 0, 8) };
+            rightPane.Children.Add(detailTitle);
+
+            TextBox txtAlias = MakeCalRow(rightPane, L.T("aiq_mgr_alias"), "");
+            CheckBox chkVisible = new CheckBox { Content = L.T("aiq_mgr_visible"), Foreground = MediaBrushes.White, Margin = new Thickness(0, 2, 0, 10) };
+            rightPane.Children.Add(chkVisible);
+
+            // Official Isolated Login Section
+            Border loginCard = new Border
             {
-                return (cmbProv.SelectedIndex == 1) ? AiQuotaMonitorService.KeyGemini
-                     : ((cmbProv.SelectedIndex == 2) ? AiQuotaMonitorService.KeyChatGpt : AiQuotaMonitorService.KeyClaude);
+                Background = new SolidColorBrush(MediaColor.FromRgb(26, 34, 54)),
+                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(88, 72, 186, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(11, 9, 11, 10),
+                Margin = new Thickness(0, 0, 0, 12)
             };
+            StackPanel loginSp = new StackPanel();
+            TextBlock credStatusTxt = new TextBlock { FontSize = 11.4, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(MediaColor.FromRgb(126, 224, 255)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3) };
+            TextBlock profPathTxt = new TextBlock { FontSize = 10.0, Foreground = new SolidColorBrush(MediaColor.FromRgb(158, 174, 200)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            loginSp.Children.Add(credStatusTxt);
+            loginSp.Children.Add(profPathTxt);
 
-            Action loadProviderFields = delegate
+            WrapPanel loginActRow = new WrapPanel();
+            Button btnLogin = new Button
             {
-                string pk = getSelectedKey();
-                AiProviderCalibration c = _cfg.GetOrCreateCalibration(pk);
-                DateTime nowUtc = DateTime.UtcNow;
-                chkManual.IsChecked = c.UseManualOverride;
-                double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(c.FiveHourPercent);
-                txt5Pct.Text = Math.Round(rem5 < 0.0 ? 100.0 : rem5).ToString(CultureInfo.InvariantCulture);
-                DateTime? r5 = AiQuotaMonitorService.ParseIsoUtc(c.FiveHourResetIsoUtc);
-                int m5 = (r5.HasValue && r5.Value > nowUtc) ? (int)Math.Round((r5.Value - nowUtc).TotalMinutes) : 300;
-                txt5Min.Text = m5.ToString(CultureInfo.InvariantCulture);
-
-                double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(c.SevenDayPercent);
-                txt7Pct.Text = Math.Round(rem7 < 0.0 ? 100.0 : rem7).ToString(CultureInfo.InvariantCulture);
-                DateTime? r7 = AiQuotaMonitorService.ParseIsoUtc(c.SevenDayResetIsoUtc);
-                int h7 = (r7.HasValue && r7.Value > nowUtc) ? (int)Math.Round((r7.Value - nowUtc).TotalHours) : 168;
-                txt7Hrs.Text = h7.ToString(CultureInfo.InvariantCulture);
-            };
-            cmbProv.SelectionChanged += delegate { loadProviderFields(); };
-            loadProviderFields();
-
-            // One-click "Start 5h Window Now" helper
-            Button btnStart5h = new Button
-            {
-                Content = L.T("aiq_cal_start_now"),
-                Padding = new Thickness(10, 5, 10, 5),
-                Margin = new Thickness(0, 4, 0, 12),
+                Content = L.T("aiq_mgr_btn_login"),
+                Padding = new Thickness(12, 6, 12, 6),
+                Margin = new Thickness(0, 0, 8, 4),
+                Background = new SolidColorBrush(MediaColor.FromRgb(34, 134, 232)),
+                Foreground = MediaBrushes.White,
+                BorderBrush = new SolidColorBrush(MediaColor.FromRgb(82, 178, 255)),
+                FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand
             };
+            Button btnRefreshOne = new Button
+            {
+                Content = L.T("aiq_mgr_btn_refresh_one"),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 8, 4),
+                Cursor = Cursors.Hand
+            };
+            Button btnDelete = new Button
+            {
+                Content = L.T("aiq_mgr_btn_delete"),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 0, 4),
+                Cursor = Cursors.Hand
+            };
+            loginActRow.Children.Add(btnLogin);
+            loginActRow.Children.Add(btnRefreshOne);
+            loginActRow.Children.Add(btnDelete);
+            loginSp.Children.Add(loginActRow);
+            loginCard.Child = loginSp;
+            rightPane.Children.Add(loginCard);
+
+            // Manual Calibration / Web / Antigravity Timer Section
+            Border manCard = new Border
+            {
+                Background = new SolidColorBrush(MediaColor.FromRgb(24, 29, 46)),
+                BorderBrush = new SolidColorBrush(MediaColor.FromArgb(62, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(9),
+                Padding = new Thickness(11, 9, 11, 10),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            StackPanel manSp = new StackPanel();
+            CheckBox chkManual = new CheckBox { Content = L.T("aiq_cal_use_manual"), Foreground = MediaBrushes.White, Margin = new Thickness(0, 0, 0, 6) };
+            manSp.Children.Add(chkManual);
+            manSp.Children.Add(new TextBlock
+            {
+                Text = L.T("aiq_cal_desc"),
+                FontSize = 10.6, Foreground = new SolidColorBrush(MediaColor.FromRgb(166, 184, 210)),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+            });
+            TextBox txt5Pct = MakeCalRow(manSp, L.T("aiq_cal_5h_pct"), "100");
+            TextBox txt5Min = MakeCalRow(manSp, L.T("aiq_cal_5h_mins"), "300");
+            TextBox txt7Pct = MakeCalRow(manSp, L.T("aiq_cal_7d_pct"), "100");
+            TextBox txt7Hrs = MakeCalRow(manSp, L.T("aiq_cal_7d_hrs"), "168");
+            Button btnStart5h = new Button { Content = L.T("aiq_cal_start_now"), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 2, 0, 0), Cursor = Cursors.Hand };
             btnStart5h.Click += delegate
             {
                 chkManual.IsChecked = true;
@@ -1212,54 +1529,238 @@ namespace GlassDesk
                 double curRem;
                 if (!double.TryParse(txt5Pct.Text, out curRem) || curRem >= 100.0) txt5Pct.Text = "95";
             };
-            sp.Children.Add(btnStart5h);
+            manSp.Children.Add(btnStart5h);
+            manCard.Child = manSp;
+            rightPane.Children.Add(manCard);
 
+            // Footer Save / Close buttons
             StackPanel foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            Button btnCancel = new Button { Content = L.T("btn_cancel"), Width = 78, Height = 28, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand };
-            btnCancel.Click += delegate { dlg.Close(); };
-            Button btnSave = new Button { Content = L.T("aiq_btn_save"), Width = 86, Height = 28, Cursor = Cursors.Hand };
-            btnSave.Click += delegate
+            Button btnSave = new Button
             {
-                string pk = getSelectedKey();
-                AiProviderCalibration c = _cfg.GetOrCreateCalibration(pk);
-                c.UseManualOverride = (chkManual.IsChecked == true);
-                double rem5 = 100.0, rem7 = 100.0;
-                double.TryParse(txt5Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem5);
-                double.TryParse(txt7Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem7);
-                rem5 = Math.Max(0.0, Math.Min(100.0, rem5));
-                rem7 = Math.Max(0.0, Math.Min(100.0, rem7));
+                Content = L.T("aiq_btn_save"),
+                Width = 92, Height = 30, Margin = new Thickness(0, 0, 8, 0),
+                Background = new SolidColorBrush(MediaColor.FromRgb(34, 152, 118)),
+                Foreground = MediaBrushes.White, FontWeight = FontWeights.SemiBold, Cursor = Cursors.Hand
+            };
+            Button btnClose = new Button { Content = L.T("btn_cancel"), Width = 78, Height = 30, Cursor = Cursors.Hand };
+            btnClose.Click += delegate { dlg.Close(); };
+            foot.Children.Add(btnSave);
+            foot.Children.Add(btnClose);
+            rightPane.Children.Add(foot);
+
+            AiQuotaAccountConfig currentAcc = null;
+
+            Action<string> repopulateList = null;
+            Action loadSelectedIntoForm = delegate
+            {
+                int idx = acctList.SelectedIndex;
+                if (idx < 0 || idx >= _cfg.Accounts.Count) { currentAcc = null; return; }
+                currentAcc = _cfg.Accounts[idx];
+                string provName = AiQuotaMonitorService.GetDefaultDisplayName(currentAcc.ProviderKey);
+                detailTitle.Text = provName + (string.IsNullOrWhiteSpace(currentAcc.Label) ? "" : (" · " + currentAcc.Label.Trim()));
+                txtAlias.Text = currentAcc.Label ?? "";
+                chkVisible.IsChecked = currentAcc.Visible;
+
+                bool hasCred = AiQuotaMonitorService.HasCredentialsForAccount(currentAcc);
+                credStatusTxt.Text = hasCred ? L.T("aiq_mgr_cred_ok") : L.T("aiq_mgr_cred_missing");
+                credStatusTxt.Foreground = new SolidColorBrush(hasCred ? MediaColor.FromRgb(74, 232, 174) : MediaColor.FromRgb(255, 206, 112));
+                profPathTxt.Text = currentAcc.IsDefaultProfile
+                    ? L.T("aiq_mgr_prof_default")
+                    : L.F("aiq_mgr_prof_isolated", currentAcc.ProfileDir);
+                btnDelete.IsEnabled = (_cfg.Accounts.Count > 1);
 
                 DateTime nowUtc = DateTime.UtcNow;
-                DateTime? r5Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt5Min.Text, false, 300.0, nowUtc);
-                DateTime? r7Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt7Hrs.Text, true, 168.0, nowUtc);
+                chkManual.IsChecked = currentAcc.UseManualOverride;
+                double rem5 = AiQuotaMonitorService.ComputeRemainingPercent(currentAcc.FiveHourPercent);
+                txt5Pct.Text = Math.Round(rem5 < 0.0 ? 100.0 : rem5).ToString(CultureInfo.InvariantCulture);
+                DateTime? r5 = AiQuotaMonitorService.ParseIsoUtc(currentAcc.FiveHourResetIsoUtc);
+                int m5 = (r5.HasValue && r5.Value > nowUtc) ? (int)Math.Round((r5.Value - nowUtc).TotalMinutes) : 300;
+                txt5Min.Text = m5.ToString(CultureInfo.InvariantCulture);
 
-                // Stored internally as used% so auto-rollover cleanly resets used% -> 0 (remaining -> 100%)
-                c.FiveHourPercent = Math.Round(100.0 - rem5, 1);
-                c.FiveHourResetIsoUtc = r5Utc.HasValue ? r5Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
-                c.SevenDayPercent = Math.Round(100.0 - rem7, 1);
-                c.SevenDayResetIsoUtc = r7Utc.HasValue ? r7Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
-
-                if (_host != null) AppDataStore.Save(_host.Config);
-                RefreshUiFromSnapshots(DateTime.UtcNow);
-                dlg.Close();
+                double rem7 = AiQuotaMonitorService.ComputeRemainingPercent(currentAcc.SevenDayPercent);
+                txt7Pct.Text = Math.Round(rem7 < 0.0 ? 100.0 : rem7).ToString(CultureInfo.InvariantCulture);
+                DateTime? r7 = AiQuotaMonitorService.ParseIsoUtc(currentAcc.SevenDayResetIsoUtc);
+                int h7 = (r7.HasValue && r7.Value > nowUtc) ? (int)Math.Round((r7.Value - nowUtc).TotalHours) : 168;
+                txt7Hrs.Text = h7.ToString(CultureInfo.InvariantCulture);
             };
-            foot.Children.Add(btnCancel);
-            foot.Children.Add(btnSave);
-            sp.Children.Add(foot);
 
-            dlg.Content = sp;
+            repopulateList = delegate(string selectId)
+            {
+                acctList.Items.Clear();
+                int selIdx = 0;
+                for (int i = 0; i < _cfg.Accounts.Count; i++)
+                {
+                    AiQuotaAccountConfig a = _cfg.Accounts[i];
+                    if (string.Equals(a.Id, selectId, StringComparison.OrdinalIgnoreCase)) selIdx = i;
+                    MediaColor bc = GetBrandColor(a.ProviderKey);
+                    bool linked = a.UseManualOverride || AiQuotaMonitorService.HasCredentialsForAccount(a);
+
+                    StackPanel rowSp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 3, 2, 3) };
+                    rowSp.Children.Add(new Border
+                    {
+                        Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
+                        Background = new SolidColorBrush(bc), VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 7, 0)
+                    });
+                    string mainTxt = AiQuotaMonitorService.GetDefaultDisplayName(a.ProviderKey);
+                    if (!string.IsNullOrWhiteSpace(a.Label)) mainTxt += " · " + a.Label.Trim();
+                    else if (a.IsDefaultProfile) mainTxt += " (" + L.T("aiq_acct_default_lbl") + ")";
+                    if (!a.Visible) mainTxt += " [" + L.T("aiq_mgr_hidden_tag") + "]";
+                    rowSp.Children.Add(new TextBlock
+                    {
+                        Text = mainTxt, FontSize = 11.4,
+                        Foreground = a.Visible ? MediaBrushes.White : new SolidColorBrush(MediaColor.FromRgb(136, 146, 166)),
+                        VerticalAlignment = VerticalAlignment.Center, MaxWidth = 152, TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                    rowSp.Children.Add(new Border
+                    {
+                        Width = 6, Height = 6, CornerRadius = new CornerRadius(3),
+                        Background = new SolidColorBrush(linked ? MediaColor.FromRgb(56, 224, 162) : MediaColor.FromRgb(110, 120, 142)),
+                        VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0)
+                    });
+                    acctList.Items.Add(rowSp);
+                }
+                if (acctList.Items.Count > 0) acctList.SelectedIndex = Math.Max(0, Math.Min(acctList.Items.Count - 1, selIdx));
+            };
+
+            acctList.SelectionChanged += delegate { loadSelectedIntoForm(); };
+
+            // Quick "+ ChatGPT" / "+ Claude" / "+ Gemini" isolated account buttons!
+            string[,] addDefs = new string[,]
+            {
+                { AiQuotaMonitorService.KeyChatGpt, "+ ChatGPT" },
+                { AiQuotaMonitorService.KeyClaude,  "+ Claude" },
+                { AiQuotaMonitorService.KeyGemini,  "+ Gemini" }
+            };
+            for (int k = 0; k < 3; k++)
+            {
+                string pk = addDefs[k, 0];
+                string btnTxt = addDefs[k, 1];
+                Button ab = new Button
+                {
+                    Content = btnTxt, Padding = new Thickness(7, 4, 7, 4),
+                    Margin = new Thickness(0, 0, 5, 4), FontSize = 11, Cursor = Cursors.Hand
+                };
+                ab.Click += delegate
+                {
+                    int sameCnt = 1;
+                    for (int m = 0; m < _cfg.Accounts.Count; m++)
+                        if (string.Equals(_cfg.Accounts[m].ProviderKey, pk, StringComparison.OrdinalIgnoreCase)) sameCnt++;
+                    string defLabel = L.F("aiq_mgr_new_alias_fmt", sameCnt);
+                    AiQuotaAccountConfig created = AiQuotaAccountConfig.CreateIsolatedAccount(pk, defLabel, AiQuotaMonitorService.ProfilesRootDir);
+                    _cfg.Accounts.Add(created);
+                    if (_host != null) AppDataStore.Save(_host.Config);
+                    RebuildAndRelayout(true);
+                    repopulateList(created.Id);
+                };
+                addRow.Children.Add(ab);
+            }
+
+            Action saveCurrentForm = delegate
+            {
+                if (currentAcc == null) return;
+                currentAcc.Label = (txtAlias.Text ?? "").Trim();
+                currentAcc.Visible = (chkVisible.IsChecked == true);
+                currentAcc.UseManualOverride = (chkManual.IsChecked == true);
+                if (currentAcc.UseManualOverride)
+                {
+                    double rem5 = 100.0, rem7 = 100.0;
+                    double.TryParse(txt5Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem5);
+                    double.TryParse(txt7Pct.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out rem7);
+                    rem5 = Math.Max(0.0, Math.Min(100.0, rem5));
+                    rem7 = Math.Max(0.0, Math.Min(100.0, rem7));
+                    DateTime nowUtc = DateTime.UtcNow;
+                    DateTime? r5Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt5Min.Text, false, 300.0, nowUtc);
+                    DateTime? r7Utc = AiQuotaMonitorService.ParseFlexibleResetInput(txt7Hrs.Text, true, 168.0, nowUtc);
+                    currentAcc.FiveHourPercent = Math.Round(100.0 - rem5, 1);
+                    currentAcc.FiveHourResetIsoUtc = r5Utc.HasValue ? r5Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
+                    currentAcc.SevenDayPercent = Math.Round(100.0 - rem7, 1);
+                    currentAcc.SevenDayResetIsoUtc = r7Utc.HasValue ? r7Utc.Value.ToString("o", CultureInfo.InvariantCulture) : "";
+                }
+                else
+                {
+                    currentAcc.FiveHourPercent = 0.0;
+                    currentAcc.FiveHourResetIsoUtc = "";
+                    currentAcc.SevenDayPercent = 0.0;
+                    currentAcc.SevenDayResetIsoUtc = "";
+                }
+                if (_host != null) AppDataStore.Save(_host.Config);
+                RebuildAndRelayout(true);
+                repopulateList(currentAcc.Id);
+            };
+
+            btnSave.Click += delegate { saveCurrentForm(); };
+
+            btnLogin.Click += delegate
+            {
+                if (currentAcc == null) return;
+                saveCurrentForm();
+                AiQuotaAccountConfig target = currentAcc;
+                string err;
+                bool ok = AiQuotaMonitorService.LaunchOfficialAccountLogin(target, delegate
+                {
+                    _service.RefreshSingleAccountAsync(target, delegate
+                    {
+                        try
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                RefreshUiFromSnapshots(DateTime.UtcNow);
+                                if (dlg.IsVisible) { repopulateList(target.Id); loadSelectedIntoForm(); }
+                            }));
+                        }
+                        catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
+                    });
+                }, out err);
+                if (!ok && !string.IsNullOrEmpty(err))
+                {
+                    MessageBox.Show(err, L.T("aiq_mgr_title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            };
+
+            btnRefreshOne.Click += delegate
+            {
+                if (currentAcc == null) return;
+                saveCurrentForm();
+                AiQuotaAccountConfig target = currentAcc;
+                _service.RefreshSingleAccountAsync(target, delegate
+                {
+                    try
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            RefreshUiFromSnapshots(DateTime.UtcNow);
+                            if (dlg.IsVisible) { repopulateList(target.Id); loadSelectedIntoForm(); }
+                        }));
+                    }
+                    catch (Exception _swEx) { AppLog.Swallow(_swEx, "AiQuotaWidgetWindow"); }
+                });
+            };
+
+            btnDelete.Click += delegate
+            {
+                if (currentAcc == null || _cfg.Accounts.Count <= 1) return;
+                AiQuotaAccountConfig remTarget = currentAcc;
+                _cfg.Accounts.Remove(remTarget);
+                if (_host != null) AppDataStore.Save(_host.Config);
+                RebuildAndRelayout(true);
+                repopulateList(_cfg.Accounts.Count > 0 ? _cfg.Accounts[0].Id : "");
+            };
+
+            repopulateList(string.IsNullOrEmpty(initialAccountId) && _cfg.Accounts.Count > 0 ? _cfg.Accounts[0].Id : initialAccountId);
+            dlg.Content = outer;
             dlg.ShowDialog();
         }
 
         private static TextBox MakeCalRow(StackPanel parent, string label, string defVal)
         {
-            Grid g = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+            Grid g = new Grid { Margin = new Thickness(0, 0, 0, 7) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            TextBlock tb = new TextBlock { Text = label, FontSize = 11.8, VerticalAlignment = VerticalAlignment.Center, Foreground = MediaBrushes.White };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
+            TextBlock tb = new TextBlock { Text = label, FontSize = 11.4, VerticalAlignment = VerticalAlignment.Center, Foreground = MediaBrushes.White };
             Grid.SetColumn(tb, 0);
             g.Children.Add(tb);
-            TextBox box = new TextBox { Text = defVal, Padding = new Thickness(6, 3, 6, 3), FontSize = 12 };
+            TextBox box = new TextBox { Text = defVal, Padding = new Thickness(6, 3, 6, 3), FontSize = 11.8 };
             Grid.SetColumn(box, 1);
             g.Children.Add(box);
             parent.Children.Add(g);

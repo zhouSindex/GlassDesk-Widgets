@@ -1082,3 +1082,33 @@ wn_v220_3_t	Conveyor-Exclusive Hero Ornaments & Unified Theme Chrome
 wn_v220_3_d	All desktop widgets now inherit full themes, Lace/Feather/Liquid Glass borders, and particles, while keeping big Hero centerpieces exclusive to the Conveyor and giving other widgets crisp theme corner mini-charms.
 wn_v220_4_t	Upgraded Flame Lotus: Mirror-Dimension Fracture & Quake Landing
 wn_v220_4_d	Forged-gold filigree Dock, fluid volumetric fire, 23-petal crystalline Fire Lotus, full-screen spacetime fracture rifts, and a cataclysmic landing shockwave with real Dock shake.
+aiq_acct_default_lbl	Main
+aiq_tip_accounts	Manage multi-account profiles & one-click official login
+aiq_tip_mode	Switch between tiled multi-account & tab switcher mode
+aiq_menu_accounts	Manage Accounts & One-Click Login...
+aiq_menu_display_mode	Multi-Account Layout
+aiq_mode_all	Tile All Accounts
+aiq_mode_tabs	Switch by Tabs
+aiq_btn_accounts	Manage Accounts...
+set_aiq_mgr_desc	Add unlimited isolated accounts for ChatGPT / Claude / Gemini, log in via official OAuth without overwriting your main account, or configure manual timers.
+aiq_mgr_title	AI Quota Multi-Account Manager & Official Login
+aiq_mgr_list_hdr	Configured Accounts
+aiq_mgr_add_lbl	Add Isolated Account:
+aiq_mgr_alias	Account Nickname
+aiq_mgr_visible	Show this account on desktop widget
+aiq_mgr_cred_ok	Credentials detected (auto-sync ready)
+aiq_mgr_cred_missing	Not signed in yet — click One-Click Official Login below
+aiq_mgr_prof_default	Profile: System default CLI directory (~/.codex / ~/.claude / ~/.gemini)
+aiq_mgr_prof_isolated	Isolated Profile: {0}
+aiq_mgr_btn_login	One-Click Official Login
+aiq_mgr_btn_refresh_one	Refresh Now
+aiq_mgr_btn_delete	Remove Account
+aiq_mgr_hidden_tag	Hidden
+aiq_mgr_new_alias_fmt	Account {0}
+wn_tab_prev_220	v2.2.x Earlier
+wn_v230_1_t	In-Widget Multi-Account Center & One-Click Official Login
+wn_v230_1_d	Add multiple ChatGPT, Claude, and Gemini accounts right from the widget using isolated official CLI profiles (CODEX_HOME / CLAUDE_CONFIG_DIR / GEMINI_CLI_HOME) — sign in via browser without ever clobbering your main account.
+wn_v230_2_t	Tile All Accounts OR Switch via Compact Tabs
+wn_v230_2_d	Toggle with one click between displaying all accounts side-by-side or switching accounts with sleek pill tabs per platform, plus show/hide and custom aliases per slot.
+wn_v230_3_t	100% Honest Remaining-Quota Reporting
+wn_v230_3_d	Energy bars display true remaining quota (%) with zero guessed numbers; unlinked slots cleanly show --% until signed in or manually calibrated.

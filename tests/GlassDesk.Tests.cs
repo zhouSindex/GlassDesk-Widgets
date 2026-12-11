@@ -462,24 +462,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.2.1" && AppInfo.ShortVersion == "v2.2.1", "AppInfo version expected 2.2.1");
+                    Assert(AppInfo.Version == "2.3.0" && AppInfo.ShortVersion == "v2.3.0", "AppInfo version expected 2.3.0");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.2.1"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.0"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.2.0 -> 2.2.1) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.0";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "2.2.0 -> 2.2.1 must auto-pop What's New");
-
-                    // 4) Already saw 2.2.1 -> must NOT pop again
+                    // 3) Upgraded user from older version (2.2.1 -> 2.3.0) MUST see What's New once
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.2.1";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.2.1"), "same version must not re-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "2.2.1 -> 2.3.0 must auto-pop What's New");
+
+                    // 4) Already saw 2.3.0 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.0";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.0"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -902,6 +902,55 @@ namespace GlassDeskTests
                             dc.DrawRectangle(vb, null, new Rect(0, 0, 420, 260));
                         }
                     }
+                });
+
+                Run("H4_MultiAccountIsolationMigrationAndTabSwitching", delegate
+                {
+                    // 1) Legacy v2.2.x config without Accounts list auto-migrates 3 defaults + preserves enabled manual calibration ONLY
+                    AiQuotaWidgetSettings legacy = AiQuotaWidgetSettings.CreateDefault();
+                    legacy.Accounts = new List<AiQuotaAccountConfig>();
+                    legacy.ShowGemini = false;
+                    AiProviderCalibration calOn = AiProviderCalibration.CreateDefault("claude");
+                    calOn.UseManualOverride = true; calOn.FiveHourPercent = 25.0;
+                    AiProviderCalibration calOff = AiProviderCalibration.CreateDefault("gemini");
+                    calOff.UseManualOverride = false; calOff.FiveHourPercent = 15.0;
+                    legacy.Calibrations = new List<AiProviderCalibration> { calOn, calOff };
+                    legacy.EnsureAccountsInitialized();
+                    Assert(legacy.Accounts.Count == 3, "legacy migration must create 3 default accounts");
+                    AiQuotaAccountConfig clDef = legacy.FindAccountById("default-claude");
+                    AiQuotaAccountConfig gmDef = legacy.FindAccountById("default-gemini");
+                    Assert(clDef != null && clDef.UseManualOverride && Math.Abs(clDef.FiveHourPercent - 25.0) < 0.1, "active legacy calibration must migrate");
+                    Assert(gmDef != null && !gmDef.Visible && !gmDef.UseManualOverride, "disabled legacy calibration must stay off");
+
+                    // 2) Isolated multi-account creation uses strictly separate profile dirs & correct official env var scripts
+                    string isoRoot = Path.Combine(sandbox, "ai_profiles_test");
+                    AiQuotaAccountConfig gpt2 = AiQuotaAccountConfig.CreateIsolatedAccount("chatgpt", "GPT 副号", isoRoot);
+                    AiQuotaAccountConfig cl2 = AiQuotaAccountConfig.CreateIsolatedAccount("claude", "Claude 工作", isoRoot);
+                    AiQuotaAccountConfig gm2 = AiQuotaAccountConfig.CreateIsolatedAccount("gemini", "Gemini 2", isoRoot);
+                    Assert(!string.IsNullOrEmpty(gpt2.ProfileDir) && gpt2.ProfileDir != cl2.ProfileDir, "isolated accounts must have unique ProfileDir");
+
+                    string psGpt = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("chatgpt", gpt2.ProfileDir, gpt2.Label);
+                    string psCl  = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("claude", cl2.ProfileDir, cl2.Label);
+                    string psGm  = AiQuotaMonitorService.BuildIsolatedLoginPowerShellScript("gemini", gm2.ProfileDir, gm2.Label);
+                    Assert(psGpt.Contains("$env:CODEX_HOME") && psGpt.Contains("codex login"), "ChatGPT login script missing CODEX_HOME");
+                    Assert(psCl.Contains("$env:CLAUDE_CONFIG_DIR") && psCl.Contains("@anthropic-ai/claude-code"), "Claude login script missing CLAUDE_CONFIG_DIR");
+                    Assert(psGm.Contains("$env:GEMINI_CLI_HOME") && psGm.Contains("@google/gemini-cli"), "Gemini login script missing GEMINI_CLI_HOME");
+
+                    // 3) Strict isolation check: empty isolated Codex profile must NEVER read default home credentials!
+                    Directory.CreateDirectory(gpt2.ProfileDir);
+                    Assert(!AiQuotaMonitorService.HasCredentialsForAccount(gpt2), "empty isolated account must report no credentials");
+
+                    // 4) Persistence round-trip for DisplayMode="tabs", multi-accounts & per-provider selected account IDs
+                    GlassDeskConfig mcfg = GlassDeskConfig.CreateDefault();
+                    mcfg.AiQuotaWidget.DisplayMode = "tabs";
+                    mcfg.AiQuotaWidget.Accounts.Add(gpt2);
+                    mcfg.AiQuotaWidget.SetSelectedAccountId("chatgpt", gpt2.Id);
+                    string err;
+                    Assert(AppDataStore.TrySave(mcfg, out err), "multi-account config save failed: " + err);
+                    GlassDeskConfig mloaded = AppDataStore.Load();
+                    Assert(mloaded.AiQuotaWidget.DisplayMode == "tabs", "DisplayMode=tabs failed round-trip");
+                    Assert(mloaded.AiQuotaWidget.FindAccountById(gpt2.Id) != null, "isolated account missing after load");
+                    Assert(mloaded.AiQuotaWidget.GetSelectedAccountId("chatgpt") == gpt2.Id, "selected tab account ID failed round-trip");
                 });
             }
             finally

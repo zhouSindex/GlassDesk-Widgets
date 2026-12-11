@@ -32,11 +32,11 @@ namespace GlassDesk
 {
     public static class AppInfo
     {
-        public const string Version = "2.2.1";
-        public const string ShortVersion = "v2.2.1";
+        public const string Version = "2.3.0";
+        public const string ShortVersion = "v2.3.0";
         public const string GitHubOwner = "zhouSindex";
         public const string GitHubRepo = "GlassDesk-Widgets";
-        public const string UserAgent = "GlassDesk-Widgets/2.2.1";
+        public const string UserAgent = "GlassDesk-Widgets/2.3.0";
     }
 
     public static class AppLog
@@ -1258,6 +1258,94 @@ namespace GlassDesk
     }
 
     [DataContract]
+    public class AiQuotaAccountConfig : IExtensibleDataObject
+    {
+        private ExtensionDataObject _extData;
+        public ExtensionDataObject ExtensionData { get { return _extData; } set { _extData = value; } }
+
+        [DataMember]
+        public string Id { get; set; }
+
+        [DataMember]
+        public string ProviderKey { get; set; } // "claude" | "gemini" | "chatgpt"
+
+        [DataMember]
+        public string Label { get; set; }
+
+        [DataMember]
+        public string ProfileDir { get; set; } // "" = default system home dir; non-empty = isolated profile dir!
+
+        [DataMember]
+        public bool Visible { get; set; }
+
+        [DataMember]
+        public bool UseManualOverride { get; set; }
+
+        [DataMember]
+        public double FiveHourPercent { get; set; } // internal consumed% 0..100
+
+        [DataMember]
+        public string FiveHourResetIsoUtc { get; set; }
+
+        [DataMember]
+        public double SevenDayPercent { get; set; } // internal consumed% 0..100
+
+        [DataMember]
+        public string SevenDayResetIsoUtc { get; set; }
+
+        public bool IsDefaultProfile
+        {
+            get { return string.IsNullOrEmpty(ProfileDir); }
+        }
+
+        public static string NormalizeProviderKey(string key)
+        {
+            string k = (key ?? "").Trim().ToLowerInvariant();
+            if (k == "gemini") return "gemini";
+            if (k == "chatgpt" || k == "codex" || k == "openai") return "chatgpt";
+            return "claude";
+        }
+
+        public static AiQuotaAccountConfig CreateDefaultForProvider(string providerKey, string label, bool visible)
+        {
+            string pk = NormalizeProviderKey(providerKey);
+            return new AiQuotaAccountConfig
+            {
+                Id = "default-" + pk,
+                ProviderKey = pk,
+                Label = label ?? "",
+                ProfileDir = "",
+                Visible = visible,
+                UseManualOverride = false,
+                FiveHourPercent = 0.0,
+                FiveHourResetIsoUtc = "",
+                SevenDayPercent = 0.0,
+                SevenDayResetIsoUtc = ""
+            };
+        }
+
+        public static AiQuotaAccountConfig CreateIsolatedAccount(string providerKey, string label, string baseProfilesDir)
+        {
+            string pk = NormalizeProviderKey(providerKey);
+            string id = "acc-" + pk + "-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string dir = !string.IsNullOrEmpty(baseProfilesDir) ? Path.Combine(baseProfilesDir, id) : "";
+            return new AiQuotaAccountConfig
+            {
+                Id = id,
+                ProviderKey = pk,
+                Label = string.IsNullOrWhiteSpace(label) ? pk : label.Trim(),
+                ProfileDir = dir,
+                Visible = true,
+                UseManualOverride = false,
+                FiveHourPercent = 0.0,
+                FiveHourResetIsoUtc = "",
+                SevenDayPercent = 0.0,
+                SevenDayResetIsoUtc = ""
+            };
+        }
+    }
+
+    [DataContract]
     public class AiQuotaWidgetSettings : IExtensibleDataObject
     {
         private ExtensionDataObject _extData;
@@ -1314,6 +1402,94 @@ namespace GlassDesk
         [DataMember]
         public List<AiProviderCalibration> Calibrations { get; set; }
 
+        [DataMember]
+        public string DisplayMode { get; set; } // "all" (tile all accounts) | "tabs" (per-provider account switcher)
+
+        [DataMember]
+        public List<AiQuotaAccountConfig> Accounts { get; set; }
+
+        [DataMember]
+        public string SelectedClaudeAccountId { get; set; }
+
+        [DataMember]
+        public string SelectedGeminiAccountId { get; set; }
+
+        [DataMember]
+        public string SelectedChatGptAccountId { get; set; }
+
+        public static string NormalizeDisplayMode(string mode)
+        {
+            string m = (mode ?? "").Trim().ToLowerInvariant();
+            return (m == "tabs") ? "tabs" : "all";
+        }
+
+        public string GetSelectedAccountId(string providerKey)
+        {
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(providerKey);
+            if (pk == "gemini") return SelectedGeminiAccountId ?? "";
+            if (pk == "chatgpt") return SelectedChatGptAccountId ?? "";
+            return SelectedClaudeAccountId ?? "";
+        }
+
+        public void SetSelectedAccountId(string providerKey, string accountId)
+        {
+            string pk = AiQuotaAccountConfig.NormalizeProviderKey(providerKey);
+            if (pk == "gemini") SelectedGeminiAccountId = accountId ?? "";
+            else if (pk == "chatgpt") SelectedChatGptAccountId = accountId ?? "";
+            else SelectedClaudeAccountId = accountId ?? "";
+        }
+
+        public AiQuotaAccountConfig FindAccountById(string id)
+        {
+            if (Accounts == null || string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < Accounts.Count; i++)
+            {
+                if (Accounts[i] != null && string.Equals(Accounts[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    return Accounts[i];
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Ensures at least the 3 default provider slots exist, migrating legacy v2.2.x Show*/Calibrations seamlessly.
+        /// </summary>
+        public void EnsureAccountsInitialized()
+        {
+            DisplayMode = NormalizeDisplayMode(DisplayMode);
+            if (Accounts == null) Accounts = new List<AiQuotaAccountConfig>();
+            if (Accounts.Count == 0)
+            {
+                AiQuotaAccountConfig cl = AiQuotaAccountConfig.CreateDefaultForProvider("claude", "", ShowClaude);
+                AiQuotaAccountConfig gm = AiQuotaAccountConfig.CreateDefaultForProvider("gemini", "", ShowGemini);
+                AiQuotaAccountConfig cg = AiQuotaAccountConfig.CreateDefaultForProvider("chatgpt", "", ShowChatGpt);
+                MigrateLegacyCalibration(cl, FindCalibration("claude"));
+                MigrateLegacyCalibration(gm, FindCalibration("gemini"));
+                MigrateLegacyCalibration(cg, FindCalibration("chatgpt"));
+                Accounts.Add(cl);
+                Accounts.Add(gm);
+                Accounts.Add(cg);
+            }
+            for (int i = 0; i < Accounts.Count; i++)
+            {
+                AiQuotaAccountConfig a = Accounts[i];
+                if (a == null) continue;
+                a.ProviderKey = AiQuotaAccountConfig.NormalizeProviderKey(a.ProviderKey);
+                if (string.IsNullOrEmpty(a.Id)) a.Id = "acc-" + a.ProviderKey + "-" + i;
+                if (a.Label == null) a.Label = "";
+                if (a.ProfileDir == null) a.ProfileDir = "";
+            }
+        }
+
+        private static void MigrateLegacyCalibration(AiQuotaAccountConfig target, AiProviderCalibration legacy)
+        {
+            if (target == null || legacy == null || !legacy.UseManualOverride) return;
+            target.UseManualOverride = true;
+            target.FiveHourPercent = legacy.FiveHourPercent;
+            target.FiveHourResetIsoUtc = legacy.FiveHourResetIsoUtc ?? "";
+            target.SevenDayPercent = legacy.SevenDayPercent;
+            target.SevenDayResetIsoUtc = legacy.SevenDayResetIsoUtc ?? "";
+        }
+
         public AiProviderCalibration FindCalibration(string providerKey)
         {
             if (Calibrations == null || string.IsNullOrEmpty(providerKey)) return null;
@@ -1357,6 +1533,11 @@ namespace GlassDesk
             RelWorkX = -1.0;
             RelWorkY = -1.0;
             Calibrations = new List<AiProviderCalibration>();
+            DisplayMode = "all";
+            Accounts = new List<AiQuotaAccountConfig>();
+            SelectedClaudeAccountId = "";
+            SelectedGeminiAccountId = "";
+            SelectedChatGptAccountId = "";
         }
 
         public static AiQuotaWidgetSettings CreateDefault()
@@ -1379,6 +1560,9 @@ namespace GlassDesk
             a.RelWorkX = -1.0;
             a.RelWorkY = -1.0;
             a.Calibrations = new List<AiProviderCalibration>();
+            a.DisplayMode = "all";
+            a.Accounts = new List<AiQuotaAccountConfig>();
+            a.EnsureAccountsInitialized();
             return a;
         }
     }
@@ -2422,6 +2606,7 @@ namespace GlassDesk
             cfg.AiQuotaWidget.ScalePercent = Math.Max(75, Math.Min(140, cfg.AiQuotaWidget.ScalePercent <= 0 ? 100 : cfg.AiQuotaWidget.ScalePercent));
             cfg.AiQuotaWidget.RefreshIntervalMinutes = Math.Max(1, Math.Min(30, cfg.AiQuotaWidget.RefreshIntervalMinutes <= 0 ? 3 : cfg.AiQuotaWidget.RefreshIntervalMinutes));
             if (cfg.AiQuotaWidget.Calibrations == null) cfg.AiQuotaWidget.Calibrations = new List<AiProviderCalibration>();
+            cfg.AiQuotaWidget.EnsureAccountsInitialized();
 
             if (cfg.Festival == null) cfg.Festival = FestivalSettings.CreateDefault();
             if (string.IsNullOrEmpty(cfg.Festival.Mode)) cfg.Festival.Mode = "auto";
