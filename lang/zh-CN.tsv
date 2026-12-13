@@ -205,7 +205,7 @@ layout_capture_ok	已精确记录当前桌面 {0} 个图标的原始坐标与排
 layout_capture_partial	已记录当前桌面可见的 {0} 个图标坐标（另有 {1} 个快捷方式正收纳在传送带中，保留各自原坐标）。\n\n提示：如需重新校准所有历史图标位置，请先点「立即还原桌面图标」→ 在桌面排好顺序 → 再点本按钮。
 layout_capture_title	桌面布局快照
 lock_pos	锁定位置（防止误拖）
-mat_card_title	玻璃材质风格（磨砂 / 液态玻璃）
+mat_card_title	玻璃材质
 mat_desc	液态玻璃采用高通透水晶折射、菲涅尔亮边、顶部弧形镜面高光与克制棱镜微彩边，鼠标滑过呈现柔和追光反光（静止自动休眠零耗电）。
 mat_frosted	磨砂玻璃
 mat_label	当前材质
@@ -385,9 +385,9 @@ set_app_opacity_card	玻璃不透明度（0% 完全透明 ~ 100% 浓郁玻璃）
 set_app_opacity_label	当前不透明度
 set_app_overwrite_custom_chk	同时覆盖已有独立样式的组件（共 {0} 个：{1}）
 set_app_rec_card	推荐极简风格（做减法 · 纯粹玻璃）
-set_app_scope_card	配色目标与多组件联动
-set_app_sync_box_desc	未启用独立样式的传送带始终自动跟随全局主题
-set_app_sync_box_title	文件收纳箱同步跟随全局主题
+set_app_scope_card	外观同步
+set_app_sync_box_desc	未设置独立样式的传送带也会跟随全局外观。
+set_app_sync_box_title	收纳箱跟随全局外观
 set_app_sync_tb_desc	跟随全局配色、材质、透明度与节日氛围自动同步底部任务栏
 set_app_sync_tb_desc_ttb	当前引擎：TranslucentTB（全透明 / 液态高斯模糊 / 亚克力磨砂 + 顶线实时同步）
 set_app_sync_tb_desc_ttb_stopped	检测到 TranslucentTB 未运行：已回退 Windows 11 原生染色，并同步更新其配置文件
@@ -412,7 +412,7 @@ set_box_null_hint	文件收纳箱配置不可用。
 set_box_open_dir_btn	打开收纳箱文件夹
 set_box_open_err	无法打开目录：{0}
 set_box_path_prefix	收纳目录：{0}
-set_box_snap_btn	归位到右上角
+set_box_snap_btn	将收纳箱移到右上角
 set_box_sort_card	文件排序与快捷目录
 set_box_sort_fr	文件夹优先 · 最新修改
 set_box_sort_label	排序规则
@@ -425,13 +425,13 @@ set_brand_title	琉璃桌面
 set_btn_apply	应用
 set_btn_revert	撤销修改
 set_card_about	关于与支持
-set_card_box_behavior	文件收纳箱 · 行为
-set_card_box_disp	文件收纳箱 · 显示
-set_card_danger	危险区
-set_card_danger_sub	以下操作会重置配置或卸载应用，不会删除文件收纳箱中的真实文件
-set_card_dock_disp	传送带 · 显示
+set_card_box_behavior	文件操作
+set_card_box_disp	显示与布局
+set_card_danger	重置与卸载
+set_card_danger_sub	这些操作会更改配置或移除程序，收纳箱中的实际文件会保留。
+set_card_dock_disp	显示与布局
 set_card_dock_mgr	传送带管理
-set_card_dock_motion	传送带 · 运动
+set_card_dock_motion	滚动方式
 set_card_lang_info	多语言说明
 set_card_lang_ui	界面语言
 set_card_recovery	恢复与向导
@@ -442,16 +442,16 @@ set_close_draft_continue	继续编辑
 set_close_draft_discard	放弃
 set_close_draft_msg	当前有 {0} 项修改正在桌面实时预览，尚未写入配置。选择「放弃」将把桌面全部还原为修改前状态：
 set_close_draft_title	有未保存的设置修改
-set_disp_summary	已检测到 {0} 台显示器 · 主屏工作区 {1}×{2} DIP · 当前缩放 {3}%（切换单双屏或 125%/150% 缩放时将自动找回越界窗口）
+set_disp_summary	{0} 台显示器   ·   主屏工作区 {1} × {2} DIP   ·   缩放 {3}%
 set_display_mode	显示模式
-set_dock_autocollect_desc	还原时绝不覆盖桌面已有同名不同文件，并自动刷新图标缓存
-set_dock_autocollect_title	启动自动收纳桌面图标，退出原位还原
+set_dock_autocollect_desc	退出时将快捷方式还原到原位置，保留桌面上的同名文件。
+set_dock_autocollect_title	启动时收纳桌面图标
 set_dock_autoscale_desc	根据当前显示器工作区尺寸自动匹配最舒适的传送带整体比例，跨屏或改分辨率时自动重算
 set_dock_autoscale_title	自适应屏幕比例
 set_dock_badge_desc	在传送带左上角显示极简名牌（双击名牌也可直接重命名）
 set_dock_badge_title	显示左上角名称标签
 set_dock_basic_card	显示与窗口行为（{0}）
-set_dock_center_btn	归位顶部居中
+set_dock_center_btn	将传送带移到顶部居中
 set_dock_current_prefix	当前对象：{0}
 set_dock_custom_desc	开启后此传送带可单独设置颜色、透明度与描边，不跟随全局主题
 set_dock_custom_title	使用独立自定义样式
@@ -474,7 +474,7 @@ set_dock_new_btn	新建传送带...
 set_dock_order_btn	管理图标排序...
 set_dock_pause_desc	保持图标静止，随时恢复流动
 set_dock_pause_title	暂停循环滚动
-set_dock_pin_tip	提示：右键传送带图标可「固定到左侧」（滚轮翻页或循环滚动时保持静止）；拖拽排序后可按 Ctrl+Z 或点击底部提示撤销。
+set_dock_pin_tip	右键图标可固定到左侧。拖动排序后可按 Ctrl + Z 撤销。
 set_dock_radius_label	圆角半径
 set_dock_refl_desc	底部生成动态波纹倒影（日常极简默认关闭，可按需开启）
 set_dock_refl_high	高 · 丝滑水波
@@ -500,16 +500,16 @@ set_dock_vis_title	显示此传送带
 set_dock_visual_card	尺寸、圆角与水面倒影（也可直接拖左/右边缘调宽度）
 set_dock_width_label	传送带长度
 set_dock_wizard_btn	桌面快捷方式导入向导...
-set_easter_enable_desc	关闭后长按圣诞树/金龙/星空或点击苦力怕不再触发全屏演出（全屏游戏或演示时自动避让）
-set_easter_enable_title	开启英雄饰件全屏互动彩蛋
-set_easter_reduce_flash_desc	限制日冕耀斑与爆闪峰值曝光，柔和苦力怕爆炸闪光，适合光敏或夜间环境
-set_easter_reduce_flash_title	减弱彩蛋强闪光（光敏友好）
+set_easter_enable_desc	点击或长按支持互动的主题装饰，播放全屏动画。
+set_easter_enable_title	启用全屏彩蛋
+set_easter_reduce_flash_desc	降低高亮闪光和爆发特效的强度。
+set_easter_reduce_flash_title	减弱闪光
 set_fest_audio_card	雷霆奶蛙 · 8 款原声大笑音效包试听
 set_fest_audio_rnd_btn	随机触发雷霆奶蛙暴笑
 set_fest_clip_fmt	原声 #{0}
 set_fest_ctrl_card	节日氛围总控（独立配色 · 跟随全局透明度）
-set_fest_enable_desc	日常模式默认关闭保持极简，开启后展示可点击 3D 摆件与背景粒子（均位于图标之下）
-set_fest_enable_title	开启节日 / 趣味主题系统
+set_fest_enable_desc	在桌面组件上显示主题装饰和互动效果。
+set_fest_enable_title	启用主题特效
 set_fest_pick_card	选择节日与趣味主题（点击即刻切换 · 点击桌面摆件有彩蛋）
 set_fest_reg_auto	自动识别
 set_fest_reg_cn	中国大陆
@@ -544,8 +544,8 @@ set_gen_lang_card	界面语言（实时切换全部菜单与窗口）
 set_gen_reset_confirm_msg	确定将外观颜色、透明度、描边、节日及显示偏好恢复为极简液态默认值吗？（不会删除你收纳的文件和应用图标）
 set_gen_reset_confirm_title	恢复默认配置
 set_gen_reset_pos_btn	全部组件重置位置
-set_gen_startup_desc	写入当前用户启动项，登录桌面后静默加载小组件
-set_gen_startup_title	开机自动启动琉璃桌面
+set_gen_startup_desc	登录 Windows 后在后台加载桌面组件。
+set_gen_startup_title	登录后启动琉璃桌面
 set_gen_sys_card	系统启动与重置维护
 set_grp_border_size	边框与尺寸
 set_grp_box_title	文件收纳箱
@@ -606,12 +606,12 @@ set_store_phase3_desc	后续将通过 GitHub 官方 catalog.json 按需获取主
 set_store_phase3_title	官方主题商店将在第 3 期上线
 set_subtab_themes_store	主题与商店
 set_subtab_widgets_style	组件与样式
-set_sys_tb_autohide	隐藏（贴边呼出）
+set_sys_tb_autohide	自动隐藏
 set_sys_tb_card_title	系统任务栏显示
-set_sys_tb_hide	关闭（完全隐藏）
-set_sys_tb_hotkey_hint	应急恢复快捷键：随时按 Ctrl+Alt+T 一键恢复 Windows 系统任务栏；退出程序、卸载或异常终止时看门狗也会自动还原。
-set_sys_tb_keep	保留
-set_sys_tb_mode_desc	保留=系统原样；隐藏=开启自动隐藏（鼠标贴底呼出）；关闭=彻底隐藏主副屏系统任务栏（退出、崩溃或按 Ctrl+Alt+T 必恢复）
+set_sys_tb_hide	完全隐藏
+set_sys_tb_hotkey_hint	按 Ctrl + Alt + T 可恢复系统任务栏。退出、卸载或异常终止时也会自动还原。
+set_sys_tb_keep	保持原样
+set_sys_tb_mode_desc	自动隐藏时，将鼠标移到屏幕底部即可呼出。完全隐藏会同时影响所有显示器。
 set_sys_tb_mode_label	Windows 系统任务栏模式
 set_tag_custom	独立
 set_tag_follow_sys	跟随系统
@@ -696,14 +696,14 @@ setup_s2_keep_title	保留桌面并导入（默认）
 setup_s2_list_empty	当前未扫描到可导入的桌面快捷方式（普通文件与文件夹已自动跳过）。
 setup_s2_list_title	桌面快捷方式清单（已选 {0} / {1}）
 setup_s2_mode_card	桌面快捷方式处理方式
-setup_s2_move_desc	校验副本可用后移出桌面，普通文件与文件夹绝不触碰，随时可一键还原。
+setup_s2_move_desc	确认副本可用后隐藏个人桌面快捷方式。普通文件和文件夹保留原样，可随时还原图标。
 setup_s2_move_title	仅在传送带显示（安全收纳）
 setup_s2_skip_desc	保持桌面与现有传送带清单不变，后续可随时拖入应用或重新运行导入。
 setup_s2_skip_title	暂不导入
 setup_s3_card	开机启动选项
 setup_s3_enable_title	随 Windows 自动启动琉璃桌面
-setup_s3_expand_desc	关闭后，随系统静默自启时传送带与收纳箱将折叠在屏幕边缘，不打扰桌面。
-setup_s3_expand_title	开机自启后自动展开组件
+setup_s3_expand_desc	关闭后，随系统启动的传送带与收纳箱会停靠在屏幕边缘。
+setup_s3_expand_title	启动时自动展开组件
 setup_s3_fresh_hint	新安装默认关闭；仅创建当前用户自启项，卸载时自动清理。
 setup_s3_upgrade_hint	已自动继承你当前系统的开机启动设置，可在此调整。
 setup_s4_box_card	文件收纳箱形态与存储目录
@@ -922,8 +922,8 @@ upd_status_timeout	下载更新超时，已清理临时文件（30 分钟后自�
 upd_status_untrusted_mirror	已拦截不受信任的镜像元数据或下载地址（需直连 GitHub 验证版本或校验和）。
 upd_status_verify_err	更新文件完整性校验失败，已取消替换。
 upd_status_version_mismatch	安装包内部版本号与发布标签不一致，已拒绝安装。
-watchdog_desc	启用单文件 0% CPU 内核等待守护：即使在任务管理器强制结束进程或意外崩溃，也会自动原位还原快捷方式并刷新图标
-watchdog_title	强杀进程守护还原（任务管理器结束任务兜底）
+watchdog_desc	程序崩溃或被强制结束时，守护进程会还原快捷方式并刷新图标缓存。
+watchdog_title	异常退出时还原图标
 win_picker_active_tag	当前前台 · 点此收回
 win_picker_min_all	全部收回最小化
 win_picker_minimized_tag	已最小化
@@ -957,8 +957,8 @@ wizard_desel_all	取消全选
 wizard_h1	欢迎使用琉璃桌面 · 选择应用快捷方式
 wizard_hide_cb	验证传送带可正常启动后，自动从桌面隐藏已选中的快捷方式
 wizard_hide_note	安全保障：先完整复制并校验目标程序有效再隐藏桌面原图标；退出或右键可自动还原回原位。
-wizard_mode_keep	保留桌面并导入（推荐默认）
-wizard_mode_move	仅在传送带显示（核对副本后从桌面移出，可随时还原）
+wizard_mode_keep	保留桌面并导入
+wizard_mode_move	仅在传送带显示（校验副本后隐藏个人桌面快捷方式，退出时恢复）
 wizard_pub_badge	公共桌面
 wizard_public	公共桌面
 wizard_sel_all	全选
@@ -1007,10 +1007,10 @@ tray_show_music	显示音乐霓虹组件
 tray_show_clock	显示桌面时钟组件
 set_card_widgets	桌面扩展组件 · 音乐、时钟与 AI 额度
 set_card_widgets_sub	为悬浮「音乐霓虹律动」「琉璃桌面时钟」与「AI 额度监控（Claude / Gemini / ChatGPT）」分别提供独立开关；所有组件均继承传送带主题、描边、蕾丝与粒子特效，关闭后零后台占用。
-set_music_enable_title	开启音乐霓虹律动组件
-set_music_enable_desc	实时捕获系统播放音频并呈现跳动霓虹频谱（霓虹柱 / 炫彩波纹 / 环形脉冲），自动识别歌名并带上一曲/播放/下一曲控制；双击频谱可切换样式。
-set_clock_enable_title	开启琉璃桌面时钟组件
-set_clock_enable_desc	支持毛玻璃卡片、炫彩霓虹与极简无框三种风格，自带 60 秒流光进度条与农历日期显示；双击时钟可切换风格。
+set_music_enable_title	显示音乐律动
+set_music_enable_desc	根据系统播放的声音绘制频谱，支持切歌和暂停。双击频谱切换样式。
+set_clock_enable_title	显示桌面时钟
+set_clock_enable_desc	双击时钟可以切换风格。
 music_idle_title	等待播放音乐
 music_live_generic	正在捕获系统音频
 music_status_idle	待机中 · 双击频谱切换样式
@@ -1038,10 +1038,10 @@ clock_opt_lunar_desc	在公历日期与星期后同步显示传统农历（如�
 clock_menu_hide	隐藏时钟组件
 widget_menu_scale	组件缩放比例
 tray_show_aiq	显示 AI 额度监控组件
-set_aiq_enable_title	开启 AI 额度实时监控组件（Claude / Gemini / ChatGPT）
-set_aiq_enable_desc	实时展示三家模型的 5 小时滚动余量与 7 天周余量能量条及精准恢复倒计时；完整继承传送带全部主题、液态玻璃、蕾丝/羽化描边与节日火焰粒子特效。
+set_aiq_enable_title	显示 AI 额度
+set_aiq_enable_desc	查看 ChatGPT、Claude 和 Gemini 的可用额度与重置倒计时。
 set_aiq_autocli_title	自动同步本机 CLI 登录凭据与日志
-set_aiq_autocli_desc	直接读取本机官方工具凭据与本地日志（~/.claude、~/.codex、~/.gemini），纯本地直连无任何第三方中转。
+set_aiq_autocli_desc	读取本机 Claude、Codex 和 Gemini 的登录凭据与日志，同步用量。
 set_aiq_poll_label	后台自动刷新频率
 set_aiq_compact_desc	折叠为精简单行横条，仅显示三家 5 小时实时剩余余量百分比。
 set_aiq_cal_desc	网页版或 Antigravity 账号可双击任意模型卡片直接填入剩余余量与恢复时间（支持填分钟数或 16:30 时刻）。
@@ -1118,3 +1118,174 @@ aiq_src_cached	已记录
 aiq_mgr_prof_agy_bound	已绑定 Google 账号：{0}（Antigravity CLI agy · 切号后自动保留倒计时）
 aiq_mgr_prof_agy_unbound	尚未绑定 Google 账号（通过官方 Antigravity CLI agy 按邮箱同步）
 aiq_mgr_agy_switch_confirm	Google Antigravity 在本机共用同一个登录会话，切换登录会暂时将桌面版 Antigravity 切换到该副号。\n\n同步完成后 GlassDesk 会自动按邮箱记住该副号的真实余量（含 0%）与精确恢复时间，之后您切回主号，该副号仍会在桌面持续倒计时直至恢复。\n\n（如果现在不想切换桌面版账号，可点「否」后直接在下方勾选手动计时录入恢复时间，支持填如 3天21时 或 12-15 05:18）。\n\n是否继续切换登录并同步此副号？
+commit_paused	当前暂停保存。
+commit_disk	设置未保存。
+commit_startup	开机启动项写入或校验失败。
+commit_undo	启动项回滚失败，请检查系统设置。
+commit_retry	预览仅本次有效，草稿已保留。请排除问题后再次应用。
+copy_integrity	快捷方式内容或来源标记无法完整保留，已停止复制。
+box_read_failed	目录暂时不可读
+box_already	路径无效或已在收纳箱内
+box_gone	项目已消失或无法访问
+box_self	不能将文件夹放入自身
+box_result	成功 {0} 项 · 跳过 {1} 项 · 失败 {2} 项
+sys_computer	此电脑
+sys_bin	回收站
+sys_unknown	不支持的项目
+sys_add	添加系统图标
+sys_hint	立即生效，仅添加或移除传送带图标。
+sys_retry	暂时无法打开，请稍后重试。
+type_title	字体
+type_hint	在此预览，应用后更新所有窗口。
+type_body	界面正文
+type_icons	图标与文件名
+type_numbers	时钟与数字
+type_link	跟随界面正文
+type_reset	恢复默认字体
+type_system	跟随系统
+type_normal	常规
+type_medium	中等
+type_semibold	半粗
+type_search	搜索本机字体
+type_choose	选择字体
+type_missing	此字体不可用，已使用当前语言的默认字体。
+commit_ok	设置已保存
+wn_tab_prev_230	v2.3.x 往期
+wn_241_save	保存失败可重试
+wn_241_save_d	设置写入失败时保留草稿，桌面布局保留上一份可用快照。
+wn_241_system_d	右键传送带可添加此电脑和回收站。移除入口不影响文件。
+wn_241_font_d	在外观中选择本机字体，图标名称和时钟数字可以单独设置。
+wn_241_box_d	后台读取目录和缩略图，搜索结果刷新时保留滚动位置。
+layout_not_saved	桌面布局保存失败，原桌面快捷方式已保留。
+dock_shortcut_kept	部分桌面图标仍可见。公共桌面、无法验证或无权限的快捷方式会保留原图标。
+dock_shortcut_invalid	已跳过无法读取、损坏或目标缺失的快捷方式。
+wn_260_shell	修复了此电脑和回收站的打开方式，回收站图标能随内容变化。
+wn_260_links	保留快捷方式的启动参数和工作目录
+fest_mode_ocean	海洋 · 星海远航
+fest_name_ocean	星海远航
+set_fest_tile_ocean	海洋 · 星海远航
+ocean_play	播放沧海龙吟
+ocean_tip	点击帆船或右键传送带播放。单击画面或按 Esc 退出。
+ocean_encounters	海上奇遇
+ocean_encounters_desc	飞鱼、星雨、宝箱和天灯随机出现。每场结束后休息约 36 至 66 秒。
+wn_270_motion	驾帆船穿过风暴，驶向破晓。桌面新增四种随机奇遇。
+dock_focus_failed	窗口仍在运行，但系统未允许切换。请从任务栏打开。
+dock_launch_check	检查启动路径
+dock_window_bind	关联应用窗口…
+dock_window_clear	取消窗口关联
+dock_bind_title	选择实际应用的 EXE，仅用于唤回已有窗口
+dock_bind_ok	已关联 {0} 的窗口，启动时仍使用原快捷方式。
+dock_launch_wait	正在运行 {0} 的启动脚本，请稍候。
+dock_script_failed	{0} 的启动脚本已退出（代码 {1}）。请检查脚本依赖和网络连接。
+dock_script_network	{0} 的启动脚本未通过网络检查（代码 {1}），已按原设置停止启动。
+dock_window_timeout	未检测到 {0} 的窗口。请检查启动路径或脚本日志。
+dock_path_fix	重新选择启动入口…
+dock_path_reset	恢复原启动入口
+dock_path_saved	已保存启动入口，桌面快捷方式保持不变。
+dock_path_problem	无法确认启动路径，请检查目标或重新选择入口。
+dock_path_entry	启动入口
+dock_path_target	目标程序
+dock_path_script	脚本文件
+dock_path_workdir	工作目录
+dock_path_window	窗口关联
+dock_path_missing	未找到
+dock_path_mismatch	快捷方式已变化，未自动运行。
+dock_launch_start	传送带启动修复
+wn_271_launch	启动脚本可关联实际程序窗口。右键图标可检查或重新选择启动入口。
+studio_general	常规
+studio_widgets	桌面组件
+studio_dock	传送带
+studio_box	文件收纳箱
+studio_appearance	外观
+studio_themes	主题与彩蛋
+studio_font	字体
+studio_performance	性能与声音
+studio_language	语言
+studio_recovery	备份与恢复
+studio_updates	关于与更新
+studio_music	音乐律动
+studio_clock	时钟
+studio_quota	AI 额度
+studio_workspace	工作区
+studio_personalize	个性化
+studio_system	系统
+studio_search	搜索设置
+studio_results	搜索结果
+studio_empty	没有匹配的设置
+studio_none	换个关键词，或按 Esc 返回。
+studio_preview	实时预览
+studio_clear	清空搜索
+studio_apply	修改后点击「应用」保存
+studio_instant	此页的修改即时生效
+studio_more	更多
+studio_hide	收起预览
+studio_show	展开预览
+studio_jump	打开
+studio_position	窗口位置
+studio_account	账号与同步
+studio_hint_general	启动行为、任务栏与多屏位置
+studio_hint_widgets	音乐律动、时钟与 AI 额度
+studio_hint_appearance	材质、颜色与边框
+studio_hint_themes	内置主题、互动彩蛋与商店
+studio_hint_dock	管理图标、显示与滚动方式
+studio_hint_box	显示、排序与文件操作
+studio_hint_font	分别调整界面、图标名称和数字
+studio_hint_performance	画面流畅度、电源策略与音效
+studio_hint_language	选择界面显示语言
+studio_hint_recovery	还原桌面快捷方式或重新设置
+studio_hint_updates	软件版本、自动更新与支持
+studio_dirty	{0} 项未保存
+studio_weight	字重
+studio_size	字号缩放
+studio_role	应用范围
+studio_sysmon	系统监控与内存优化
+tray_show_sysmon	显示系统监控组件
+set_sysmon_enable_title	显示系统资源监控组件
+set_sysmon_enable_desc	实时展示 CPU、GPU、显存与物理内存占用率，内置安全两档内存优化；关闭后零后台采样。
+set_sysmon_curves_desc	在每项指标下方显示最近 60 秒固定缓冲实时曲线。
+set_sysmon_vram_desc	在 GPU 卡片中显示独立显存已用容量与总容量。
+set_sysmon_alerts_desc	仅在持续高负载时弹出轻量提醒，带迟滞防闪烁与冷却保护。
+set_sysmon_compact_desc	折叠为单行精简占用率横条（折叠时自动降至 3 秒低频采样）。
+set_sysmon_opt_light_desc	默认安全模式：仅释放琉璃桌面自身闲置缓存、未用图像与闲置资源，不触碰外部游戏与软件（60 秒冷却）。
+set_sysmon_opt_std_desc	由你手动勾选需要修剪工作集的后台应用，执行后自动跟踪 30 秒可用内存回弹变化。
+sysmon_title	系统资源监控
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	内存
+sysmon_vram	显存
+sysmon_gpu_na	无 WDDM 计数器
+sysmon_gpu_auto	自动选择
+sysmon_gpu_discrete	独立显卡
+sysmon_gpu_integrated	集成核显
+sysmon_gpu_discrete_short	独显
+sysmon_gpu_integrated_short	核显
+sysmon_card_click_tip	点击展开占用最高的 5 个进程
+sysmon_tip_opt_light	轻量优化：释放琉璃桌面自身闲置缓存与资源（免管理员，60 秒冷却）
+sysmon_tip_opt_std	标准优化：手动选择要修剪工作集的后台应用
+sysmon_tip_fold	折叠 / 展开精简横条
+sysmon_menu_opt_light	轻量优化（释放自身闲置缓存）
+sysmon_menu_opt_std	标准优化（选择后台应用）...
+sysmon_menu_gpu_mode	GPU 显示模式
+sysmon_opt_curves	显示 60 秒实时曲线
+sysmon_opt_vram	显示独立显存占用
+sysmon_opt_alerts	持续高负载轻量提醒
+sysmon_menu_compact	折叠为精简横条
+sysmon_menu_hide	隐藏系统监控组件
+sysmon_opt_light_short	轻量优化
+sysmon_opt_std_short	选择应用...
+sysmon_opt_running	正在执行内存优化...
+sysmon_opt_cooldown_fmt	防连点冷却中，请 {0} 秒后再试
+sysmon_opt_fail_fmt	优化未能完成：{0}
+sysmon_opt_gain_fmt	优化完成 · 可用内存增加 {0}（30 秒后检测回弹）
+sysmon_opt_gain_minimal	优化完成 · 当前空闲缓存已很低，可用内存变化不大
+sysmon_opt_rebound_net_fmt	30 秒回弹检测 · 净增可用内存 {0}（回弹 {1}%）
+sysmon_opt_rebound_flat	30 秒回弹检测 · 活跃程序已按需回载部分页面，系统运行平稳
+sysmon_smart_alert_fmt	{0} 持续高负载（{1}%）
+sysmon_top5_title_fmt	{0} 占用最高前 5 进程
+sysmon_top5_loading	正在统计进程占用...
+sysmon_top5_empty	暂无显著占用进程
+sysmon_std_dlg_title	标准内存优化 · 手动选择后台应用
+sysmon_std_dlg_desc	仅对您勾选的后台应用修剪工作集（绝不强杀进程，也不会自动清理）。正在使用的游戏或主力软件建议不要勾选，避免切回时短暂重载。
+sysmon_std_dlg_empty	当前没有可安全修剪的常规后台应用（仅列出 ≥20 MB 且非系统关键进程）。
+sysmon_std_dlg_none_sel	请至少勾选一个后台应用。
+sysmon_std_dlg_run	修剪所选应用工作集

@@ -122,3 +122,150 @@ upd_status_net_err	Не удалось подключиться к сервер�
 upd_status_verify_err	Ошибка целостности файла.
 watchdog_desc	Сторож ядра (0% CPU) восстановит ярлыки и их иконки даже после снятия задачи в Диспетчере
 watchdog_title	Защита при принудительном закрытии
+sys_computer	Этот компьютер
+sys_bin	Корзина
+sys_add	Добавить системный значок
+type_title	Шрифты
+type_body	Интерфейс
+type_icons	Значки и имена файлов
+type_numbers	Часы и цифры
+type_link	Как в интерфейсе
+type_reset	Сбросить
+type_system	Системный
+type_normal	Обычный
+type_medium	Средний
+type_semibold	Полужирный
+type_search	Поиск установленных шрифтов
+type_choose	Выбрать шрифт
+commit_ok	Настройки сохранены
+dock_shortcut_kept	Некоторые значки на рабочем столе останутся видны. Общие и защищённые ярлыки, а также ярлыки, которые не удалось проверить, остаются на месте.
+dock_shortcut_invalid	Нечитаемые и повреждённые ярлыки, а также ярлыки с отсутствующей целью пропущены.
+fest_mode_ocean	Океан · К звёздам
+fest_name_ocean	К звёздам
+set_fest_tile_ocean	Океан · К звёздам
+ocean_play	Показать «Песнь лазурного дракона»
+ocean_tip	Нажмите на парусник или откройте меню панели. Щелчок или Esc для выхода.
+ocean_encounters	Встречи в море
+ocean_encounters_desc	Летучие рыбы, метеоры, сокровища и фонарики в случайном порядке с паузами от 36 до 66 секунд.
+dock_focus_failed	Окно открыто, но Windows заблокировала переключение. Откройте его на панели задач.
+dock_launch_check	Проверить путь запуска
+dock_window_bind	Привязать окно приложения…
+dock_window_clear	Отменить привязку окна
+dock_bind_title	Выберите EXE приложения только для переключения на открытые окна
+dock_bind_ok	Окно приложения {0} привязано. Для запуска по-прежнему используется исходный ярлык.
+dock_launch_wait	Выполняется сценарий запуска {0}. Подождите.
+dock_script_failed	Сценарий запуска {0} завершился с кодом {1}. Проверьте зависимости сценария и подключение к сети.
+dock_script_network	Сценарий запуска {0} не прошёл проверку сети (код {1}). Запуск прерван согласно настройкам.
+dock_window_timeout	Окно приложения {0} не найдено. Проверьте путь запуска или журнал сценария.
+dock_path_fix	Выбрать другой файл запуска…
+dock_path_reset	Восстановить исходный файл запуска
+dock_path_saved	Файл запуска сохранён. Ярлык на рабочем столе не изменился.
+dock_path_problem	Не удалось проверить путь запуска. Проверьте целевой объект или выберите другой файл.
+dock_path_entry	Файл запуска
+dock_path_target	Целевая программа
+dock_path_script	Файл сценария
+dock_path_workdir	Рабочая папка
+dock_path_window	Привязка окна
+dock_path_missing	Не найдено
+dock_path_mismatch	Ярлык изменился. Автоматический запуск пропущен.
+dock_launch_start	Исправления запуска с панели
+wn_271_launch	Сценарий запуска можно привязать к окну приложения. Щёлкните значок правой кнопкой мыши, чтобы проверить или изменить файл запуска.
+studio_general	Общие
+studio_widgets	Виджеты
+studio_dock	Лента приложений
+studio_box	Хранилище файлов
+studio_appearance	Внешний вид
+studio_themes	Темы и пасхалки
+studio_font	Шрифты
+studio_performance	Скорость и звук
+studio_language	Язык
+studio_recovery	Копии и откат
+studio_updates	Версия и обновления
+studio_music	Визуализация музыки
+studio_clock	Часы
+studio_quota	Лимиты ИИ
+studio_workspace	Рабочая область
+studio_personalize	Персонализация
+studio_system	Система
+studio_search	Поиск настроек
+studio_results	Результаты поиска
+studio_empty	Настройки не найдены
+studio_none	Попробуйте другое слово или нажмите Esc, чтобы вернуться.
+studio_preview	Предпросмотр
+studio_clear	Очистить поиск
+studio_apply	Нажмите «Применить», чтобы сохранить
+studio_instant	Изменения вступают в силу сразу
+studio_more	Ещё
+studio_hide	Скрыть предпросмотр
+studio_show	Показать предпросмотр
+studio_jump	Открыть
+studio_position	Положение окна
+studio_account	Аккаунты и синхронизация
+studio_hint_general	Запуск, панель задач и размещение окон на нескольких экранах
+studio_hint_widgets	Визуализация музыки, часы и лимиты ИИ
+studio_hint_appearance	Материалы, цвета и рамки
+studio_hint_themes	Встроенные темы, интерактивные пасхалки и магазин
+studio_hint_dock	Значки, отображение и прокрутка
+studio_hint_box	Отображение, сортировка и действия с файлами
+studio_hint_font	Отдельные шрифты для интерфейса, подписей значков и чисел
+studio_hint_performance	Частота кадров, энергосбережение и звуковые эффекты
+studio_hint_language	Выберите язык интерфейса
+studio_hint_recovery	Восстановите ярлыки рабочего стола или повторите настройку
+studio_hint_updates	Версия, автоматическое обновление и поддержка
+studio_dirty	Не сохранено · {0}
+studio_weight	Толщина
+studio_size	Масштаб текста
+studio_role	Применить к
+set_btn_revert	Отменить
+set_btn_apply	Применить
+studio_sysmon	Монитор системы и памяти
+tray_show_sysmon	Показать монитор системы
+set_sysmon_enable_title	Показывать монитор ресурсов
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	Монитор системы
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	Память
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Авто
+sysmon_gpu_discrete	Дискретная GPU
+sysmon_gpu_integrated	Встроенная GPU
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Лёгкая очистка (собственные кэши)
+sysmon_menu_opt_std	Выборочная очистка приложений...
+sysmon_menu_gpu_mode	Выбор GPU
+sysmon_opt_curves	Графики за 60 сек
+sysmon_opt_vram	Показывать видеопамять (VRAM)
+sysmon_opt_alerts	Предупреждения при высокой нагрузке
+sysmon_menu_compact	Свернуть в компактную строку
+sysmon_menu_hide	Скрыть монитор системы
+sysmon_opt_light_short	Очистка
+sysmon_opt_std_short	Выбрать...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

@@ -1,8 +1,12 @@
 # Build artifacts & release packages (distributed via GitHub Releases)
 GlassDesk.exe
+*.bak
 release/
 *.zip
 *.pdb
+verification.log
+QA/
+预览/
 
 # Local user data
 config.json

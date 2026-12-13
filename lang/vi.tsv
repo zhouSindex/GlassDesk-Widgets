@@ -122,3 +122,150 @@ upd_status_net_err	Không thể kết nối máy chủ cập nhật.
 upd_status_verify_err	Tệp cập nhật không hợp lệ.
 watchdog_desc	Tiến trình chờ kernel 0% CPU tự động khôi phục lối tắt và làm mới icon ngay cả khi đóng bằng Task Manager
 watchdog_title	Bảo vệ khôi phục khi buộc đóng
+sys_computer	PC này
+sys_bin	Thùng rác
+sys_add	Thêm biểu tượng hệ thống
+type_title	Phông chữ
+type_body	Giao diện
+type_icons	Biểu tượng và tên tệp
+type_numbers	Đồng hồ và số
+type_link	Theo giao diện
+type_reset	Đặt lại
+type_system	Hệ thống
+type_normal	Thường
+type_medium	Vừa
+type_semibold	Hơi đậm
+type_search	Tìm phông chữ đã cài
+type_choose	Chọn phông
+commit_ok	Đã lưu cài đặt
+dock_shortcut_kept	Một số biểu tượng vẫn hiện trên màn hình nền. Các lối tắt dùng chung, được bảo vệ hoặc không thể xác minh sẽ được giữ nguyên.
+dock_shortcut_invalid	Đã bỏ qua các lối tắt không đọc được, bị hỏng hoặc không tìm thấy đích.
+fest_mode_ocean	Đại dương · Hải trình sao
+fest_name_ocean	Hải trình sao
+set_fest_tile_ocean	Đại dương · Hải trình sao
+ocean_play	Phát Khúc Ngâm Của Thanh Long
+ocean_tip	Nhấp vào thuyền buồm hoặc dùng menu thanh ứng dụng. Nhấp hoặc nhấn Esc để thoát.
+ocean_encounters	Cuộc gặp trên biển
+ocean_encounters_desc	Cá chuồn, sao băng, rương báu và đèn trời xuất hiện ngẫu nhiên, cách nhau 36 đến 66 giây.
+dock_focus_failed	Cửa sổ vẫn mở nhưng Windows không cho phép chuyển sang cửa sổ này. Hãy mở từ thanh tác vụ.
+dock_launch_check	Kiểm tra đường dẫn khởi chạy
+dock_window_bind	Liên kết cửa sổ ứng dụng…
+dock_window_clear	Hủy liên kết cửa sổ
+dock_bind_title	Chọn tệp EXE của ứng dụng chỉ để chuyển về cửa sổ đang mở
+dock_bind_ok	Đã liên kết cửa sổ của {0}. Ứng dụng vẫn khởi chạy bằng lối tắt ban đầu.
+dock_launch_wait	Tập lệnh khởi chạy {0} đang chạy. Vui lòng chờ.
+dock_script_failed	Tập lệnh khởi chạy {0} đã thoát với mã {1}. Hãy kiểm tra các thành phần phụ thuộc của tập lệnh và kết nối mạng.
+dock_script_network	Tập lệnh khởi chạy {0} không vượt qua bước kiểm tra mạng (mã {1}). Đã dừng khởi chạy theo cài đặt hiện có.
+dock_window_timeout	Không tìm thấy cửa sổ của {0}. Hãy kiểm tra đường dẫn khởi chạy hoặc nhật ký tập lệnh.
+dock_path_fix	Chọn lại tệp khởi chạy…
+dock_path_reset	Khôi phục tệp khởi chạy ban đầu
+dock_path_saved	Đã lưu tệp khởi chạy. Lối tắt trên màn hình nền vẫn được giữ nguyên.
+dock_path_problem	Không thể xác minh đường dẫn khởi chạy. Hãy kiểm tra đích hoặc chọn lại tệp khởi chạy.
+dock_path_entry	Tệp khởi chạy
+dock_path_target	Ứng dụng đích
+dock_path_script	Tệp lệnh
+dock_path_workdir	Thư mục làm việc
+dock_path_window	Liên kết cửa sổ
+dock_path_missing	Không tìm thấy
+dock_path_mismatch	Lối tắt đã thay đổi. Đã bỏ qua bước tự động khởi chạy.
+dock_launch_start	Sửa lỗi khởi chạy từ thanh ứng dụng
+wn_271_launch	Bạn có thể liên kết tập lệnh khởi chạy với cửa sổ của ứng dụng. Nhấp chuột phải vào biểu tượng để kiểm tra hoặc chọn lại tệp khởi chạy.
+studio_general	Chung
+studio_widgets	Tiện ích
+studio_dock	Thanh ứng dụng
+studio_box	Hộp Lưu Trữ
+studio_appearance	Giao diện
+studio_themes	Chủ đề và quà ẩn
+studio_font	Phông chữ
+studio_performance	Hiệu năng và âm thanh
+studio_language	Ngôn ngữ
+studio_recovery	Sao lưu và khôi phục
+studio_updates	Thông tin và cập nhật
+studio_music	Hiệu ứng theo nhạc
+studio_clock	Đồng hồ
+studio_quota	Hạn mức AI
+studio_workspace	Không gian làm việc
+studio_personalize	Cá nhân hóa
+studio_system	Hệ thống
+studio_search	Tìm cài đặt
+studio_results	Kết quả tìm kiếm
+studio_empty	Không tìm thấy cài đặt phù hợp
+studio_none	Hãy thử từ khóa khác hoặc nhấn Esc để quay lại.
+studio_preview	Xem trước trực tiếp
+studio_clear	Xóa tìm kiếm
+studio_apply	Nhấn “Áp dụng” để lưu
+studio_instant	Thay đổi ở đây có hiệu lực ngay
+studio_more	Thêm
+studio_hide	Ẩn bản xem trước
+studio_show	Hiện bản xem trước
+studio_jump	Mở
+studio_position	Vị trí cửa sổ
+studio_account	Tài khoản và đồng bộ
+studio_hint_general	Khởi động, thanh tác vụ và vị trí trên nhiều màn hình
+studio_hint_widgets	Hiệu ứng theo nhạc, đồng hồ và hạn mức AI
+studio_hint_appearance	Chất liệu, màu sắc và đường viền
+studio_hint_themes	Chủ đề có sẵn, hiệu ứng ẩn tương tác và cửa hàng
+studio_hint_dock	Quản lý biểu tượng, cách hiển thị và cuộn
+studio_hint_box	Hiển thị, sắp xếp và thao tác với tệp
+studio_hint_font	Chỉnh riêng phông chữ cho giao diện, tên biểu tượng và chữ số
+studio_hint_performance	Độ mượt, mức dùng điện và hiệu ứng âm thanh
+studio_hint_language	Chọn ngôn ngữ giao diện
+studio_hint_recovery	Khôi phục lối tắt trên màn hình hoặc thiết lập lại
+studio_hint_updates	Phiên bản, cập nhật tự động và hỗ trợ
+studio_dirty	{0} thay đổi chưa lưu
+studio_weight	Độ đậm
+studio_size	Tỉ lệ chữ
+studio_role	Áp dụng cho
+set_btn_revert	Hoàn tác
+set_btn_apply	Áp dụng
+studio_sysmon	Giám sát hệ thống & bộ nhớ
+tray_show_sysmon	Hiện giám sát hệ thống
+set_sysmon_enable_title	Hiện tiện ích giám sát tài nguyên
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	Giám sát hệ thống
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	RAM
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Tự động
+sysmon_gpu_discrete	GPU rời
+sysmon_gpu_integrated	GPU tích hợp
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Tối ưu nhẹ (giải phóng bộ đệm)
+sysmon_menu_opt_std	Tối ưu tiêu chuẩn (chọn ứng dụng)...
+sysmon_menu_gpu_mode	Chọn GPU
+sysmon_opt_curves	Hiện biểu đồ 60 giây
+sysmon_opt_vram	Hiện VRAM chuyên dụng
+sysmon_opt_alerts	Nhắc khi tải cao liên tục
+sysmon_menu_compact	Thu gọn thành thanh một dòng
+sysmon_menu_hide	Ẩn giám sát hệ thống
+sysmon_opt_light_short	Tối ưu nhẹ
+sysmon_opt_std_short	Chọn app...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

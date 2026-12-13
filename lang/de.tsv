@@ -122,3 +122,150 @@ upd_status_net_err	Update-Server nicht erreichbar.
 upd_status_verify_err	Integritätsprüfung fehlgeschlagen.
 watchdog_desc	0%-CPU-Kernel-Wächter stellt Symbole und Reihenfolge selbst bei erzwungenem Beenden wieder her
 watchdog_title	Wächter für Task-Manager-Abbruch
+sys_computer	Dieser PC
+sys_bin	Papierkorb
+sys_add	Systemsymbol hinzufügen
+type_title	Schriftarten
+type_body	Oberfläche
+type_icons	Symbole und Dateinamen
+type_numbers	Uhr und Zahlen
+type_link	Wie Oberfläche
+type_reset	Zurücksetzen
+type_system	Systemstandard
+type_normal	Normal
+type_medium	Mittel
+type_semibold	Halbfett
+type_search	Installierte Schriften suchen
+type_choose	Schrift wählen
+commit_ok	Einstellungen gespeichert
+dock_shortcut_kept	Einige Desktopsymbole bleiben sichtbar. Öffentliche, nicht überprüfbare oder geschützte Verknüpfungen bleiben erhalten.
+dock_shortcut_invalid	Verknüpfungen, die unlesbar oder beschädigt sind oder deren Ziel fehlt, wurden übersprungen.
+fest_mode_ocean	Ozean · Sternenfahrt
+fest_name_ocean	Sternenfahrt
+set_fest_tile_ocean	Ozean · Sternenfahrt
+ocean_play	Gesang des Azurdrachen abspielen
+ocean_tip	Schiff anklicken oder Dockmenü öffnen. Klick oder Esc zum Beenden.
+ocean_encounters	Begegnungen auf See
+ocean_encounters_desc	Fliegende Fische, Sternschnuppen, Schätze und Laternen mit 36 bis 66 Sekunden Pause.
+dock_focus_failed	Das Fenster ist noch geöffnet, aber Windows hat den Wechsel blockiert. Öffnen Sie es über die Taskleiste.
+dock_launch_check	Startpfad prüfen
+dock_window_bind	App-Fenster verknüpfen…
+dock_window_clear	Fensterverknüpfung aufheben
+dock_bind_title	EXE der App auswählen, nur zum Wechseln zu offenen Fenstern
+dock_bind_ok	Das Fenster von {0} wurde verknüpft. Die App startet weiterhin über die ursprüngliche Verknüpfung.
+dock_launch_wait	Das Startskript für {0} wird ausgeführt. Bitte warten.
+dock_script_failed	Das Startskript für {0} wurde mit Code {1} beendet. Prüfen Sie die Skriptabhängigkeiten und die Netzwerkverbindung.
+dock_script_network	Die Netzwerkprüfung im Startskript für {0} ist fehlgeschlagen (Code {1}). Der Start wurde wie eingestellt abgebrochen.
+dock_window_timeout	Kein Fenster für {0} gefunden. Prüfen Sie den Startpfad oder das Skriptprotokoll.
+dock_path_fix	Neue Startdatei wählen…
+dock_path_reset	Ursprüngliche Startdatei wiederherstellen
+dock_path_saved	Startdatei gespeichert. Die Desktopverknüpfung bleibt unverändert.
+dock_path_problem	Startpfad konnte nicht geprüft werden. Prüfen Sie das Ziel oder wählen Sie eine neue Startdatei.
+dock_path_entry	Startdatei
+dock_path_target	Zielprogramm
+dock_path_script	Skriptdatei
+dock_path_workdir	Arbeitsverzeichnis
+dock_path_window	Verknüpftes Fenster
+dock_path_missing	Nicht gefunden
+dock_path_mismatch	Die Verknüpfung wurde geändert. Der automatische Start wurde übersprungen.
+dock_launch_start	Startprobleme im Dock behoben
+wn_271_launch	Startskripte lassen sich mit dem App-Fenster verknüpfen. Klicken Sie mit der rechten Maustaste auf ein Symbol, um die Startdatei zu prüfen oder zu ändern.
+studio_general	Allgemein
+studio_widgets	Widgets
+studio_dock	App-Laufband
+studio_box	Datei-Box
+studio_appearance	Darstellung
+studio_themes	Designs & Extras
+studio_font	Schriftarten
+studio_performance	Leistung & Ton
+studio_language	Sprache
+studio_recovery	Backup & Restore
+studio_updates	Info & Updates
+studio_music	Musikvisualisierung
+studio_clock	Uhr
+studio_quota	KI-Kontingent
+studio_workspace	Arbeitsbereich
+studio_personalize	Personalisierung
+studio_system	System
+studio_search	Suchen
+studio_results	Suchergebnisse
+studio_empty	Keine passenden Einstellungen
+studio_none	Anderen Suchbegriff eingeben oder mit Esc zurückgehen.
+studio_preview	Live-Vorschau
+studio_clear	Suche leeren
+studio_apply	Mit „Übernehmen“ speichern
+studio_instant	Änderungen hier wirken sofort
+studio_more	Mehr
+studio_hide	Vorschau ausblenden
+studio_show	Vorschau einblenden
+studio_jump	Öffnen
+studio_position	Fensterposition
+studio_account	Konten & Abgleich
+studio_hint_general	Startverhalten, Taskleiste und Fenster auf mehreren Monitoren
+studio_hint_widgets	Musikvisualisierung, Uhr und KI-Kontingent
+studio_hint_appearance	Materialien, Farben und Rahmen
+studio_hint_themes	Integrierte Designs, interaktive Easter Eggs und Store
+studio_hint_dock	Symbole, Anzeige und Bildlauf
+studio_hint_box	Anzeige, Sortierung und Dateiaktionen
+studio_hint_font	Schriften für Oberfläche, Symbolnamen und Zahlen getrennt anpassen
+studio_hint_performance	Bildrate, Energieoptionen und Soundeffekte
+studio_hint_language	Sprache der Oberfläche wählen
+studio_hint_recovery	Desktopverknüpfungen wiederherstellen oder Einrichtung wiederholen
+studio_hint_updates	Version, automatische Updates und Hilfe
+studio_dirty	Ungespeichert · {0}
+studio_weight	Schriftstärke
+studio_size	Schriftgröße
+studio_role	Gültig für
+set_btn_revert	Verwerfen
+set_btn_apply	Übernehmen
+studio_sysmon	Systemmonitor & Speicherpflege
+tray_show_sysmon	Systemmonitor anzeigen
+set_sysmon_enable_title	Systemressourcen-Monitor anzeigen
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	Systemmonitor
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	Arbeitsspeicher
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Automatisch
+sysmon_gpu_discrete	Dedizierte GPU
+sysmon_gpu_integrated	Integrierte GPU
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Leichte Pflege (eigene Leerlauf-Caches)
+sysmon_menu_opt_std	Standardpflege (Apps wählen)...
+sysmon_menu_gpu_mode	GPU-Auswahl
+sysmon_opt_curves	60-Sek.-Verlaufskurven anzeigen
+sysmon_opt_vram	Dedizierten VRAM anzeigen
+sysmon_opt_alerts	Hinweis bei anhaltend hoher Last
+sysmon_menu_compact	Auf Kompaktleiste reduzieren
+sysmon_menu_hide	Systemmonitor ausblenden
+sysmon_opt_light_short	Leicht pflegen
+sysmon_opt_std_short	Apps wählen...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

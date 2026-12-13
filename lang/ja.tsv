@@ -288,3 +288,150 @@ wizard_sel_all	全選択
 wizard_skip	スキップ
 wizard_sub	不要なショートカットのチェックを外して確定してください。
 wizard_title	GlassDesk · アプリ選択
+sys_computer	PC
+sys_bin	ごみ箱
+sys_add	システムアイコンを追加
+type_title	フォント
+type_body	画面のテキスト
+type_icons	アイコンとファイル名
+type_numbers	時計と数字
+type_link	本文と連動
+type_reset	既定に戻す
+type_system	システム既定
+type_normal	標準
+type_medium	ミディアム
+type_semibold	セミボールド
+type_search	フォントを検索
+type_choose	フォントを選ぶ
+commit_ok	設定を保存しました
+dock_shortcut_kept	一部のデスクトップアイコンは表示されたままです。共有デスクトップのショートカットや、確認できないもの、保護されているものはそのまま残します。
+dock_shortcut_invalid	読み取れない、破損している、またはリンク先が見つからないショートカットはスキップしました。
+fest_mode_ocean	海 · 星海の航海
+fest_name_ocean	星海の航海
+set_fest_tile_ocean	海 · 星海の航海
+ocean_play	蒼海の龍吟を再生
+ocean_tip	帆船をクリックするか、右クリックメニューから再生。クリックか Esc で終了。
+ocean_encounters	海の出会い
+ocean_encounters_desc	トビウオ、流星、宝箱、ランタンが 36～66 秒の間隔でランダムに登場します。
+dock_focus_failed	ウィンドウは開いていますが、Windows により切り替えが制限されました。タスクバーから開いてください。
+dock_launch_check	起動パスを確認
+dock_window_bind	アプリのウィンドウを関連付ける…
+dock_window_clear	ウィンドウの関連付けを解除
+dock_bind_title	開いているウィンドウへの切り替え専用に、アプリ本体の EXE を選択
+dock_bind_ok	{0} のウィンドウを関連付けました。起動には引き続き元のショートカットを使います。
+dock_launch_wait	{0} の起動スクリプトを実行中です。しばらくお待ちください。
+dock_script_failed	{0} の起動スクリプトが終了しました（コード {1}）。スクリプトの依存関係とネットワーク接続を確認してください。
+dock_script_network	{0} の起動スクリプトでネットワークの確認に失敗しました（コード {1}）。設定に従い起動を中止しました。
+dock_window_timeout	{0} のウィンドウが見つかりません。起動パスまたはスクリプトのログを確認してください。
+dock_path_fix	起動ファイルを選び直す…
+dock_path_reset	元の起動ファイルに戻す
+dock_path_saved	起動ファイルを保存しました。デスクトップのショートカットは変更していません。
+dock_path_problem	起動パスを確認できません。リンク先を確認するか、起動ファイルを選び直してください。
+dock_path_entry	起動ファイル
+dock_path_target	起動先のアプリ
+dock_path_script	スクリプトファイル
+dock_path_workdir	作業フォルダー
+dock_path_window	ウィンドウの関連付け
+dock_path_missing	見つかりません
+dock_path_mismatch	ショートカットが変更されたため、自動起動を見送りました。
+dock_launch_start	ドックからの起動を修正
+wn_271_launch	起動スクリプトをアプリ本体のウィンドウに関連付けられます。アイコンを右クリックすると、起動ファイルを確認したり選び直したりできます。
+studio_general	一般
+studio_widgets	ウィジェット
+studio_dock	コンベア
+studio_box	ファイルボックス
+studio_appearance	外観
+studio_themes	テーマと隠し演出
+studio_font	フォント
+studio_performance	動作とサウンド
+studio_language	言語
+studio_recovery	バックアップと復元
+studio_updates	情報と更新
+studio_music	音楽ビジュアライザー
+studio_clock	時計
+studio_quota	AI 利用枠
+studio_workspace	ワークスペース
+studio_personalize	個人設定
+studio_system	システム
+studio_search	設定を検索
+studio_results	検索結果
+studio_empty	一致する設定がありません
+studio_none	別のキーワードを試すか、Esc キーで戻ってください。
+studio_preview	ライブプレビュー
+studio_clear	検索をクリア
+studio_apply	「適用」で変更を保存
+studio_instant	このページの変更はすぐに反映されます
+studio_more	もっと見る
+studio_hide	プレビューを閉じる
+studio_show	プレビューを表示
+studio_jump	開く
+studio_position	ウィンドウ位置
+studio_account	アカウントと同期
+studio_hint_general	起動時の動作、タスクバー、複数画面での配置
+studio_hint_widgets	音楽ビジュアライザー、時計、AI 利用枠
+studio_hint_appearance	質感、色、枠線
+studio_hint_themes	標準テーマ、操作で楽しむ隠し演出、ストア
+studio_hint_dock	アイコンの管理、表示とスクロールの方法
+studio_hint_box	表示、並べ替え、ファイル操作
+studio_hint_font	画面、アイコン名、数字のフォントを個別に設定
+studio_hint_performance	フレームレート、電源設定、効果音
+studio_hint_language	画面の表示言語を選択
+studio_hint_recovery	デスクトップのショートカットを復元、または再設定
+studio_hint_updates	バージョン、自動更新、サポート
+studio_dirty	未保存の変更 {0} 件
+studio_weight	太さ
+studio_size	文字の倍率
+studio_role	適用範囲
+set_btn_revert	元に戻す
+set_btn_apply	適用
+studio_sysmon	システム監視・メモリ整理
+tray_show_sysmon	システム監視を表示
+set_sysmon_enable_title	システムリソース監視を表示
+set_sysmon_enable_desc	CPU・GPU・VRAM・物理メモリ使用率をリアルタイム表示し、安全な手動メモリ整理を備えます。無効時はサンプリングゼロ。
+set_sysmon_curves_desc	各指標の下に直近 60 秒の固定リングバッファ曲線を表示します。
+set_sysmon_vram_desc	GPU カードに専用 VRAM 使用量と総容量を表示します。
+set_sysmon_alerts_desc	高負荷が継続した場合のみ控えめな通知を表示します。
+set_sysmon_compact_desc	1 行のコンパクトバーに折りたたみます（3 秒間隔に自動低減）。
+set_sysmon_opt_light_desc	安全な標準モード：GlassDesk 自身の未使用キャッシュのみ解放（60 秒クールダウン）。
+set_sysmon_opt_std_desc	対象バックグラウンドアプリを手動選択してワーキングセットを整理し、30 秒後の戻りを計測します。
+sysmon_title	システム監視
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	メモリ
+sysmon_vram	VRAM
+sysmon_gpu_na	WDDM カウンターなし
+sysmon_gpu_auto	自動
+sysmon_gpu_discrete	専用 GPU
+sysmon_gpu_integrated	内蔵 GPU
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	クリックして上位 5 プロセスを表示
+sysmon_tip_opt_light	軽量整理：GlassDesk の未使用キャッシュのみ解放（管理者不要・60 秒待機）
+sysmon_tip_opt_std	標準整理：対象バックグラウンドアプリを選択
+sysmon_tip_fold	コンパクト表示を切替
+sysmon_menu_opt_light	軽量整理（自身の未使用キャッシュ）
+sysmon_menu_opt_std	標準整理（アプリを選択）...
+sysmon_menu_gpu_mode	GPU 選択
+sysmon_opt_curves	60 秒リアルタイム曲線を表示
+sysmon_opt_vram	専用 VRAM を表示
+sysmon_opt_alerts	高負荷継続アラート
+sysmon_menu_compact	1 行バーに折りたたむ
+sysmon_menu_hide	システム監視を隠す
+sysmon_opt_light_short	軽量整理
+sysmon_opt_std_short	アプリ選択...
+sysmon_opt_running	メモリを整理中...
+sysmon_opt_cooldown_fmt	クールダウン中です。あと {0} 秒お待ちください
+sysmon_opt_fail_fmt	整理に失敗しました：{0}
+sysmon_opt_gain_fmt	完了 · 利用可能メモリが {0} 増加（30 秒後に戻りを確認）
+sysmon_opt_gain_minimal	完了 · 未使用キャッシュは既に最小限でした
+sysmon_opt_rebound_net_fmt	30 秒後確認 · 正味増加 +{0}（戻り {1}%）
+sysmon_opt_rebound_flat	30 秒後確認 · 稼働中アプリが必要ページを再読込しました
+sysmon_smart_alert_fmt	{0} の高負荷が継続中（{1}%）
+sysmon_top5_title_fmt	{0} 上位 5 プロセス
+sysmon_top5_loading	プロセスを計測中...
+sysmon_top5_empty	該当するプロセスはありません
+sysmon_std_dlg_title	標準メモリ整理 · バックグラウンドアプリ選択
+sysmon_std_dlg_desc	チェックしたアプリのワーキングセットのみ整理します（強制終了や自動実行はしません）。
+sysmon_std_dlg_empty	整理可能な通常アプリがありません（20 MB 以上・非システム）。
+sysmon_std_dlg_none_sel	少なくとも 1 つのアプリを選択してください。
+sysmon_std_dlg_run	選択アプリのワーキングセットを整理

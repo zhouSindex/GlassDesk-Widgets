@@ -122,3 +122,150 @@ upd_status_net_err	Impossible de joindre le serveur.
 upd_status_verify_err	Échec de vérification d'intégrité.
 watchdog_desc	Attente noyau 0% CPU restaurant les raccourcis même si fermé via le Gestionnaire des tâches
 watchdog_title	Garde de restauration (arrêt forcé)
+sys_computer	Ce PC
+sys_bin	Corbeille
+sys_add	Ajouter une icône système
+type_title	Polices
+type_body	Interface
+type_icons	Icônes et fichiers
+type_numbers	Horloge et chiffres
+type_link	Suivre l’interface
+type_reset	Réinitialiser
+type_system	Système
+type_normal	Normal
+type_medium	Moyen
+type_semibold	Demi-gras
+type_search	Rechercher une police installée
+type_choose	Choisir une police
+commit_ok	Paramètres enregistrés
+dock_shortcut_kept	Certaines icônes du bureau restent visibles. Les raccourcis publics, protégés ou impossibles à vérifier sont conservés.
+dock_shortcut_invalid	Les raccourcis illisibles, endommagés ou dont la cible est introuvable ont été ignorés.
+fest_mode_ocean	Océan · Cap sur les étoiles
+fest_name_ocean	Cap sur les étoiles
+set_fest_tile_ocean	Océan · Cap sur les étoiles
+ocean_play	Voir Le chant du dragon azur
+ocean_tip	Cliquez sur le voilier ou utilisez le menu. Clic ou Échap pour quitter.
+ocean_encounters	Rencontres en mer
+ocean_encounters_desc	Poissons volants, météores, trésors et lanternes dans un ordre aléatoire avec des pauses de 36 à 66 secondes.
+dock_focus_failed	La fenêtre est toujours ouverte, mais Windows en a bloqué l’accès. Sélectionnez-la dans la barre des tâches.
+dock_launch_check	Vérifier le chemin de lancement
+dock_window_bind	Associer la fenêtre de l’application…
+dock_window_clear	Dissocier la fenêtre
+dock_bind_title	Choisissez l’EXE de l’application uniquement pour revenir aux fenêtres ouvertes
+dock_bind_ok	La fenêtre de {0} est associée. Le raccourci d’origine lance toujours l’application.
+dock_launch_wait	Le script de lancement de {0} est en cours. Veuillez patienter.
+dock_script_failed	Le script de lancement de {0} s’est terminé avec le code {1}. Vérifiez ses dépendances et votre connexion réseau.
+dock_script_network	Le test réseau du script de lancement de {0} a échoué (code {1}). Le lancement a été interrompu selon vos réglages.
+dock_window_timeout	Aucune fenêtre de {0} détectée. Vérifiez le chemin de lancement ou le journal du script.
+dock_path_fix	Choisir un autre fichier de lancement…
+dock_path_reset	Rétablir le fichier de lancement d’origine
+dock_path_saved	Fichier de lancement enregistré. Le raccourci du bureau reste inchangé.
+dock_path_problem	Impossible de vérifier le chemin de lancement. Vérifiez la cible ou choisissez un autre fichier.
+dock_path_entry	Fichier de lancement
+dock_path_target	Application cible
+dock_path_script	Fichier de script
+dock_path_workdir	Dossier de travail
+dock_path_window	Fenêtre associée
+dock_path_missing	Introuvable
+dock_path_mismatch	Le raccourci a changé. Le lancement automatique a été ignoré.
+dock_launch_start	Correctifs de lancement du dock
+wn_271_launch	Vous pouvez associer un script de lancement à la fenêtre de l’application. Faites un clic droit sur une icône pour vérifier ou changer le fichier de lancement.
+studio_general	Général
+studio_widgets	Widgets
+studio_dock	Convoyeur
+studio_box	Boîte de fichiers
+studio_appearance	Apparence
+studio_themes	Thèmes et bonus
+studio_font	Polices
+studio_performance	Performances et son
+studio_language	Langue
+studio_recovery	Copie et restauration
+studio_updates	Infos et mises à jour
+studio_music	Visualiseur musical
+studio_clock	Horloge
+studio_quota	Quota IA
+studio_workspace	Espace de travail
+studio_personalize	Personnalisation
+studio_system	Système
+studio_search	Rechercher
+studio_results	Résultats
+studio_empty	Aucun réglage trouvé
+studio_none	Essayez un autre mot ou appuyez sur Échap pour revenir.
+studio_preview	Aperçu en direct
+studio_clear	Effacer la recherche
+studio_apply	Cliquez sur « Appliquer » pour enregistrer
+studio_instant	Les modifications prennent effet immédiatement
+studio_more	Plus
+studio_hide	Masquer l’aperçu
+studio_show	Afficher l’aperçu
+studio_jump	Ouvrir
+studio_position	Position de la fenêtre
+studio_account	Comptes et synchronisation
+studio_hint_general	Démarrage, barre des tâches et disposition sur plusieurs écrans
+studio_hint_widgets	Visualiseur musical, horloge et quota IA
+studio_hint_appearance	Matériaux, couleurs et bordures
+studio_hint_themes	Thèmes intégrés, surprises interactives et boutique
+studio_hint_dock	Gestion des icônes, affichage et défilement
+studio_hint_box	Affichage, tri et actions sur les fichiers
+studio_hint_font	Réglez séparément les polices de l’interface, des noms d’icônes et des chiffres
+studio_hint_performance	Fluidité, gestion de l’énergie et effets sonores
+studio_hint_language	Choisir la langue de l’interface
+studio_hint_recovery	Restaurer les raccourcis du bureau ou relancer la configuration
+studio_hint_updates	Version, mises à jour automatiques et assistance
+studio_dirty	Non enregistrés · {0}
+studio_weight	Graisse
+studio_size	Taille du texte
+studio_role	Appliquer à
+set_btn_revert	Annuler
+set_btn_apply	Appliquer
+studio_sysmon	Moniteur système & mémoire
+tray_show_sysmon	Afficher le moniteur système
+set_sysmon_enable_title	Afficher le moniteur de ressources
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	Moniteur système
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	Mémoire
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Automatique
+sysmon_gpu_discrete	GPU dédié
+sysmon_gpu_integrated	GPU intégré
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Allègement léger (caches inactifs)
+sysmon_menu_opt_std	Optimisation standard (choisir)...
+sysmon_menu_gpu_mode	Sélection GPU
+sysmon_opt_curves	Afficher les courbes 60 s
+sysmon_opt_vram	Afficher la VRAM dédiée
+sysmon_opt_alerts	Alertes de forte charge prolongée
+sysmon_menu_compact	Réduire en barre compacte
+sysmon_menu_hide	Masquer le moniteur système
+sysmon_opt_light_short	Alléger
+sysmon_opt_std_short	Choisir...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

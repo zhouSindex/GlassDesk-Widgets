@@ -696,7 +696,7 @@ setup_s2_keep_title	保留桌面並匯入（預設）
 setup_s2_list_empty	目前未掃描到可匯入的桌面捷徑（普通檔案與資料夾已自動略過）。
 setup_s2_list_title	桌面捷徑清單（已選 {0} / {1}）
 setup_s2_mode_card	桌面捷徑處理方式
-setup_s2_move_desc	校驗副本可用後移出桌面，普通檔案與資料夾絕不觸碰，隨時可一鍵還原。
+setup_s2_move_desc	確認副本可用後隱藏個人桌面捷徑。一般檔案與資料夾保留原樣，可隨時還原圖示。
 setup_s2_move_title	僅在傳送帶顯示（安全收納）
 setup_s2_skip_desc	保持桌面與現有傳送帶清單不變，後續可隨時拖入應用或重新執行匯入。
 setup_s2_skip_title	暫不匯入
@@ -957,8 +957,8 @@ wizard_desel_all	取消全選
 wizard_h1	歡迎使用琉璃桌面 · 選擇應用捷徑
 wizard_hide_cb	驗證傳送帶可正常啟動後，自動從桌面隱藏已選捷徑
 wizard_hide_note	安全保障：先完整複製並驗證有效再隱藏桌面原圖示；結束或右鍵可自動還原回原位。
-wizard_mode_keep	保留桌面並匯入（推薦預設）
-wizard_mode_move	僅在傳送帶顯示（核對副本後從桌面移出，可隨時還原）
+wizard_mode_keep	保留桌面並匯入
+wizard_mode_move	僅在傳送帶顯示（校驗副本後隱藏個人桌面捷徑，結束時還原）
 wizard_pub_badge	公用桌面
 wizard_public	公用桌面
 wizard_sel_all	全選
@@ -1118,3 +1118,174 @@ aiq_src_cached	已紀錄
 aiq_mgr_prof_agy_bound	已綁定 Google 帳號：{0}（Antigravity CLI agy · 切換後自動保留倒數）
 aiq_mgr_prof_agy_unbound	尚未綁定 Google 帳號（透過官方 Antigravity CLI agy 依信箱同步）
 aiq_mgr_agy_switch_confirm	Google Antigravity 在本機共用同一個登入工作階段，切換登入會暫時將桌面版 Antigravity 切換到該副號。\n\n同步完成後 GlassDesk 會自動依信箱記住該副號的真實餘量（含 0%）與精確恢復時間，之後切回主號仍會在桌面持續倒數直至恢復。\n\n（如果現在不想切換桌面版帳號，可點「否」後直接在下方勾選手動計時輸入恢復時間，支援如 3天21時 或 12-15 05:18）。\n\n是否繼續切換登入並同步此副號？
+commit_paused	目前暫停儲存。
+commit_disk	設定未儲存。
+commit_startup	開機啟動項目寫入或驗證失敗。
+commit_undo	啟動項目還原失敗，請檢查系統設定。
+commit_retry	預覽僅本次有效，已保留草稿。請排除問題後再次套用。
+copy_integrity	無法完整保留捷徑內容或來源標記，已停止複製。
+box_read_failed	暫時無法讀取目錄
+box_already	路徑無效或已在收納箱內
+box_gone	項目消失或無法存取
+box_self	無法將資料夾放入自身
+box_result	成功 {0} 項 · 略過 {1} 項 · 失敗 {2} 項
+sys_computer	本機
+sys_bin	資源回收筒
+sys_unknown	不支援的項目
+sys_add	新增系統圖示
+sys_hint	立即生效，僅新增或移除傳送帶圖示。
+sys_retry	暫時無法開啟，請稍後重試。
+type_title	字型
+type_hint	在此預覽，套用後更新所有視窗。
+type_body	介面內文
+type_icons	圖示與檔名
+type_numbers	時鐘與數字
+type_link	跟隨介面內文
+type_reset	還原預設字型
+type_system	跟隨系統
+type_normal	一般
+type_medium	中等
+type_semibold	半粗
+type_search	搜尋本機字型
+type_choose	選擇字型
+type_missing	此字型無法使用，已改用目前語言的預設字型。
+commit_ok	設定已儲存
+wn_tab_prev_230	v2.3.x 過往版本
+wn_241_save	儲存失敗可重試
+wn_241_save_d	設定寫入失敗時保留草稿，桌面配置保留上一份可用快照。
+wn_241_system_d	在傳送帶按右鍵可新增本機和資源回收筒。移除圖示不影響檔案。
+wn_241_font_d	從外觀選擇本機字型，圖示名稱和時鐘數字可單獨設定。
+wn_241_box_d	在背景讀取目錄和縮圖，重新整理搜尋結果時保留捲動位置。
+layout_not_saved	桌面配置儲存失敗，已保留原桌面捷徑。
+dock_shortcut_kept	已保留公用桌面、未能驗證或缺少權限的捷徑圖示。
+dock_shortcut_invalid	已略過無法讀取、損壞或目標遺失的捷徑。
+wn_260_shell	已修正本機與資源回收筒的開啟方式，資源回收筒圖示會隨內容變化。
+wn_260_links	保留捷徑的啟動參數與工作目錄
+fest_mode_ocean	海洋 · 星海遠航
+fest_name_ocean	星海遠航
+set_fest_tile_ocean	海洋 · 星海遠航
+ocean_play	播放滄海龍吟
+ocean_tip	點擊帆船或使用傳送帶右鍵選單。按一下畫面或按 Esc 離開。
+ocean_encounters	海上奇遇
+ocean_encounters_desc	飛魚、星雨、寶箱和天燈隨機出現。每場結束後間隔約 36 至 66 秒。
+wn_270_motion	駕帆船穿越風暴，駛向破曉。桌面新增四種隨機奇遇。
+dock_focus_failed	視窗仍在執行，但系統不允許切換。請從工作列開啟。
+dock_launch_check	檢查啟動路徑
+dock_window_bind	關聯應用程式視窗…
+dock_window_clear	取消視窗關聯
+dock_bind_title	選擇實際應用程式的 EXE，僅用於切換至已開啟的視窗
+dock_bind_ok	已關聯 {0} 的視窗，啟動時仍使用原捷徑。
+dock_launch_wait	正在執行 {0} 的啟動指令碼，請稍候。
+dock_script_failed	{0} 的啟動指令碼已結束（代碼 {1}）。請檢查指令碼所需的元件和網路連線。
+dock_script_network	{0} 的啟動指令碼未通過網路檢查（代碼 {1}），已依原設定停止啟動。
+dock_window_timeout	找不到 {0} 的視窗。請檢查啟動路徑或指令碼記錄。
+dock_path_fix	重新選擇啟動項目…
+dock_path_reset	還原原本的啟動項目
+dock_path_saved	已儲存啟動項目，桌面捷徑保持不變。
+dock_path_problem	無法確認啟動路徑，請檢查目標或重新選擇啟動項目。
+dock_path_entry	啟動項目
+dock_path_target	目標程式
+dock_path_script	指令碼檔案
+dock_path_workdir	工作目錄
+dock_path_window	視窗關聯
+dock_path_missing	找不到
+dock_path_mismatch	捷徑已變更，未自動執行。
+dock_launch_start	修正傳送帶啟動問題
+wn_271_launch	啟動指令碼可關聯實際程式視窗。以滑鼠右鍵按一下圖示即可檢查或重新選擇啟動項目。
+studio_general	一般
+studio_widgets	桌面小工具
+studio_dock	傳送帶
+studio_box	檔案收納箱
+studio_appearance	外觀
+studio_themes	主題與彩蛋
+studio_font	字型
+studio_performance	效能與音效
+studio_language	語言
+studio_recovery	備份與還原
+studio_updates	關於與更新
+studio_music	音樂律動
+studio_clock	時鐘
+studio_quota	AI 額度
+studio_workspace	工作區
+studio_personalize	個人化
+studio_system	系統
+studio_search	搜尋設定
+studio_results	搜尋結果
+studio_empty	找不到相符的設定
+studio_none	請換個關鍵字，或按 Esc 返回。
+studio_preview	即時預覽
+studio_clear	清除搜尋
+studio_apply	修改後按「套用」儲存
+studio_instant	此頁的變更立即生效
+studio_more	更多
+studio_hide	收合預覽
+studio_show	展開預覽
+studio_jump	開啟
+studio_position	視窗位置
+studio_account	帳號與同步
+studio_hint_general	啟動方式、工作列與多螢幕位置
+studio_hint_widgets	音樂律動、時鐘與 AI 額度
+studio_hint_appearance	材質、顏色與框線
+studio_hint_themes	內建主題、互動彩蛋與商店
+studio_hint_dock	管理圖示、顯示與捲動方式
+studio_hint_box	顯示、排序與檔案操作
+studio_hint_font	分別調整介面、圖示名稱與數字
+studio_hint_performance	畫面流暢度、電源策略與音效
+studio_hint_language	選擇介面顯示語言
+studio_hint_recovery	還原桌面捷徑或重新設定
+studio_hint_updates	軟體版本、自動更新與支援
+studio_dirty	{0} 項未儲存
+studio_weight	字重
+studio_size	字級縮放
+studio_role	套用範圍
+studio_sysmon	系統監控與記憶體最佳化
+tray_show_sysmon	顯示系統監控組件
+set_sysmon_enable_title	顯示系統資源監控組件
+set_sysmon_enable_desc	即時顯示 CPU、GPU、視訊記憶體與實體記憶體使用率，內建安全兩段式記憶體最佳化；關閉後零背景取樣。
+set_sysmon_curves_desc	在每項指標下方顯示最近 60 秒固定緩衝即時曲線。
+set_sysmon_vram_desc	在 GPU 卡片中顯示獨立視訊記憶體已用與總容量。
+set_sysmon_alerts_desc	僅於持續高負載時顯示輕量提醒，具備遲滯防閃爍與冷卻保護。
+set_sysmon_compact_desc	摺疊為單行精簡使用率橫條（摺疊時自動降至 3 秒低頻取樣）。
+set_sysmon_opt_light_desc	預設安全模式：僅釋放琉璃桌面自身閒置快取、未用影像與資源，不影響外部遊戲與軟體（60 秒冷卻）。
+set_sysmon_opt_std_desc	由您手動勾選要修剪工作集的背景應用程式，執行後自動追蹤 30 秒可用記憶體回彈變化。
+sysmon_title	系統資源監控
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	記憶體
+sysmon_vram	視訊記憶體
+sysmon_gpu_na	無 WDDM 計數器
+sysmon_gpu_auto	自動選擇
+sysmon_gpu_discrete	獨立顯示卡
+sysmon_gpu_integrated	整合內顯
+sysmon_gpu_discrete_short	獨顯
+sysmon_gpu_integrated_short	內顯
+sysmon_card_click_tip	點擊展開使用率最高的前 5 個處理程序
+sysmon_tip_opt_light	輕量最佳化：釋放琉璃桌面自身閒置快取與資源（免系統管理員，60 秒冷卻）
+sysmon_tip_opt_std	標準最佳化：手動選擇要修剪工作集的背景應用程式
+sysmon_tip_fold	摺疊 / 展開精簡橫條
+sysmon_menu_opt_light	輕量最佳化（釋放自身閒置快取）
+sysmon_menu_opt_std	標準最佳化（選擇背景應用程式）...
+sysmon_menu_gpu_mode	GPU 顯示模式
+sysmon_opt_curves	顯示 60 秒即時曲線
+sysmon_opt_vram	顯示獨立視訊記憶體
+sysmon_opt_alerts	持續高負載輕量提醒
+sysmon_menu_compact	摺疊為精簡橫條
+sysmon_menu_hide	隱藏系統監控組件
+sysmon_opt_light_short	輕量最佳化
+sysmon_opt_std_short	選擇程式...
+sysmon_opt_running	正在執行記憶體最佳化...
+sysmon_opt_cooldown_fmt	防連點冷卻中，請 {0} 秒後再試
+sysmon_opt_fail_fmt	最佳化未能完成：{0}
+sysmon_opt_gain_fmt	最佳化完成 · 可用記憶體增加 {0}（30 秒後偵測回彈）
+sysmon_opt_gain_minimal	最佳化完成 · 目前閒置快取已很少，可用記憶體變化不大
+sysmon_opt_rebound_net_fmt	30 秒回彈偵測 · 淨增可用記憶體 {0}（回彈 {1}%）
+sysmon_opt_rebound_flat	30 秒回彈偵測 · 活躍程式已按需回載部分頁面，系統運作平穩
+sysmon_smart_alert_fmt	{0} 持續高負載（{1}%）
+sysmon_top5_title_fmt	{0} 使用率最高前 5 處理程序
+sysmon_top5_loading	正在統計處理程序使用率...
+sysmon_top5_empty	目前無顯著佔用之處理程序
+sysmon_std_dlg_title	標準記憶體最佳化 · 手動選擇背景應用程式
+sysmon_std_dlg_desc	僅針對您勾選的背景應用程式修剪工作集（絕不強制結束程式，也不會自動清理）。建議不要勾選正在遊玩的遊戲或主力軟體。
+sysmon_std_dlg_empty	目前沒有可安全修剪的一般背景應用程式（僅列出 ≥20 MB 且非系統關鍵程序）。
+sysmon_std_dlg_none_sel	請至少勾選一個背景應用程式。
+sysmon_std_dlg_run	修剪所選程式工作集

@@ -696,7 +696,7 @@ setup_s2_keep_title	Keep on Desktop & Import (Default)
 setup_s2_list_empty	No desktop shortcuts found to import (regular files and folders are automatically skipped).
 setup_s2_list_title	Desktop Shortcuts ({0} / {1} selected)
 setup_s2_mode_card	Desktop Shortcut Handling
-setup_s2_move_desc	Moves verified shortcuts off desktop while skipping normal files/folders; always restorable.
+setup_s2_move_desc	After verifying the copy, hide personal desktop shortcuts until exit. Regular files and folders stay in place.
 setup_s2_move_title	Show in Conveyor Only (Safe Collect)
 setup_s2_skip_desc	Leave desktop and conveyor list untouched; drag apps in or import anytime later.
 setup_s2_skip_title	Do Not Import Yet
@@ -957,8 +957,8 @@ wizard_desel_all	Deselect All
 wizard_h1	Welcome to GlassDesk · Select Shortcuts
 wizard_hide_cb	Hide selected desktop shortcuts after verifying launchability
 wizard_hide_note	Safe: managed copies are verified first, and automatically restored to original positions on exit.
-wizard_mode_keep	Keep on desktop & import (Recommended default)
-wizard_mode_move	Show in conveyor only (moves off desktop after copy verification; always restorable)
+wizard_mode_keep	Keep on desktop and import
+wizard_mode_move	Show only in the dock (hide verified personal shortcuts until exit)
 wizard_pub_badge	Public Desktop
 wizard_public	Public Desktop
 wizard_sel_all	Select All
@@ -1118,3 +1118,174 @@ aiq_src_cached	Cached
 aiq_mgr_prof_agy_bound	Bound Google account: {0} (Antigravity CLI agy · retains reset countdown)
 aiq_mgr_prof_agy_unbound	Not bound to a Google email yet (syncs via official Antigravity CLI agy)
 aiq_mgr_agy_switch_confirm	Google Antigravity shares one local login session across Desktop App & CLI, so signing into this secondary Google account will temporarily switch Antigravity to it.\n\nOnce synced, GlassDesk binds this slot to its email and remembers its exact remaining quota (including 0%) & reset countdown even after you switch back to your main account.\n\n(Prefer not to switch right now? Click No and enable Manual Timer below — supports '3d 21h' or '12-15 05:18'.)\n\nContinue switching Antigravity login to sync this slot?
+commit_paused	Saving is paused.
+commit_disk	Could not save settings.
+commit_startup	Could not verify startup setting.
+commit_undo	Could not restore startup entry.
+commit_retry	Preview only. Your changes are kept here for retry.
+copy_integrity	Copy stopped because shortcut contents or origin could not be preserved.
+box_read_failed	Cannot read folder
+box_already	Already in storage or invalid path
+box_gone	Missing or inaccessible
+box_self	Cannot place a folder inside itself
+box_result	Completed {0} · Skipped {1} · Failed {2}
+sys_computer	This PC
+sys_bin	Recycle Bin
+sys_unknown	Unsupported item
+sys_add	Add system icon
+sys_hint	Only the dock icon changes. Applies immediately.
+sys_retry	Could not open this folder. Try again.
+type_title	Fonts
+type_hint	Preview here. Apply to update all windows.
+type_body	Interface
+type_icons	Icons and filenames
+type_numbers	Clock and numbers
+type_link	Follow interface
+type_reset	Reset fonts
+type_system	System default
+type_normal	Regular
+type_medium	Medium
+type_semibold	Semibold
+type_search	Search installed fonts
+type_choose	Choose a font
+type_missing	Font unavailable. Using the language default.
+commit_ok	Settings saved
+wn_tab_prev_230	v2.3.x
+wn_241_save	Safer saves
+wn_241_save_d	Retry failed settings changes without losing edits. Layout snapshots keep the previous copy.
+wn_241_system_d	Right-click a dock to add This PC or Recycle Bin. Removing an icon leaves its contents alone.
+wn_241_font_d	Choose an installed font in Appearance. Adjust icon labels and clock digits separately.
+wn_241_box_d	Folder scans and thumbnails load in the background. Refresh keeps the current search position.
+layout_not_saved	Desktop layout could not be saved. Original shortcuts were left in place.
+dock_shortcut_kept	Some icons remain visible. Public, unverified and protected shortcuts are kept in place.
+dock_shortcut_invalid	Skipped unreadable, damaged or missing-target shortcuts.
+wn_260_shell	This PC and Recycle Bin now open their system folders. The bin icon reflects its contents.
+wn_260_links	Preserve shortcut arguments and working folders
+fest_mode_ocean	Ocean · Starbound
+fest_name_ocean	Starbound
+set_fest_tile_ocean	Ocean · Starbound
+ocean_play	Play Song of the Azure Dragon
+ocean_tip	Click the ship or use the dock menu. Click or press Esc to exit.
+ocean_encounters	Encounters at sea
+ocean_encounters_desc	Flying fish, meteors, treasure and lanterns appear in random order, with 36 to 66 seconds between events.
+wn_270_motion	Sail through a storm into sunrise. Four new encounters animate your dock.
+dock_focus_failed	The window is still open, but Windows blocked the switch. Open it from the taskbar.
+dock_launch_check	Check launch path
+dock_window_bind	Link app window…
+dock_window_clear	Unlink window
+dock_bind_title	Choose the app’s EXE to switch to an existing window only
+dock_bind_ok	Linked the window for {0}. The original shortcut still launches the app.
+dock_launch_wait	The launch script for {0} is running. Please wait.
+dock_script_failed	The launch script for {0} exited with code {1}. Check the script’s dependencies and your network connection.
+dock_script_network	The launch script for {0} failed its network check (code {1}). Launch stopped as configured.
+dock_window_timeout	No window was detected for {0}. Check the launch path or script log.
+dock_path_fix	Choose a new launch file…
+dock_path_reset	Restore original launch file
+dock_path_saved	Launch file saved. Your desktop shortcut is unchanged.
+dock_path_problem	Could not verify the launch path. Check the target or choose a new launch file.
+dock_path_entry	Launch file
+dock_path_target	Target app
+dock_path_script	Script file
+dock_path_workdir	Working directory
+dock_path_window	Linked window
+dock_path_missing	Not found
+dock_path_mismatch	The shortcut changed. Automatic launch was skipped.
+dock_launch_start	Dock launch fixes
+wn_271_launch	Link a launch script to the app’s window. Right-click an icon to check or change the launch file.
+studio_general	General
+studio_widgets	Widgets
+studio_dock	Conveyor
+studio_box	File Box
+studio_appearance	Appearance
+studio_themes	Themes & extras
+studio_font	Fonts
+studio_performance	Performance & sound
+studio_language	Language
+studio_recovery	Backup & restore
+studio_updates	About & updates
+studio_music	Music visualizer
+studio_clock	Clock
+studio_quota	AI usage
+studio_workspace	Workspace
+studio_personalize	Personalization
+studio_system	System
+studio_search	Search settings
+studio_results	Search results
+studio_empty	No matching settings
+studio_none	Try another keyword or press Esc to go back.
+studio_preview	Live preview
+studio_clear	Clear search
+studio_apply	Select Apply to save changes
+studio_instant	Changes here take effect immediately
+studio_more	More
+studio_hide	Hide preview
+studio_show	Show preview
+studio_jump	Open
+studio_position	Window position
+studio_account	Accounts & sync
+studio_hint_general	Startup, taskbar and window positions across displays
+studio_hint_widgets	Music visualizer, clock and AI usage limits
+studio_hint_appearance	Materials, colors and borders
+studio_hint_themes	Built-in themes, interactive Easter eggs and the store
+studio_hint_dock	Icons, display and scrolling
+studio_hint_box	Display, sorting and file actions
+studio_hint_font	Set separate fonts for the interface, icon labels and numbers
+studio_hint_performance	Frame rate, power use and sound effects
+studio_hint_language	Choose the interface language
+studio_hint_recovery	Restore desktop shortcuts or run setup again
+studio_hint_updates	Version, automatic updates and support
+studio_dirty	Unsaved changes · {0}
+studio_weight	Weight
+studio_size	Text scale
+studio_role	Apply to
+studio_sysmon	System Monitor & Memory Care
+tray_show_sysmon	Show System Monitor
+set_sysmon_enable_title	Show System Resource Monitor
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	System Monitor
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	RAM
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Auto
+sysmon_gpu_discrete	Discrete GPU
+sysmon_gpu_integrated	Integrated GPU
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Light Optimize (GlassDesk Idle Caches)
+sysmon_menu_opt_std	Standard Optimize (Choose Apps)...
+sysmon_menu_gpu_mode	GPU Selection
+sysmon_opt_curves	Show 60s Live Curves
+sysmon_opt_vram	Show Dedicated VRAM
+sysmon_opt_alerts	Sustained High-Load Alerts
+sysmon_menu_compact	Collapse to Compact Bar
+sysmon_menu_hide	Hide System Monitor
+sysmon_opt_light_short	Light Trim
+sysmon_opt_std_short	Pick Apps...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

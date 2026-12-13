@@ -1,7 +1,8 @@
 param(
     [string]$OutExe = "",
     [switch]$SkipTests,
-    [switch]$WarnAsError
+    [switch]$WarnAsError,
+    [switch]$Stress
 )
 $ErrorActionPreference = "Stop"
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -154,7 +155,7 @@ try {
     $fi = Get-Item $OutExe
     Write-Output "Build succeeded: $($fi.FullName) ($([Math]::Round($fi.Length / 1KB, 1)) KB, embedded $($festResArgs.Count) festival PNGs, $($langResArgs.Count) GZip TSV locales)"
 
-    # 4. Compile & run zero-dependency pure-logic regression suite (GlassDesk.Tests.exe) unless -SkipTests
+    # 4. Compile & run the isolated regression and off-screen WPF suite (GlassDesk.Tests.exe) unless -SkipTests
     $testSrc = Join-Path $dir "tests\GlassDesk.Tests.cs"
     if (-not $SkipTests -and (Test-Path $testSrc)) {
         $testExe = Join-Path $gzStage "GlassDesk.Tests.exe"
@@ -164,17 +165,24 @@ try {
         $tArgs = @(
             "/nologo", "/target:exe", "/platform:x64", "/optimize+", "/warn:4", "/warnaserror+", "/codepage:65001",
             "/out:$testExe",
-            "/r:$exeCopy",
+            "/r:$exeCopy", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
             "/r:System.dll", "/r:System.Core.dll", "/r:System.Xaml.dll",
             "/r:$wpf\WindowsBase.dll", "/r:$wpf\PresentationCore.dll", "/r:$wpf\PresentationFramework.dll",
             $testSrc
         )
+        $tArgs += @(Get-ChildItem -LiteralPath (Join-Path $dir "tests") -Filter '*.cs' -File | Where-Object { $_.FullName -ne $testSrc } | ForEach-Object { $_.FullName })
         $tCompOut = & $csc @tArgs 2>&1
         if ($LASTEXITCODE -ne 0) {
             $tCompOut | ForEach-Object { Write-Output $_ }
             throw "GlassDesk.Tests.exe compilation failed!"
         }
-        $tRunOut = & $testExe 2>&1
+        $previousStress = $env:GD_STRESS
+        try {
+            if ($Stress) { $env:GD_STRESS = "1" }
+            $tRunOut = & $testExe 2>&1
+        } finally {
+            $env:GD_STRESS = $previousStress
+        }
         $tRunOut | ForEach-Object { Write-Output $_ }
         if ($LASTEXITCODE -ne 0) {
             throw "GlassDesk.Tests.exe failed with exit code $LASTEXITCODE"

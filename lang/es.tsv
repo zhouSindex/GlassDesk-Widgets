@@ -122,3 +122,150 @@ upd_status_net_err	No se pudo conectar al servidor.
 upd_status_verify_err	Error de integridad del ejecutable.
 watchdog_desc	Proceso de 0% CPU que restaura iconos y orden incluso si se cierra desde el Administrador de tareas
 watchdog_title	Vigilante de restauración al forzar cierre
+sys_computer	Este equipo
+sys_bin	Papelera de reciclaje
+sys_add	Añadir icono del sistema
+type_title	Fuentes
+type_body	Interfaz
+type_icons	Iconos y archivos
+type_numbers	Reloj y números
+type_link	Usar la interfaz
+type_reset	Restablecer
+type_system	Sistema
+type_normal	Normal
+type_medium	Media
+type_semibold	Seminegrita
+type_search	Buscar fuentes instaladas
+type_choose	Elegir fuente
+commit_ok	Ajustes guardados
+dock_shortcut_kept	Algunos iconos del escritorio siguen visibles. Se conservan los accesos directos públicos, protegidos o que no se han podido verificar.
+dock_shortcut_invalid	Se omitieron los accesos directos ilegibles, dañados o sin destino válido.
+fest_mode_ocean	Océano · Rumbo estelar
+fest_name_ocean	Rumbo estelar
+set_fest_tile_ocean	Océano · Rumbo estelar
+ocean_play	Ver El canto del dragón azul
+ocean_tip	Pulsa el velero o usa el menú. Haz clic o pulsa Esc para salir.
+ocean_encounters	Encuentros en el mar
+ocean_encounters_desc	Peces voladores, estrellas fugaces, tesoros y faroles al azar con pausas de 36 a 66 segundos.
+dock_focus_failed	La ventana sigue abierta, pero Windows ha bloqueado el cambio. Ábrela desde la barra de tareas.
+dock_launch_check	Comprobar ruta de inicio
+dock_window_bind	Vincular ventana de la aplicación…
+dock_window_clear	Desvincular ventana
+dock_bind_title	Elige el EXE de la aplicación solo para volver a las ventanas abiertas
+dock_bind_ok	Se vinculó la ventana de {0}. La aplicación sigue iniciándose con el acceso directo original.
+dock_launch_wait	Se está ejecutando el script de inicio de {0}. Espera un momento.
+dock_script_failed	El script de inicio de {0} finalizó con el código {1}. Revisa sus dependencias y la conexión de red.
+dock_script_network	El script de inicio de {0} no superó la comprobación de red (código {1}). El inicio se detuvo según la configuración.
+dock_window_timeout	No se detectó ninguna ventana de {0}. Revisa la ruta de inicio o el registro del script.
+dock_path_fix	Elegir otro archivo de inicio…
+dock_path_reset	Restaurar archivo de inicio original
+dock_path_saved	Archivo de inicio guardado. El acceso directo del escritorio no ha cambiado.
+dock_path_problem	No se pudo verificar la ruta de inicio. Revisa el destino o elige otro archivo.
+dock_path_entry	Archivo de inicio
+dock_path_target	Aplicación de destino
+dock_path_script	Archivo de script
+dock_path_workdir	Directorio de trabajo
+dock_path_window	Ventana vinculada
+dock_path_missing	No se encontró
+dock_path_mismatch	El acceso directo ha cambiado. Se omitió el inicio automático.
+dock_launch_start	Correcciones de inicio en el dock
+wn_271_launch	Puedes vincular un script de inicio con la ventana de la aplicación. Haz clic derecho en un icono para revisar o cambiar el archivo de inicio.
+studio_general	General
+studio_widgets	Widgets
+studio_dock	Cinta de apps
+studio_box	Caja de archivos
+studio_appearance	Apariencia
+studio_themes	Temas y extras
+studio_font	Fuentes
+studio_performance	Rendimiento y audio
+studio_language	Idioma
+studio_recovery	Copia y restauración
+studio_updates	Versión y novedades
+studio_music	Visualizador musical
+studio_clock	Reloj
+studio_quota	Cuota de IA
+studio_workspace	Área de trabajo
+studio_personalize	Personalización
+studio_system	Sistema
+studio_search	Buscar ajustes
+studio_results	Resultados
+studio_empty	No hay ajustes que coincidan
+studio_none	Prueba otra palabra o pulsa Esc para volver.
+studio_preview	Vista previa en vivo
+studio_clear	Borrar búsqueda
+studio_apply	Pulsa «Aplicar» para guardar
+studio_instant	Aquí los cambios se aplican al instante
+studio_more	Más
+studio_hide	Ocultar vista previa
+studio_show	Mostrar vista previa
+studio_jump	Abrir
+studio_position	Posición de ventana
+studio_account	Cuentas y sincronización
+studio_hint_general	Inicio, barra de tareas y posición en varias pantallas
+studio_hint_widgets	Visualizador musical, reloj y cuota de IA
+studio_hint_appearance	Materiales, colores y bordes
+studio_hint_themes	Temas incluidos, sorpresas interactivas y tienda
+studio_hint_dock	Iconos, visualización y desplazamiento
+studio_hint_box	Vista, orden y acciones con archivos
+studio_hint_font	Ajusta por separado las fuentes de la interfaz, los iconos y las cifras
+studio_hint_performance	Fluidez, consumo de energía y efectos de sonido
+studio_hint_language	Elige el idioma de la interfaz
+studio_hint_recovery	Restaura los accesos directos del escritorio o vuelve a configurar la aplicación
+studio_hint_updates	Versión, actualizaciones automáticas y ayuda
+studio_dirty	Cambios sin guardar · {0}
+studio_weight	Grosor
+studio_size	Escala del texto
+studio_role	Aplicar a
+set_btn_revert	Revertir
+set_btn_apply	Aplicar
+studio_sysmon	Monitor del sistema y memoria
+tray_show_sysmon	Mostrar monitor del sistema
+set_sysmon_enable_title	Mostrar monitor de recursos
+set_sysmon_enable_desc	Live CPU, GPU, VRAM, and RAM monitor with safe manual two-tier memory care; zero polling when off.
+set_sysmon_curves_desc	Show a fixed-capacity 60-second sparkline beneath each metric.
+set_sysmon_vram_desc	Show dedicated GPU memory usage and total capacity on the GPU card.
+set_sysmon_alerts_desc	Show a subtle reminder only during sustained high load (hysteresis anti-flicker + cooldown).
+set_sysmon_compact_desc	Collapse to a single-line compact bar (automatically drops to 3s polling).
+set_sysmon_opt_light_desc	Safe default: releases only GlassDesk idle caches and unused assets without touching games or external apps (60s cooldown).
+set_sysmon_opt_std_desc	Manually pick background apps to trim working sets, with automatic 30s memory rebound tracking.
+sysmon_title	Monitor del sistema
+sysmon_cpu	CPU
+sysmon_gpu	GPU
+sysmon_ram	Memoria
+sysmon_vram	VRAM
+sysmon_gpu_na	No WDDM counter
+sysmon_gpu_auto	Automático
+sysmon_gpu_discrete	GPU dedicada
+sysmon_gpu_integrated	GPU integrada
+sysmon_gpu_discrete_short	dGPU
+sysmon_gpu_integrated_short	iGPU
+sysmon_card_click_tip	Click to view top 5 processes
+sysmon_tip_opt_light	Light Optimize: release GlassDesk idle caches (no admin, 60s cooldown)
+sysmon_tip_opt_std	Standard Optimize: choose background apps to trim
+sysmon_tip_fold	Collapse / Expand compact bar
+sysmon_menu_opt_light	Optimización ligera (cachés inactivas)
+sysmon_menu_opt_std	Optimización estándar (elegir)...
+sysmon_menu_gpu_mode	Selección de GPU
+sysmon_opt_curves	Mostrar curvas de 60 s
+sysmon_opt_vram	Mostrar VRAM dedicada
+sysmon_opt_alerts	Alertas de carga alta sostenida
+sysmon_menu_compact	Contraer a barra compacta
+sysmon_menu_hide	Ocultar monitor del sistema
+sysmon_opt_light_short	Ligera
+sysmon_opt_std_short	Elegir apps...
+sysmon_opt_running	Optimizing memory...
+sysmon_opt_cooldown_fmt	Cooldown active — wait {0}s before optimizing again
+sysmon_opt_fail_fmt	Optimization failed: {0}
+sysmon_opt_gain_fmt	Done · Available RAM increased by {0} (30s rebound check pending)
+sysmon_opt_gain_minimal	Done · Idle cache was already minimal
+sysmon_opt_rebound_net_fmt	30s check · Net available RAM +{0} ({1}% rebound)
+sysmon_opt_rebound_flat	30s check · Active workloads reloaded needed pages; memory stable
+sysmon_smart_alert_fmt	Sustained high {0} load ({1}%)
+sysmon_top5_title_fmt	Top 5 Processes by {0}
+sysmon_top5_loading	Measuring top processes...
+sysmon_top5_empty	No significant active processes
+sysmon_std_dlg_title	Standard Memory Trim · Choose Background Apps
+sysmon_std_dlg_desc	Trims working sets only for checked background apps (never terminates apps, never auto-runs). Avoid selecting active games or foreground editors.
+sysmon_std_dlg_empty	No eligible user background apps found (>=20 MB, non-critical).
+sysmon_std_dlg_none_sel	Please check at least one background application.
+sysmon_std_dlg_run	Trim Selected Working Sets

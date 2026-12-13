@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -9,20 +9,316 @@ using GlassDesk;
 
 namespace GlassDeskTests
 {
-    internal static class Program
+    internal static partial class Program
     {
         private static int _pass = 0;
         private static int _fail = 0;
 
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if(args.Length==1 && args[0]=="--fixture-window")return DockLaunchTests.FixtureWindow();
+            // When launched by our own fixture link, verify both quoting and "Start in".
+            // No user application is involved. Never recursively run the test suite.
+            if (args.Length > 0)
+                return args.Length == 2 && args[0] == "--profile" && args[1] == "A & B"
+                    && Path.GetFileName(Environment.CurrentDirectory) == "nested" ? 71 : 72;
             string sandbox = Path.Combine(Path.GetTempPath(), "GlassDesk_UnitTests_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Directory.CreateDirectory(sandbox);
             AppDataStore.DataDirOverride = sandbox;
 
             try
             {
+                Run("J1_SettingsFailureAndCompensation", delegate
+                {
+                    var cfg = GlassDeskConfig.CreateDefault();
+                    var draft = new AppearanceDraftBasket();
+                    draft.ResetFromConfig(cfg);
+                    draft.GlobalTheme.SyncAll = !cfg.GlobalTheme.SyncAll;
+                    string err;
+                    Assert(AppDataStore.TrySave(cfg, out err), err);
+                    var before = File.ReadAllText(AppDataStore.ConfigPath);
+                    bool startup = false;
+                    Func<Action> change = delegate { startup = true; return delegate { startup = false; }; };
+                    using (File.Open(AppDataStore.ConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        Assert(!SettingsCommit.TryApply(cfg, draft, change, out err), "locked file accepted");
+                    Assert(!startup && draft.GlobalTheme.SyncAll != cfg.GlobalTheme.SyncAll, "lost draft or rollback");
+                    Assert(!SettingsCommit.TryApply(cfg, draft, delegate { throw new UnauthorizedAccessException(); }, out err), "denied");
+                    Assert(before == File.ReadAllText(AppDataStore.ConfigPath), "old data changed");
+                    Assert(SettingsCommit.TryApply(cfg, draft, change, out err), err);
+                    Assert(startup && AppDataStore.Load().GlobalTheme.SyncAll == draft.GlobalTheme.SyncAll, "retry failed");
+                });
+                Run("J2_PreviewAutosaveIsolation", delegate
+                {
+                    var cfg = GlassDeskConfig.CreateDefault();
+                    var snap = new SystemSettingsSnapshot();
+                    snap.CaptureFrom(cfg, false);
+                    AppDataStore.HasSystemPreview = true;
+                    AppDataStore.EditingBaseline = snap;
+                    AppDataStore.EditingConfig = cfg;
+                    try
+                    {
+                        cfg.StartExpandedOnBoot = !snap.StartExpandedOnBoot;
+                        AppDataStore.Save(cfg);
+                        Assert(AppDataStore.Load().StartExpandedOnBoot == snap.StartExpandedOnBoot, "leaked draft");
+                    }
+                    finally { AppDataStore.HasSystemPreview = false; AppDataStore.EditingConfig = null; AppDataStore.EditingBaseline = null; }
+                });
+                Run("J3_LayoutInterruptedWriteAndBackup", delegate
+                {
+                    var snap = DesktopLayoutSnapshot.CreateEmpty();
+                    snap.CellW = 83;
+                    string path = DesktopLayoutManager.SnapshotPath;
+                    Assert(DesktopLayoutManager.SaveSnapshot(snap), "first save");
+                    snap.CellW = 99;
+                    using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        Assert(!DesktopLayoutManager.SaveSnapshot(snap), "lock ignored");
+                    Assert(DesktopLayoutManager.LoadSnapshot().CellW == 83, "lost old layout");
+                    Assert(DesktopLayoutManager.SaveSnapshot(snap), "second save");
+                    File.WriteAllText(path, "{");
+                    Assert(DesktopLayoutManager.LoadSnapshot().CellW == 83, "backup unreadable");
+                    Assert(Directory.GetFiles(sandbox, "*.tmp.*").Length == 0, "orphan temp");
+                });
+                Run("J4_ZoneRoundTripAndCollision", delegate
+                {
+                    string src = Path.Combine(sandbox, "origin.url");
+                    File.WriteAllText(src, "[InternetShortcut]\r\nURL=https://example.org/\r\n");
+                    using (var writer = new StreamWriter(DesktopLayoutManager.OpenZone(src, true)))
+                        writer.Write("[ZoneTransfer]\r\nZoneId=3\r\n");
+                    string dir = Directory.CreateDirectory(Path.Combine(sandbox, "restore")).FullName;
+                    string occupied = Path.Combine(dir, "origin.url");
+                    File.WriteAllBytes(occupied, File.ReadAllBytes(src));
+                    Assert(!DesktopLayoutManager.FilesAreByteIdentical(src, occupied), "missing ADS accepted");
+                    var copy = AppDataStore.ImportIfShortcut(src);
+                    Assert(copy != src && DesktopLayoutManager.FilesAreByteIdentical(copy, src), "managed copy");
+                    bool made;
+                    var dest = DesktopLayoutManager.CopyShortcutNoOverwrite(copy, dir, "origin.url", out made);
+                    Assert(made && dest != occupied && DesktopLayoutManager.FilesAreByteIdentical(dest, src), "restore");
+                    Assert(DesktopLayoutManager.CopyShortcutNoOverwrite(copy, dir, "origin.url", out made) == dest && !made, "idempotence");
+                });
+                Run("J5_ArchiveContractAndRollback", delegate
+                {
+                    string target = Directory.CreateDirectory(Path.Combine(sandbox, "theme")).FullName;
+                    string marker = Path.Combine(target, "old");
+                    File.WriteAllText(marker, "old");
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var pack = new ThemePackManifest { NameEn = "Test", Id = i == 0 ? "other" : "selected",
+                            Version = i == 1 ? "1.1" : "1.0", MinAppVersion = i == 2 ? "99.0" : "2.0" };
+                        string zip = Path.Combine(sandbox, "theme" + i + ".zip");
+                        using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+                        using (var writer = new StreamWriter(archive.CreateEntry("manifest.json").Open()))
+                            writer.Write(ThemeStoreManager.SerializeManifest(pack));
+                        string sha = AppDataStore.ComputeFileSha256(zip);
+                        using (var stream = File.OpenRead(zip))
+                            Assert(string.Equals(ThemeStoreManager.StreamArchive(stream, zip + ".part", -1, null, null), sha,
+                                StringComparison.OrdinalIgnoreCase), "stream hash");
+                        if (i == 3) sha = null;
+                        if (i == 4) sha = new string('z', 64);
+                        if (i == 5) sha = new string('a', 64);
+                        string err;
+                        ThemePackManifest parsed;
+                        bool ok = ThemePackSecurityValidator.ValidateAndExtractZipSafely(zip, target, sha, "selected", "1.0",
+                            delegate { return i == 6; }, out parsed, out err);
+                        Assert(ok == (i == 7) && File.Exists(marker) == !ok, "swap " + i + " " + err);
+                    }
+                });
+                Run("K1_DirectorySortingAndCancellation", delegate
+                {
+                    var root = Directory.CreateDirectory(Path.Combine(sandbox, "equal")).FullName;
+                    var time = DateTime.Now.AddDays(-1);
+                    foreach (var name in new[] { "c", "a", "b" })
+                    {
+                        var path = Path.Combine(root, name);
+                        File.WriteAllText(path, "123");
+                        File.SetLastWriteTime(path, time);
+                    }
+                    foreach (string mode in new[] { "recent", "size_desc", "folders_recent", "type", "name" })
+                    for (int i = 0; i < 10; i++)
+                    {
+                        var list = BoxDirectory.Scan(root, mode, delegate { return false; });
+                        Assert(list.Count == 3 && list[0].Name == "a" && list[2].Name == "c", "unstable order");
+                    }
+                    Assert(BoxDirectory.Scan(root, "name", delegate { return true; }) == null, "stale scan");
+                    bool failed = false;
+                    try { BoxDirectory.Scan(root + "-missing", "recent", delegate { return false; }); }
+                    catch (DirectoryNotFoundException) { failed = true; }
+                    Assert(failed, "missing folder looked empty");
+                });
+                Run("K2_IconLruPressure", delegate
+                {
+                    var bmp = BitmapSource.Create(96, 96, 96, 96, PixelFormats.Bgra32, null, new byte[96*96*4], 384);
+                    bmp.Freeze();
+                    var cache = new IconLru(16*1024*1024);
+                    for (int i = 1; i <= 1000; i++)
+                    {
+                        cache.Add(i.ToString(), bmp);
+                        Assert(cache.Get("1") != null && cache.Bytes <= 16*1024*1024, "hot key lost or over budget");
+                        if (i == 250 || i == 251 || i == 252 || i == 1000)
+                            Console.WriteLine("LRU " + i + " bytes=" + cache.Bytes + " hits=" + cache.Hits);
+                    }
+                    Assert(cache.Get("2") == null && cache.Get("1000") != null, "eviction order");
+                });
+                Run("L1_SystemItemsIsolationAndMigration", delegate
+                {
+                    var cfg = GlassDeskConfig.CreateDefault();
+                    cfg.ConfigSchemaVersion = 2;
+                    cfg.Dock.Items.Add(new DockItemConfig { Name = "test", Path = "a", IsPinned = true });
+                    AppDataStore.Save(cfg);
+                    string previous = File.ReadAllText(AppDataStore.ConfigPath);
+                    cfg = AppDataStore.Load();
+                    Assert(cfg.ConfigSchemaVersion == 3 && File.ReadAllText(Path.Combine(sandbox, "config.v2.bak")) == previous, "migration");
+                    Assert(cfg.Dock.Items[0].IsFileSystem && cfg.Dock.Items[0].IsPinned, "legacy item");
+                    var second = DockSettings.CreateDefault();
+                    second.Id = "two";
+                    cfg.Docks.Add(second);
+                    foreach (var dock in cfg.Docks)
+                        foreach (string kind in SystemItems.Kinds)
+                        {
+                            Assert(SystemItems.Set(dock, kind, true), "add");
+                            Assert(!SystemItems.Set(dock, kind, true), "duplicate");
+                        }
+                    SystemItems.Set(second, SystemItems.Bin, false);
+                    var unknown = new DockItemConfig { Kind = "future", Name = "future", Path = "x.lnk", RemovedFromDesktop = true };
+                    second.Items.Add(unknown);
+                    AppDataStore.Save(cfg);
+                    cfg = AppDataStore.Load();
+                    Assert(SystemItems.Has(cfg.Dock, SystemItems.Bin) && !SystemItems.Has(cfg.Docks[1], SystemItems.Bin), "dock isolation");
+                    Assert(!cfg.Docks[1].Items[1].CanOperate && !SystemItems.Open("future"), "unknown kind");
+                    Assert(!AppDataStore.HasAnyHiddenDesktopShortcut(cfg) && DataSafetyManager.CollectManagedShortcutRecords(cfg).Count == 0, "recovery leak");
+                    string ignored;
+                    Assert(!DesktopLayoutManager.RestoreShortcutFileCleanly(unknown, out ignored), "unexpected restore");
+                    Assert(BinWatcher.Resolve(true, null) && !BinWatcher.Resolve(true, false), "state recovery");
+                });
+                Run("L2_WindowsShellIconsAndFolderIDs", delegate
+                {
+                    foreach (string kind in SystemItems.Kinds)
+                    {
+                        IntPtr folder = SystemItems.Folder(kind);
+                        Assert(folder != IntPtr.Zero, "missing shell ID");
+                        System.Runtime.InteropServices.Marshal.FreeCoTaskMem(folder);
+                        foreach (double dpi in new[] { 1.0, 1.25, 1.5, 2.0 })
+                        {
+                            var icon = SystemItems.Icon(kind, dpi, false);
+                            Assert(icon != null && icon.IsFrozen, "stock icon " + kind);
+                        }
+                    }
+                    Assert(SystemItems.Icon(SystemItems.Bin, 1, true) != null, "full bin");
+                });
+                Run("M1_IndependentTypographyDraftAndRetry", delegate
+                {
+                    var cfg = GlassDeskConfig.CreateDefault();
+                    var draft = new AppearanceDraftBasket();
+                    draft.ResetFromConfig(cfg);
+                    draft.Typography.Body.Family = "Segoe UI";
+                    draft.Typography.Body.Scale = 125;
+                    draft.Typography.Icons = new FontChoice { Scale = 85, Weight = 600 };
+                    Assert(cfg.Typography.Body.Scale == 100 && draft.HasDirtyChanges(cfg), "preview leaked");
+                    Assert(draft.Typography.For(2).Scale == 125, "link");
+                    draft.ResetFromConfig(cfg);
+                    Assert(!draft.HasDirtyChanges(cfg), "cancel");
+                    draft.Typography.Numbers = new FontChoice { Weight = 500, Scale = 130 };
+                    string error;
+                    Assert(SettingsCommit.TryApply(cfg, draft, null, out error), error);
+                    var loaded = AppDataStore.Load();
+                    Assert(loaded.Typography.Same(draft.Typography) && cfg.Typography.Numbers == null, "persistence");
+                    Assert(new FontChoice { Scale = 200 }.Copy().Scale == 130, "scale cap");
+                });
+                Run("M2_FontFallbackAndIdempotentScaling", delegate
+                {
+                    Assert(TextStyles.Available("Segoe UI"), "installed font");
+                    Assert(!TextStyles.Available("GlassDesk_Missing_Font_abc") && !TextStyles.Available("file:///font"), "missing font");
+                    var settings = new TypographySettings { Icons = new FontChoice { Scale = 130, Weight = 600 } };
+                    TextStyles.Activate(settings);
+                    var text = new System.Windows.Controls.TextBlock { Text = "长文件名.docx", FontSize = 10, MaxHeight = 30, LineHeight = 14 };
+                    TextStyles.Role(text, 1);
+                    TextStyles.Apply(text);
+                    TextStyles.Apply(text);
+                    Assert(text.FontSize == 13 && text.FontWeight == FontWeights.SemiBold && text.TextWrapping == TextWrapping.NoWrap, "type role");
+                    TextStyles.Activate(null);
+                    TextStyles.Apply(text);
+                    Assert(text.FontSize == 10, "reset drift");
+                });
+                Run("J6_ReadOnlyAndRecoveryLock", delegate
+                {
+                    var previous = AppDataStore.DataDirOverride;
+                    try
+                    {
+                        AppDataStore.DataDirOverride = Directory.CreateDirectory(Path.Combine(sandbox, "locked")).FullName;
+                        var cfg = GlassDeskConfig.CreateDefault();
+                        cfg.ConfigSchemaVersion = 99;
+                        AppDataStore.Save(cfg);
+                        var future = AppDataStore.Load();
+                        var draft = new AppearanceDraftBasket();
+                        draft.ResetFromConfig(future);
+                        string error;
+                        Assert(!SettingsCommit.TryApply(future, draft, null, out error) && AppDataStore.ConfigReadOnlyBecauseNewerSchema, "schema guard");
+                        File.WriteAllText(AppDataStore.ConfigPath, "{bad");
+                        var safe = AppDataStore.Load();
+                        draft.ResetFromConfig(safe);
+                        Assert(!SettingsCommit.TryApply(safe, draft, null, out error) && AppDataStore.ConfigRecoveryLockActive, "recovery lock");
+                    }
+                    finally { AppDataStore.DataDirOverride = previous; AppDataStore.ResetDiagnosticFlags(); }
+                });
+                Run("M3_LanguagesAndScaledText", delegate
+                {
+                    foreach (var language in L.Languages)
+                    {
+                        L.CurrentLanguage = language.Code;
+                        foreach (int percent in new[] { 85, 100, 130 })
+                        {
+                            var style = new FontChoice { Family = "Segoe UI", Scale = percent };
+                            var label = new System.Windows.Controls.TextBlock { FontFamily = TextStyles.Resolve(style, 1),
+                                Text = SystemItems.Label(SystemItems.Bin) + " 项目计划书最终版.docx 12:08 99%", FontSize = 11 * percent / 100.0,
+                                MaxWidth = 80, TextTrimming = TextTrimming.CharacterEllipsis };
+                            label.Measure(new Size(80, 40));
+                            Assert(label.DesiredSize.Width <= 80 && label.DesiredSize.Height <= 30, "label overflow");
+                        }
+                    }
+                    L.CurrentLanguage = "zh-CN";
+                });
+                Run("J7_StreamLimitsAndCancellation", delegate
+                {
+                    string part = Path.Combine(sandbox, "limit.part");
+                    bool oversized = false, cancelled = false;
+                    string large = Path.Combine(sandbox, "large.tmp");
+                    using (var src = File.Create(large))
+                    {
+                        src.SetLength(ThemePackSecurityValidator.MaxTotalUncompressedBytes + 1);
+                        try { ThemeStoreManager.StreamArchive(src, part, -1, null, null); }
+                        catch (InvalidDataException) { oversized = true; }
+                        Assert(oversized && new FileInfo(part).Length <= ThemePackSecurityValidator.MaxTotalUncompressedBytes, "actual limit");
+                        File.Delete(part);
+                        src.Position = 0;
+                        try { ThemeStoreManager.StreamArchive(src, part, -1, delegate { return src.Position > 0; }, null); }
+                        catch (OperationCanceledException) { cancelled = true; }
+                        Assert(cancelled && src.Position == 65536, "late cancel");
+                        File.Delete(part);
+                    }
+                    File.Delete(large);
+                });
+                Run("I1_DockOrderIndex", delegate
+                {
+                    var index = new DockOrderIndex();
+                    var items = new List<DockItemConfig>();
+                    for (int i = 0; i < 100; ++i) items.Add(new DockItemConfig { Name = "same" });
+                    items.Add(items[0]);
+                    var random = new Random(232);
+                    for (int move = 0; move < 200; ++move)
+                    {
+                        int pos = random.Next(items.Count);
+                        var item = items[pos];
+                        items.RemoveAt(pos);
+                        items.Insert(random.Next(items.Count + 1), item);
+                        index.Reset(items);
+                        foreach (var value in items)
+                            Assert(index.Find(value) == items.IndexOf(value), "order mismatch");
+                    }
+                    var stale = items[0];
+                    items.Clear();
+                    index.Reset(items);
+                    Assert(index.Find(stale) == -1 && index.Find(null) == -1, "stale reference");
+                });
                 // ==================== GROUP A: DATA SAFETY ====================
                 Run("A1_AtomicSaveAndBackup", delegate
                 {
@@ -462,24 +758,24 @@ namespace GlassDeskTests
 
                 Run("F5_WhatsNewSummaryAndUpgradeTrigger", delegate
                 {
-                    Assert(AppInfo.Version == "2.3.2" && AppInfo.ShortVersion == "v2.3.2", "AppInfo version expected 2.3.2");
+                    Assert(AppInfo.Version == "2.10.0" && AppInfo.ShortVersion == "v2.10.0", "AppInfo version expected 2.10.0");
 
                     // 1) Fresh install must NOT double-pop What's New alongside the welcome wizard
                     GlassDeskConfig fresh = GlassDeskConfig.CreateDefault();
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.3.2"), "fresh install must not auto-pop What's New");
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(fresh, true, "2.10.0"), "fresh install must not auto-pop What's New");
 
                     // 2) Upgraded user from legacy config (empty LastSeenWhatsNewVersion) MUST see What's New once
                     GlassDeskConfig legacyUpgraded = GlassDeskConfig.CreateDefault();
                     legacyUpgraded.Update.LastSeenWhatsNewVersion = "";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "legacy upgrade must auto-pop What's New");
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.10.0"), "legacy upgrade must auto-pop What's New");
 
-                    // 3) Upgraded user from older version (2.3.1 -> 2.3.2) MUST see What's New once
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.1";
-                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "2.3.1 -> 2.3.2 must auto-pop What's New");
+                    // 3) Upgraded user from older version (2.9.0 -> 2.10.0) MUST see What's New once
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.9.0";
+                    Assert(WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.10.0"), "2.9.0 -> 2.10.0 must auto-pop What's New");
 
-                    // 4) Already saw 2.3.2 -> must NOT pop again
-                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.3.2";
-                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.3.2"), "same version must not re-pop What's New");
+                    // 4) Already saw 2.10.0 -> must NOT pop again
+                    legacyUpgraded.Update.LastSeenWhatsNewVersion = "2.10.0";
+                    Assert(!WhatsNewWindow.ShouldAutoShowOnStartup(legacyUpgraded, false, "2.10.0"), "same version must not re-pop What's New");
 
                     // 5) Concise release note extractor parses HIGHLIGHTS block & strips markdown/SHA256 cleanly
                     string sampleMd =
@@ -791,6 +1087,153 @@ namespace GlassDeskTests
                     Assert(ClockWidgetSettings.NormalizeStyle("unknown") == "glass", "invalid clock style must fallback to glass");
                 });
 
+                Run("Q01_WeeklyGateDoesNotRewriteOfficialReadings", delegate
+                {
+                    DateTime n = DateTime.UtcNow;
+                    foreach (string pk in new string[] { "gemini", "chatgpt", "claude" })
+                    {
+                        var raw = new AiProviderSnapshot { ProviderKey=pk, FiveHourPercent=0, SevenDayPercent=100, SevenDayResetUtc=n.AddDays(1), SourceKind="live_api" };
+                        var view = AiQuotaMonitorService.ApplyAccountManualAndRollover(raw,null,n);
+                        Assert(view.FiveHourPercent == 100 && raw.FiveHourPercent == 0 && view.SevenDayResetUtc == n.AddDays(1),"weekly cap bypassed or raw reading lost");
+                        raw.SevenDayPercent=99;
+                        Assert(AiQuotaMonitorService.ApplyAccountManualAndRollover(raw,null,n).FiveHourPercent==0,"gate failed to release");
+                    }
+                });
+                Run("Q02_CodexPercentIsNotAFraction", delegate {
+                    var s=AiQuotaMonitorService.ParseChatGptUsageJson("{\"primary_window\":{\"used_percent\":1},\"secondary_window\":{\"used_percent\":0.5}}",DateTime.UtcNow);
+                    Assert(s.FiveHourPercent==1 && s.SevenDayPercent==0.5,"1 percent reported as exhausted");
+                });
+                Run("Q03_CodexReplayingSameLineKeepsDeadline", delegate {
+                    string line="{\"timestamp\":\"2026-12-11T09:00:00-08:00\",\"payload\":{\"rate_limits\":{\"primary\":{\"used_percent\":10,\"reset_after_seconds\":3600}}}}";
+                    DateTime n=new DateTime(2026,12,11,17,0,0,DateTimeKind.Utc);
+                    var s=AiQuotaMonitorService.ParseCodexSessionRateLimitJson(line,n.AddMinutes(9));
+                    Assert(s.LastUpdatedUtc==n && s.FiveHourResetUtc==n.AddHours(1),"rereading log extended countdown");
+                });
+                Run("Q04_CodexWeeklyOnlyAndNonCodexLimit", delegate {
+                    var s=AiQuotaMonitorService.ParseCodexSessionRateLimitJson("{\"rate_limits\":{\"primary\":{\"window_minutes\":10080,\"used_percent\":43}}}",DateTime.UtcNow);
+                    Assert(s.SevenDayPercent==43 && s.FiveHourPercent<0,"weekly window confused with 5h");
+                    Assert(AiQuotaMonitorService.ParseCodexSessionRateLimitJson("{\"rate_limits\":{\"limit_id\":\"other\",\"primary\":{\"used_percent\":66}}}",DateTime.UtcNow)==null,"foreign window reused");
+                });
+                Run("Q05_AbsoluteResetVariants", delegate {
+                    DateTime n=new DateTime(2026,12,11,17,0,0,DateTimeKind.Utc);
+                    var s=AiQuotaMonitorService.ParseChatGptUsageJson("{\"primary_window\":{\"used_percent\":2,\"reset_at\":\"2026-12-11T10:00:00-08:00\",\"reset_after_seconds\":99},\"secondary_window\":{\"used_percent\":3,\"resets_at\":1800000000000}}",n);
+                    Assert(s.FiveHourResetUtc==n.AddHours(1) && s.SevenDayResetUtc==new DateTime(2027,1,15,8,0,0,DateTimeKind.Utc),"wrong ISO or ms deadline");
+                });
+                Run("Q06_SingleBucketDoesNotInventSecondWindow", delegate {
+                    var s=AiQuotaMonitorService.ParseAgyUsageJson("{\"groups\":[{\"name\":\"Gemini\",\"buckets\":[{\"window\":\"5h\",\"remaining_fraction\":0.2}]}]}",DateTime.UtcNow);
+                    Assert(s.SevenDayPercent<0 && s.FiveHourPercent==80,"duplicated daily data into week");
+                });
+                Run("Q07_UnknownAndLastSecondAreNotRestored", delegate {
+                    var n=DateTime.UtcNow;
+                    Assert(!AiQuotaMonitorService.FormatResetSummary(null,n,true).Contains("满"),"unknown time shown as full");
+                    Assert(AiQuotaMonitorService.FormatResetSummary(n.AddMilliseconds(210),n,true).StartsWith("00:00:01"),"restored early");
+                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(double.NaN)<0,"NaN leaked");
+                });
+                Run("Q08_ManualNextMinuteDoesNotSkipADay", delegate {
+                    var n=new DateTime(2026,12,11,10,2,45,DateTimeKind.Local).ToUniversalTime();
+                    Assert(AiQuotaMonitorService.ParseFlexibleResetInput("10:03",false,300,n)==n.AddSeconds(15),"skipped next minute");
+                });
+                Run("Q09_BadOrTruncatedPayload", delegate {
+                    Assert(AiQuotaMonitorService.ParseChatGptUsageJson("{\"primary_window\":{\"used_percent\":",DateTime.UtcNow)==null,"truncated response became available");
+                    Assert(AiQuotaMonitorService.ParseChatGptUsageJson("{\"primary_window\":{\"used_percent\":\"NaN\"}}",DateTime.UtcNow)==null,"bad percent accepted");
+                });
+                Run("Q10_ExpiredOnlineSnapshotRequiresSync", delegate {
+                    var n=DateTime.UtcNow;
+                    var raw=new AiProviderSnapshot { SourceKind="live_api", FiveHourPercent=90, FiveHourResetUtc=n, SevenDayPercent=20 };
+                    var view=AiQuotaMonitorService.ApplyAccountManualAndRollover(raw,null,n);
+                    Assert(view.FiveHourPercent<0 && view.SevenDayPercent==20,"restored without confirmation");
+                });
+
+                Run("Q11_WeeklyLimitInCompactWidget",delegate {
+                    var w=new AiQuotaWidgetWindow(null);
+                    try {
+                        DateTime n=DateTime.UtcNow;
+                        w.SetSimulatedPreview(new List<AiProviderSnapshot>{ new AiProviderSnapshot{ProviderKey="gemini",AccountId="test",SourceKind="live_api",FiveHourPercent=0,SevenDayPercent=100,SevenDayResetUtc=n.AddHours(8)} },n);
+                        w.SetCompactMode(true);
+                        var label=(System.Windows.Controls.TextBlock)typeof(AiQuotaWidgetWindow).GetField("_compactSummaryTxt",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(w);
+                        Assert(label.Text.Contains("0%") && !label.Text.Contains("100%"),"compact view still reports full");
+                    } finally { w.ForceClose(); }
+                });
+                Run("Q12_GeminiRebindDoesNotInheritOtherAccount",delegate {
+                    var x=AiQuotaAccountConfig.CreateDefaultForProvider("gemini","A",true);
+                    var y=AiQuotaAccountConfig.CreateIsolatedAccount("gemini","B",sandbox);
+                    var accounts=new List<AiQuotaAccountConfig>{x,y};
+                    var s=new AiProviderSnapshot {SourceKind="live_api",ProviderKey="gemini",FiveHourPercent=20,SevenDayPercent=84};
+                    bool changed;
+                    var n=DateTime.UtcNow;
+                    AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(x,accounts,"a@example.test",s,false,n,out changed);
+                    Assert(AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(x,accounts,"",s,false,n,out changed).SourceKind=="cached_snapshot" && !changed,"anonymous account overwrote owned slot");
+                    AiQuotaMonitorService.ResolveGeminiAccountWithAntigravity(y,accounts,"a@example.test",s,true,n,out changed);
+                    Assert(!x.HasCachedSnapshot && y.HasCachedSnapshot && x.BoundEmail=="","old owner retains transferred data");
+                });
+                Run("Q13_LogFallbackUsesNewestObservationNotFileOrder",delegate {
+                    var x=AiQuotaAccountConfig.CreateIsolatedAccount("chatgpt","test",sandbox);
+                    string dir=Path.Combine(x.ProfileDir,"sessions");
+                    Directory.CreateDirectory(dir);
+                    string file=Path.Combine(dir,"test.jsonl");
+                    var n=DateTime.UtcNow;
+                    File.WriteAllText(file,"{\"timestamp\":\""+n.AddMinutes(-1).ToString("o")+"\",\"rate_limits\":{\"primary\":{\"used_percent\":17,\"reset_after_seconds\":7200}}}\n"+
+                        "{\"timestamp\":\""+n.AddHours(-7).ToString("o")+"\",\"rate_limits\":{\"primary\":{\"used_percent\":2,\"reset_after_seconds\":7200}}}");
+                    var s=AiQuotaMonitorService.ProbeAccount(x);
+                    Assert(s.SourceKind=="local_log" && s.FiveHourPercent==17,"outdated record chosen from a recently modified file");
+                });
+                Run("Q14_NoInventedLifetimeOrCrossGroupQuota", delegate {
+                    var n=DateTime.UtcNow;
+                    Assert(AiQuotaMonitorService.ParseAgyUsageJson("{\"groups\":[{\"name\":\"Other\",\"buckets\":[{\"remaining_fraction\":1}]}]}",n)==null,"borrowed other provider");
+                    Assert(AiQuotaMonitorService.ParseFlexibleResetInput("999h",false,300,n)==null,"impossible timer was silently clamped");
+                    Assert(AiQuotaMonitorService.ParseCodexSessionRateLimitJson("{\"rate_limits\":{\"primary\":{\"used_percent\":9,\"reset_after_seconds\":3600}}}",n).FiveHourResetUtc==null,"undated log restarted timer");
+                });
+                Run("Q15_WindowSwappedAndSubPercent",delegate {
+                    var n=DateTime.UtcNow;
+                    var s=AiQuotaMonitorService.ParseCodexSessionRateLimitJson("{\"rate_limits\":{\"limit_id\":\"codex\",\"primary\":{\"window_minutes\":10080,\"used_percent\":99.99},\"secondary\":{\"window_minutes\":300,\"used_percent\":34}}}",n);
+                    Assert(s.SevenDayPercent==99.99 && s.FiveHourPercent==34 && AiQuotaMonitorService.ComputeRemainingPercent(s.SevenDayPercent)>0,"nonempty incorrectly blocked");
+                });
+                Run("P01_ClockSameSecondAfterSleep",delegate {
+                    var w=new ClockWidgetWindow(null);
+                    try {
+                        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                        var m=typeof(ClockWidgetWindow).GetMethod("UpdateClockTextForTime",flags);
+                        DateTime n=new DateTime(2026,12,11,10,19,30);
+                        m.Invoke(w,new object[]{n,true});
+                        var text=(System.Windows.Controls.TextBlock)typeof(ClockWidgetWindow).GetField("_timeMainTxt",flags).GetValue(w);
+                        string old=text.Text;
+                        m.Invoke(w,new object[]{n.AddMinutes(1),false});
+                        Assert(old!=text.Text,"same seconds masked a minute transition");
+                    } finally { w.ForceClose(); }
+                });
+                Run("Q16_CodexExplicitBlockBeatsRoundedPercent",delegate {
+                    var n=DateTime.UtcNow;
+                    var raw=AiQuotaMonitorService.ParseChatGptUsageJson("{\"rate_limit\":{\"allowed\":false,\"limit_reached\":true,\"primary_window\":{\"used_percent\":0},\"secondary_window\":{\"used_percent\":99.9}}}",n);
+                    Assert(AiQuotaMonitorService.ApplyAccountManualAndRollover(raw,null,n).FiveHourPercent==100,"server explicitly denied use");
+                });
+                Run("Q17_ExpiredInactiveCacheWithoutReset",delegate {
+                    var x=AiQuotaAccountConfig.CreateDefaultForProvider("gemini","",true);
+                    x.HasCachedSnapshot=true;
+                    DateTime n=DateTime.UtcNow;
+                    x.CachedSyncedIsoUtc=n.AddDays(-8).ToString("o");
+                    var s=AiQuotaMonitorService.BuildCachedSnapshot(x,n);
+                    Assert(s.FiveHourPercent<0 && s.SevenDayPercent<0,"indefinite cached full availability");
+                });
+                Run("Q18_SerialRefreshAccountRemoval",delegate {
+                    var svc=new AiQuotaMonitorService();
+                    var cfg=AiQuotaWidgetSettings.CreateDefault();
+                    var x=AiQuotaAccountConfig.CreateIsolatedAccount("chatgpt","local",sandbox);
+                    var y=AiQuotaAccountConfig.CreateIsolatedAccount("chatgpt","other",sandbox);
+                    cfg.Accounts=new List<AiQuotaAccountConfig>{x,y};
+                    int callbacks=0;
+                    int ui=Thread.CurrentThread.ManagedThreadId;
+                    int callbackThread=-1;
+                    svc.RefreshSingleAccountAsync(x,cfg,false,delegate{callbacks++;},null);
+                    svc.RefreshSingleAccountAsync(y,cfg,false,delegate{callbackThread=Thread.CurrentThread.ManagedThreadId;callbacks++;},null);
+                    cfg.Accounts.Remove(x);
+                    Await(delegate{return callbacks==2 && !svc.IsRefreshing;});
+                    Assert(callbackThread==ui && svc.GetCachedSnapshot(x.Id)==null && svc.GetCachedSnapshot(y.Id)!=null,"late result or wrong dispatcher");
+                });
+                Run("Q19_AccurateMultiDayRemainder",delegate {
+                    var n=DateTime.UtcNow;
+                    string text=AiQuotaMonitorService.FormatResetSummary(n.AddHours(49).AddMinutes(52),n,true);
+                    Assert(text.Contains("52分"),"nearly one hour missing from countdown");
+                });
                 Run("H2_AiQuotaParsersCountdownAndConfig", delegate
                 {
                     DateTime nowUtc = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
@@ -1040,7 +1483,7 @@ namespace GlassDeskTests
 
                     // Once acc2's reset time passes, rollover automatically restores it to 100% remaining!
                     AiProviderSnapshot r2Restored = AiQuotaMonitorService.ApplyAccountManualAndRollover(r2Cached, acc2, new DateTime(2026, 12, 16, 8, 1, 0, DateTimeKind.Utc));
-                    Assert(AiQuotaMonitorService.ComputeRemainingPercent(r2Restored.SevenDayPercent) == 100.0 && !r2Restored.SevenDayResetUtc.HasValue, "expired cached weekly reset must roll over to 100%");
+                    Assert(r2Restored.SevenDayPercent < 0.0 && !r2Restored.SevenDayResetUtc.HasValue, "expired automatic week must await a confirmed reading");
 
                     // 4) Natural manual duration & date inputs
                     DateTime? dZh = AiQuotaMonitorService.ParseFlexibleResetInput("3天21时", true, 168.0, now);
@@ -1049,6 +1492,473 @@ namespace GlassDeskTests
                     Assert(dEn.HasValue && Math.Abs((dEn.Value - now).TotalHours - 54.0) < 0.01, "expected 2d 6h == 54h");
                     DateTime? dDt = AiQuotaMonitorService.ParseFlexibleResetInput("2026-12-15 05:18", true, 168.0, now);
                     Assert(dDt.HasValue && dDt.Value.ToLocalTime().Day == 15 && dDt.Value.ToLocalTime().Minute == 18, "expected yyyy-MM-dd HH:mm parse");
+                });
+                if (Application.Current == null) new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Run("O1 Ocean theme, artwork and transitions", delegate { OceanTests.Run(); });
+                Run("O2 Windows shell destinations", delegate { SystemItemTests.Run(); });
+                Run("L4 Launch rejects missing target", DockLaunchTests.MissingTarget);
+                Run("L5 Launch checks script dependency", DockLaunchTests.MissingScript);
+                Run("L6 Launch checks working folder", DockLaunchTests.MissingWorkDir);
+                Run("L7 Launch detects managed shortcut replacement", DockLaunchTests.StaleLegacyLink);
+                Run("L8 Launch script exact window binding", DockLaunchTests.WindowBinding);
+                Run("L9 Launch reports actual script exit and prevents duplicates", DockLaunchTests.ScriptExit);
+                Run("L10 Launch repair is reversible and independent of desktop ownership", DockLaunchTests.Repair);
+                Run("L11 Foreground handle and owner validation", WindowLaunchTests.Run);
+                Run("L12 Launch detects a real window behind an argument-bearing link", DockLaunchTests.RealWindow);
+                Run("O3 Desktop shortcut lifecycle and launch", delegate { ShortcutTests.Run(); });
+                Run("O4 Ocean in dock, popup, file box, clock, music and quota", delegate
+                {
+                    var host = IsolatedHost(Path.Combine(sandbox, "OceanDesk"));
+                    var cfg = host.Config;
+                    var lang = L.CurrentLanguage;
+                    L.CurrentLanguage = "zh-CN";
+                    cfg.Festival.Enabled = true;
+                    cfg.Festival.Mode = "ocean";
+                    cfg.Festival.DecorScalePercent = 134;
+                    cfg.GlobalTheme.FrostLevel = "custom";
+                    cfg.GlobalTheme.CustomOpacity = 38;
+                    cfg.GlobalTheme.SyncAll = true;
+                    cfg.Dock.Width = 916;
+                    cfg.Dock.ScalePercent = 90;
+                    cfg.Dock.HideAppNames = true;
+                    cfg.Dock.StaticPagedMode = true;
+                    cfg.Dock.UseCustomStyle = false;
+                    cfg.Dock.CornerRadius = 24;
+                    SystemItems.Set(cfg.Dock,SystemItems.Computer,true);
+                    SystemItems.Set(cfg.Dock,SystemItems.Bin,true);
+                    foreach (string tool in new[] { "notepad.exe","calc.exe","charmap.exe","mstsc.exe","magnify.exe","mspaint.exe","snippingtool.exe","taskmgr.exe","cmd.exe" })
+                    {
+                        string file = Path.Combine(Environment.SystemDirectory,tool);
+                        if (File.Exists(file)) cfg.Dock.Items.Add(new DockItemConfig { Path=file, Name=tool });
+                    }
+                    foreach(string folder in new[] { "潮汐","海图","航海日记","珊瑚礁","深海摄影","水下录音" })
+                        Directory.CreateDirectory(Path.Combine(cfg.FileBox.StoragePath,folder));
+                    cfg.ClockWidget.Style="neon";
+                    cfg.ClockWidget.Enabled=false;
+                    cfg.MusicWidget.Enabled=false;
+                    cfg.AiQuotaWidget.Enabled=false;
+                    cfg.AiQuotaWidget.AutoSyncLocalCli=false;
+                    var dock=new ConveyorWindow(host,cfg.Dock);
+                    host.DockWins.Add(dock);
+                    var box=new FileBoxWindow(host);
+                    var clock=new ClockWidgetWindow(host);
+                    var music=new MusicWidgetWindow(host);
+                    var ai=new AiQuotaWidgetWindow(host);
+                    try {
+                        ShowIsolated(dock);
+                        ShowIsolated(box);
+                        ShowIsolated(clock);
+                        ShowIsolated(music);
+                        ShowIsolated(ai);
+                        var band=new float[64];
+                        for(int i=0;i<64;i++) band[i]=(float)(.37+.28*Math.Sin(i*.66)+.23*Math.Abs(Math.Cos(i*2.58)));
+                        music.SetSimulatedPreview(band,band,.37f,"潮汐  ·  Starbound","bars","auto");
+                        var n=DateTime.UtcNow;
+                        ai.SetSimulatedPreview(new List<AiProviderSnapshot> {
+                            new AiProviderSnapshot { AccountId="demo1", ProviderKey="chatgpt", SourceKind="live_api", FiveHourPercent=22, SevenDayPercent=58, FiveHourResetUtc=n.AddMinutes(143), SevenDayResetUtc=n.AddDays(3) },
+                            new AiProviderSnapshot { AccountId="demo2", ProviderKey="gemini", SourceKind="live_api", FiveHourPercent=0, SevenDayPercent=100, SevenDayResetUtc=n.AddHours(8) }
+                        },n);
+                        clock.SetPreviewTime(new DateTime(2026,12,12,20,36,25));
+                        Pump(120);
+                        foreach(Window win in new Window[] { dock,box,clock,music,ai })
+                        {
+                            var layer=win==dock || win==box ? Field<FestivalVisualLayer>(win,"_festivalLayer") : Field<GlassWidgetChrome>(win,"_chrome").FestivalLayer;
+                            Assert(layer.BgCanvas.Children.Count==1 && layer.BgCanvas.Children[0] is OceanAmbient,win.GetType().Name+" theme missing");
+                            OceanCapture(win);
+                        }
+                        ExportOceanForeground(dock,box,clock,music,ai);
+                        var popup=new AllIconsPopupWindow(dock);
+                        try {
+                            typeof(AllIconsPopupWindow).GetMethod("RecalcGeometryAndPosition",System.Reflection.BindingFlags.NonPublic |
+                                System.Reflection.BindingFlags.Instance).Invoke(popup,null);
+                            typeof(AllIconsPopupWindow).GetMethod("RebuildGrid",System.Reflection.BindingFlags.NonPublic |
+                                System.Reflection.BindingFlags.Instance).Invoke(popup,null);
+                            ShowIsolated(popup);
+                            popup.ApplyTheme(false);
+                            Pump(75);
+                            var layer=Field<FestivalVisualLayer>(popup,"_festivalLayer");
+                            Assert(layer.BgCanvas.Children.Count==1 && layer.BgCanvas.Children[0] is OceanAmbient,"popup theme");
+                            OceanCapture(popup);
+                        } finally { popup.ForceClose(); }
+                        var settings = new SettingsWindow(host,SettingsWindow.TabAppearance,cfg.Dock.Id);
+                        try { ShowIsolated(settings); settings.SelectAppearanceSubTab(1); Pump(120); OceanCapture(settings); }
+                        finally { settings.ForceCloseWithoutPrompt(); }
+                        cfg.Festival.Mode="none";
+                        dock.ApplyTheme();
+                        Assert(Field<FestivalVisualLayer>(dock,"_festivalLayer").BgCanvas.Children.Count==0,"stale ocean after disable");
+                    } finally {
+                        L.CurrentLanguage=lang;
+                        ai.ForceClose(); music.ForceClose(); clock.ForceClose(); box.ForceClose(); dock.ForceClose();
+                    }
+                });
+                Run("O5 Ocean ship hit target and stage dismiss", delegate
+                {
+                    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                    var cfg = FestivalSettings.CreateDefault();
+                    cfg.Enabled = true; cfg.Mode = "ocean"; cfg.EasterEggsEnabled = true;
+                    var before = FestivalEngine.PreviewSettings;
+                    FestivalEngine.PreviewSettings = cfg;
+                    var decor = new FestivalFrameDecorWindow();
+                    try
+                    {
+                        ShowIsolated(decor);
+                        var method = decor.GetType().GetMethod("BuildDecorScene", flags);
+                        var argsScene = new object[] { "ocean", 916.0, 70.0, 24.0, false };
+                        method.Invoke(decor,argsScene);
+                        var surface=Field<System.Windows.Controls.Canvas>(decor,"_canvas");
+                        Assert(surface.Children.Count==2 && surface.Children[1] is System.Windows.Shapes.Ellipse,"ship hit area");
+                        cfg.EasterEggsEnabled=false;
+                        method.Invoke(decor,argsScene);
+                        Assert(surface.Children.Count==1,"disabled ship blocks input");
+                        for(int i=0;i<2;i++)
+                        {
+                            var stage=(OceanStageWindow)Activator.CreateInstance(typeof(OceanStageWindow),flags,
+                                null,new object[]{ i==1, false },null);
+                            try {
+                                stage.Width=380; stage.Height=215;
+                                ShowIsolated(stage);
+                                var input=System.Windows.Input.Keyboard.PrimaryDevice;
+                                var src=PresentationSource.FromVisual(stage);
+                                var key=new System.Windows.Input.KeyEventArgs(input,src,0,System.Windows.Input.Key.Space)
+                                    { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent };
+                                stage.RaiseEvent(key);
+                                Assert(stage.IsVisible,"stage closed on unrelated key");
+                                if(i==0)
+                                    stage.RaiseEvent(new System.Windows.Input.KeyEventArgs(input,src,0,System.Windows.Input.Key.Escape)
+                                        { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+                                else
+                                    stage.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,0,System.Windows.Input.MouseButton.Left)
+                                        { RoutedEvent=System.Windows.Input.Mouse.PreviewMouseDownEvent });
+                                Assert(!stage.IsVisible && Field<bool>(stage,"finished"),"stage failed to close");
+                            } finally { if (stage.IsVisible) stage.Close(); }
+                        }
+                    } finally { decor.ForceClose(); FestivalEngine.PreviewSettings=before; }
+                });
+                Run("O6 Moving ship waves beacon and bubbles", OceanMotionTests.Skyline);
+                Run("O7 Ship motion and two-sided lamp sweep", OceanMotionTests.Timeline);
+                Run("O8 All ocean surfaces animate at normal and reduced intensity", OceanMotionTests.Widgets);
+                Run("O9 Frame cap lock power and resume", OceanMotionTests.Pacing);
+                Run("O10 Idle paged dock runs without hover and pauses when suppressed",delegate
+                {
+                    var host=IsolatedHost(Path.Combine(sandbox,"TidesDock"));
+                    var cfg=host.Config;
+                    cfg.Festival.Enabled=true; cfg.Festival.Mode="ocean";
+                    cfg.Dock.UseCustomStyle=false; cfg.Dock.LoopScrolling=false;
+                    cfg.Dock.StaticPagedMode=true; cfg.Dock.WaterReflection=false;
+                    cfg.Dock.Paused=true; cfg.Dock.Items.Clear();
+                    var dock=new ConveyorWindow(host,cfg.Dock);
+                    host.DockWins.Add(dock);
+                    try
+                    {
+                        ShowIsolated(dock);
+                        var layer=Field<FestivalVisualLayer>(dock,"_festivalLayer");
+                        var water=(OceanAmbient)layer.BgCanvas.Children[0];
+                        Assert(!dock.IsMouseOver && Field<bool>(dock,"_renderingHooked"),"idle dock was not subscribed");
+                        var clock=Field<OceanPacer>(water,"_pacer");
+                        double start=clock.Seconds;
+                        Pump(340);
+                        Assert(clock.Seconds>start,"idle ocean time did not advance");
+                        dock.SetFullscreenSuppressed(true);
+                        double paused=clock.Seconds;
+                        Pump(120);
+                        Assert(paused==clock.Seconds,"background still moving during fullscreen");
+                        dock.SetFullscreenSuppressed(false);
+                        Pump(220);
+                        Assert(clock.Seconds>paused,"did not resume after fullscreen");
+                        dock.Hide();
+                        Pump(60);
+                        Assert(!Field<bool>(dock,"_renderingHooked"),"frame owner kept after hide");
+                    }
+                    finally {dock.ForceClose();}
+                });
+                Run("O11 Settings ocean preview releases the frame owner on close",delegate {
+                    int before=FrameClock.ActiveCount;
+                    var preview=new OceanBanner();
+                    var win=new Window { Width=620,Height=132,Content=preview,WindowStyle=WindowStyle.None };
+                    try {
+                        ShowIsolated(win);
+                        Assert(FrameClock.ActiveCount==before+1,"preview did not subscribe");
+                        var clock=Field<OceanPacer>(preview,"_pacer");
+                        double start=clock.Seconds;
+                        Pump(180);
+                        Assert(clock.Seconds>start,"frozen preview");
+                        win.Hide();
+                        Pump(80);
+                        Assert(FrameClock.ActiveCount==before,"hidden preview kept animating");
+                    } finally { win.Close(); }
+                    Pump(40);
+                    Assert(FrameClock.ActiveCount==before,"leaked preview");
+                });
+                Run("O12 Timed encounters and shuffle bag", OceanVoyageTests.Encounters);
+                Run("O13 Encounter opt-out and settings compatibility", OceanVoyageTests.Settings);
+                Run("O14 Ship projection and wind from five angles", OceanMotionTests.HeroProjection);
+                Run("O15 Azure dragon timeline, projection, cuts and quiet mode", OceanVoyageTests.Timeline);
+                Run("O16 Encounters respect active time and the live settings switch", OceanVoyageTests.ActiveTime);
+                Run("S1 Settings routes, localization and preview isolation", delegate { SettingsRoutes(sandbox); });
+                Run("S2 Cross-page draft, search, cancellation and closing", delegate { SettingsEditing(sandbox); });
+                RunSystemMonitorTests(sandbox, Environment.GetEnvironmentVariable("GD_STRESS") == "1");
+                Run("P02_LargeDockRealizesOnlyVisiblePage", delegate
+                {
+                    var host = IsolatedHost(Path.Combine(sandbox,"largeDock"));
+                    var dock = host.Config.Dock;
+                    dock.Items.Clear();
+                    dock.LoopScrolling=false;
+                    dock.StaticPagedMode=true;
+                    for (int j=0;j<250;j++) dock.Items.Add(new DockItemConfig{Path=sandbox,Name="Alias "+j});
+                    var win = new ConveyorWindow(host, dock);
+                    try
+                    {
+                        ShowIsolated(win);
+                        int size=Field<int>(win,"_itemsPerPage");
+                        var slots = Field<System.Collections.IList>(win,"_slots");
+                        Assert(slots.Count==size && size<250,"offscreen pages allocated");
+                        win.GoToPrevPage();
+                        int last=Field<int>(win,"_currentPage");
+                        Assert(slots.Count==250-last*size && last>0,"last page realization");
+                        Assert(((ConveyorSlot)slots[0]).Item==dock.Items[last*size],"wrong alias on last page");
+                        win.GoToNextPage();
+                        Assert(slots.Count==size && dock.Items.Count==250,"wrap modified collection");
+                    }
+                    finally { win.ForceClose(); }
+                });
+                Run("P03_ThumbnailBudget",delegate {
+                    for (int i=0;i<4;i++)
+                    {
+                        var bmp=new WriteableBitmap(1024,1024,96,96,PixelFormats.Pbgra32,null);
+                        bmp.Freeze();
+                        AppWindowTracker.CacheWindowSnapshot(new IntPtr(200+i),bmp);
+                    }
+                    Assert(AppWindowTracker.TryGetCachedWindowSnapshot(new IntPtr(200))==null,"oldest oversized history not evicted");
+                    Assert(AppWindowTracker.TryGetCachedWindowSnapshot(new IntPtr(203))!=null,"newest thumbnail missing");
+                });
+                Run("P04_FrameClockReentrancy",delegate {
+                    object a=new object(),b=new object();
+                    int hits=0;
+                    FrameClock.Request(a,delegate {FrameClock.Release(a);FrameClock.Request(b,delegate{hits+=10;});hits++;});
+                    var frame=typeof(FrameClock).GetMethod("OnCompositionRendering",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+                    try {
+                        frame.Invoke(null,new object[]{null,EventArgs.Empty});
+                        Assert(hits==1,"changed subscribers during dispatch");
+                        frame.Invoke(null,new object[]{null,EventArgs.Empty});
+                        Assert(hits==11,"new subscriber not active next frame");
+                    } finally {FrameClock.Release(a);FrameClock.Release(b);}
+                });
+                Run("P05_IndexedWindowsMatchLinearReference",delegate {
+                    var windows=new List<TrackedAppWindow>{
+                        new TrackedAppWindow{ExePath=@"C:\Vendor\app\bin\Product.exe",ProcessName="Product",IsForeground=true},
+                        new TrackedAppWindow{ExePath=@"C:\Other\Product.exe",ProcessName="Product"},
+                        new TrackedAppWindow{ExePath=@"C:\Another\FooBeta.exe",ProcessName="FooBeta"},
+                        new TrackedAppWindow{ExePath="",ProcessName="NoPath"},
+                        new TrackedAppWindow{ExePath=@"C:\Windows\ApplicationFrameHost.exe",Title="Sample 2"}};
+                    var index=new AppWindowTracker.IndicatorIndex(windows);
+                    foreach(var path in new string[]{@"C:\Other\Product.exe",@"C:\Vendor\app\Update.exe",@"C:\Another\Foo.exe",@"C:\test\NoPath.exe",@"C:\test\Missing.exe",@"C:\test\Sample.txt"})
+                    {
+                        int state=0;
+                        foreach (var win in AppWindowTracker.FindWindowsForShortcut(path,"Sample",windows))
+                            state=Math.Max(state,win.IsForeground?2:1);
+                        Assert(index.State(path,"Sample")==state,"mismatch "+path);
+                    }
+                });
+                Run("P06_TenThousandEntryDeltaMatchesFullOrdering",delegate {
+                    string root=Directory.CreateDirectory(Path.Combine(sandbox,"delta")).FullName;
+                    var list=new List<StoredEntry>();
+                    for (int i=0;i<10000;i++) {
+                        string name=i.ToString("D5")+".txt";
+                        list.Add(new StoredEntry{Name=name, FullPath=Path.Combine(root,name),FileSize=i});
+                    }
+                    string added=Path.Combine(root,"00020a.txt");
+                    File.WriteAllText(added,"abc");
+                    foreach (string mode in new[]{"size_desc","name","type","recent"}) {
+                        list.Sort((x,y)=>BoxDirectory.Compare(x,y,mode));
+                        var expect=new List<StoredEntry>(list);
+                        string gone=expect[40].FullPath;
+                        expect.RemoveAt(40);
+                        expect.Add(BoxDirectory.Scan(root,mode,()=>false)[0]);
+                        expect.Sort((x,y)=>BoxDirectory.Compare(x,y,mode));
+                        var delta=BoxDirectory.Patch(root,mode,list,new[]{added,gone},()=>false);
+                        Assert(delta.Count==10000,"delta count");
+                        for (int j=0;j<delta.Count;j++) Assert(delta[j].FullPath==expect[j].FullPath,"ordering");
+                    }
+                });
+                Run("N1_WpfDockPagingPopupSettings", delegate
+                {
+                    var host = IsolatedHost(Path.Combine(sandbox, "shell"));
+                    var cfg = host.Config;
+                    var dock = cfg.Dock;
+                    SystemItems.Set(dock, SystemItems.Computer, true);
+                    SystemItems.Set(dock, SystemItems.Bin, true);
+                    for (int i = 0; i < 18; i++)
+                        dock.Items.Add(new DockItemConfig { Path = sandbox, Name = "项目计划书最终版-" + i });
+                    var win = new ConveyorWindow(host, dock);
+                    host.DockWins.Add(win);
+                    try
+                    {
+                        ShowIsolated(win);
+                        win.ToggleItemPinned(dock.Items[0]);
+                        win.SetScrollMode(false, true);
+                        Assert(Field<int>(win, "_totalPages") > 1, "pagination");
+                        win.GoToPrevPage();
+                        Assert(Field<int>(win, "_currentPage") == Field<int>(win, "_totalPages") - 1, "last page");
+                        win.GoToNextPage();
+                        Assert(Field<int>(win, "_currentPage") == 0, "wrap");
+                        win.SetScrollMode(true, false);
+                        Assert(Field<System.Collections.IList>(win, "_pinnedSlots").Count == 1, "pinned zone");
+                        Assert(Field<System.Collections.IList>(win, "_slots").Count >= 19, "loop slots");
+                        Assert(win.UndoLastReorder(), "undo pin");
+                        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                        var original = dock.Items[0];
+                        var snapshot = typeof(ConveyorWindow).GetMethod("CaptureOrderSnapshot", flags).Invoke(win, null);
+                        typeof(ConveyorWindow).GetField("_reorderPreDragSnapshot", flags).SetValue(win, snapshot);
+                        dock.Items.Reverse();
+                        typeof(ConveyorWindow).GetMethod("CancelReorder", flags).Invoke(win, null);
+                        Assert(dock.Items[0] == original && Field<DockOrderIndex>(win, "_unpinnedOrder").Find(original) == 0, "drag cancel");
+                        Capture(win, "dock");
+                        var popup = new AllIconsPopupWindow(win);
+                        try
+                        {
+                            popup.Width = 500;
+                            popup.Height = 300;
+                            typeof(AllIconsPopupWindow).GetMethod("RebuildGrid", System.Reflection.BindingFlags.Instance |
+                                System.Reflection.BindingFlags.NonPublic).Invoke(popup, null);
+                            Assert(Field<System.Collections.IList>(popup, "_tiles").Count == 20, "popup");
+                        }
+                        finally { popup.ForceClose(); }
+                        var settings = new SettingsWindow(host, SettingsWindow.TabAppearance, dock.Id);
+                        try
+                        {
+                            ShowIsolated(settings);
+                            Capture(settings, "settings");
+                            TextStyles.Activate(new TypographySettings { Body = new FontChoice { Family = "Segoe UI", Scale = 130, Weight = 500 } });
+                            Capture(settings, "settings130");
+                            TextStyles.Activate(null);
+                            settings.SelectTab(SettingsWindow.TabSystem);
+                            settings.SelectTab(SettingsWindow.TabAppearance);
+                            var draft = Field<AppearanceDraftBasket>(settings, "_draft");
+                            draft.Typography.Body.Scale = 125;
+                            Assert(cfg.Typography.Body.Scale == 100, "preview");
+                            settings.RevertAllChanges();
+                            Assert(draft.Typography.Body.Scale == 100, "cancel");
+                        }
+                        finally { settings.ForceCloseWithoutPrompt(); }
+                    }
+                    finally { win.ForceClose(); }
+                });
+                Run("N2_WpfFileBox1000AndSearch", delegate
+                {
+                    var host = IsolatedHost(Path.Combine(sandbox, "box"));
+                    string path = host.Config.FileBox.StoragePath;
+                    for (int i = 0; i < 1000; i++) File.WriteAllText(Path.Combine(path, "entry" + i.ToString("D4") + ".txt"), "test");
+                    var box = new FileBoxWindow(host);
+                    try
+                    {
+                        ShowIsolated(box);
+                        Await(delegate { return Field<List<StoredEntry>>(box, "_entries").Count == 1000; });
+                        var grid = Field<System.Windows.Controls.Canvas>(box, "_gridPanel");
+                        var search = Field<System.Windows.Controls.TextBox>(box, "_searchBox");
+                        var scroll = Field<System.Windows.Controls.ScrollViewer>(box, "_scrollViewer");
+                        Pump(120);
+                        Assert(grid.ActualWidth > 0 && grid.Children.Count > 0 && grid.Children.Count < 100, "viewport");
+                        Console.WriteLine("WPF box entries=1000 realized=" + grid.Children.Count);
+                        Capture(box, "box");
+                        Await(delegate { return Field<IconLru>(box, "_iconCache").Bytes > 0; });
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        search.Text = "entry0";
+                        search.Text = "entry02";
+                        Await(delegate { return Field<List<StoredEntry>>(box, "_filtered").Count == 100; });
+                        Console.WriteLine("WPF filter 1000 to 100 elapsed_ms=" + sw.ElapsedMilliseconds);
+                        if (Environment.GetEnvironmentVariable("GD_STRESS") == "1")
+                        {
+                            var samples = new List<long>();
+                            ReportResources("Before filter");
+                            for (int i = 0; i < 20; i++)
+                            {
+                                string term = "entry0" + (i % 10);
+                                sw.Restart();
+                                search.Text = term;
+                                Await(delegate { return Field<string>(box, "_lastQuery") == term; });
+                                box.UpdateLayout();
+                                samples.Add(sw.ElapsedMilliseconds);
+                            }
+                            samples.Sort();
+                            Console.WriteLine("WPF filter runs=20 P50_ms=" + samples[9] + " P95_ms=" + samples[18] + " max_ms=" + samples[19]);
+                            search.Text = "entry02";
+                            Await(delegate { return Field<string>(box, "_lastQuery") == "entry02"; });
+                            for (int i = 0; i < 50; i++) { scroll.ScrollToVerticalOffset((i % 10) * 260); Pump(25); }
+                            var cache = Field<IconLru>(box, "_iconCache");
+                            Console.WriteLine("WPF scrolling hits=" + cache.Hits + " misses=" + cache.Misses + " bytes=" + cache.Bytes);
+                            ReportResources("After scroll");
+                        }
+                        scroll.ScrollToVerticalOffset(850);
+                        Pump(150);
+                        double offset = scroll.VerticalOffset;
+                        Assert(offset > 100, "scroll");
+                        var selected = (System.Windows.Controls.Border)grid.Children[0];
+                        var select = typeof(FileBoxWindow).GetMethod("SelectTile", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        string selectedPath = null;
+                        foreach (var pair in Field<Dictionary<string, System.Windows.Controls.Border>>(box, "_tiles"))
+                            if (pair.Value == selected) selectedPath = pair.Key.Split('|')[0];
+                        select.Invoke(box, new object[] { selected, selectedPath });
+                        var anchor = Field<List<StoredEntry>>(box, "_entries")[0];
+                        File.WriteAllText(Path.Combine(path, "entry02extra.txt"), "new");
+                        Await(delegate { return Field<List<StoredEntry>>(box, "_filtered").Count == 101; });
+                        Assert(Math.Abs(scroll.VerticalOffset - offset) < 1, "watcher reset position");
+                        Assert(Field<System.Windows.Controls.Border>(box, "_selectedTileBorder") == selected, "selection lost");
+                        search.Text = "";
+                        Assert(Field<List<StoredEntry>>(box, "_filtered").Count == 1001, "clear");
+                        Assert(Field<List<StoredEntry>>(box, "_entries").Contains(anchor), "unchanged entries rebuilt for a single create");
+                        File.Move(Path.Combine(path,"entry02extra.txt"),Path.Combine(path,"updated.txt"));
+                        Await(delegate {return Field<List<StoredEntry>>(box,"_entries").Exists(e=>e.Name=="updated.txt");});
+                        File.Delete(Path.Combine(path,"updated.txt"));
+                        Await(delegate {return Field<List<StoredEntry>>(box,"_entries").Count==1000;});
+                        search.Text="entry0";
+                        Await(delegate{return Field<string>(box,"_lastQuery")=="entry0";});
+                        search.Text="entry02";
+                        Await(delegate{return Field<List<StoredEntry>>(box,"_filtered").Count==100;});
+                        search.Text="entry";
+                        Await(delegate{return Field<List<StoredEntry>>(box,"_filtered").Count==1000;});
+                        search.Text="";
+                        var next = Directory.CreateDirectory(Path.Combine(sandbox, "box2")).FullName;
+                        File.WriteAllText(Path.Combine(next, "only.txt"), "next");
+                        box.ReloadItems();
+                        host.Config.FileBox.StoragePath = next;
+                        box.ReloadItems();
+                        Await(delegate { return Field<List<StoredEntry>>(box, "_entries").Count == 1; });
+                        Pump(120);
+                        Assert(Field<List<StoredEntry>>(box, "_entries")[0].Name == "only.txt", "stale result");
+                        Directory.Move(next, next + "-offline");
+                        box.ReloadItems();
+                        Await(delegate { return Field<string>(box, "_loadError") != null; });
+                        Assert(Field<List<StoredEntry>>(box, "_entries").Count == 1, "cleared last good snapshot");
+                        box.ReloadItems();
+                    }
+                    finally { box.ForceClose(); }
+                    Pump(60);
+                });
+                if (Environment.GetEnvironmentVariable("GD_STRESS") == "1")
+                Run("N3_WpfOpenClose50", delegate
+                {
+                    var host = IsolatedHost(Path.Combine(sandbox, "stress"));
+                    int startCount = Application.Current.Windows.Count;
+                    File.WriteAllText(Path.Combine(host.Config.FileBox.StoragePath, "sample.txt"), "test");
+                    for (int n = 1; n <= 50; n++)
+                    {
+                        var box = new FileBoxWindow(host);
+                        try
+                        {
+                            ShowIsolated(box);
+                            Await(delegate { return Field<List<StoredEntry>>(box, "_entries").Count == 1; });
+                        }
+                        finally { box.ForceClose(); }
+                        if (n % 10 == 0)
+                        {
+                            Pump(70);
+                            GC.Collect();
+                            GC.WaitForPendingFinalizers();
+                            Pump(70);
+                            ReportResources("FileBox cycles=" + n);
+                        }
+                    }
+                    Assert(Application.Current.Windows.Count == startCount, "unclosed window");
                 });
             }
             finally
@@ -1059,6 +1969,123 @@ namespace GlassDeskTests
 
             Console.WriteLine("GLASSDESK_TESTS_SUMMARY: PASS=" + _pass + " FAIL=" + _fail);
             return (_fail == 0) ? 0 : 1;
+        }
+
+        private static T Field<T>(object instance, string name)
+        {
+            return (T)instance.GetType().GetField(name, System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic).GetValue(instance);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern int GetGuiResources(IntPtr process, int kind);
+
+        private static void ReportResources(string label)
+        {
+            using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                Console.WriteLine(label + " GDI=" + GetGuiResources(process.Handle, 0) + " USER=" +
+                    GetGuiResources(process.Handle, 1) + " private_MiB=" + process.PrivateMemorySize64 / 1048576);
+        }
+
+        private static void ExportOceanForeground(ConveyorWindow dock,FileBoxWindow box,ClockWidgetWindow clock,MusicWidgetWindow music,AiQuotaWidgetWindow ai)
+        {
+            string folder=Environment.GetEnvironmentVariable("GD_TIDES_FOREGROUND");
+            if (string.IsNullOrEmpty(folder)) return;
+            Directory.CreateDirectory(folder);
+            foreach (Window window in new Window[]{dock,box,clock,music,ai})
+            {
+                FrameworkElement content;
+                if (window==dock) content=Field<FrameworkElement>(dock,"_mainGrid");
+                else if (window==box) content=Field<FrameworkElement>(box,"_rootGrid");
+                else
+                {
+                    var stack=(System.Windows.Controls.Grid)Field<GlassWidgetChrome>(window,"_chrome").OuterBorder.Child;
+                    content=(FrameworkElement)stack.Children[stack.Children.Count-2];
+                }
+                string stem=Path.Combine(folder,window.GetType().Name);
+                int w=(int)Math.Ceiling(window.ActualWidth), h=(int)Math.Ceiling(window.ActualHeight);
+                OceanTests.Save(content,w,h,stem+".png");
+                for(int frame=0;frame<(window==clock ? 16 : window==music ? 48 : 0);frame++)
+                {
+                    if(window==clock) clock.SetPreviewTime(new DateTime(2026,12,12,20,36,25+frame));
+                    else {
+                        var values=new float[64];
+                        double phase=2*Math.PI*frame/48;
+                        for(int j=0;j<values.Length;j++) values[j]=(float)(.45+.22*Math.Sin(j*.57-phase*3)+.15*Math.Cos(j*1.18+phase*5)+.10*Math.Sin(phase*7));
+                        music.SetSimulatedPreview(values,values,.33f,"潮汐  ·  Starbound","bars","auto");
+                    }
+                    content.UpdateLayout();
+                    OceanTests.Save(content,w,h,stem+frame+".png");
+                }
+            }
+        }
+
+        private static void OceanCapture(Window window)
+        {
+            string folder=Environment.GetEnvironmentVariable("GD_OCEAN_PREVIEW");
+            if(string.IsNullOrEmpty(folder)) return;
+            var root=(FrameworkElement)window.Content;
+            OceanTests.Save(root,(int)Math.Ceiling(root.ActualWidth),(int)Math.Ceiling(root.ActualHeight),
+                Path.Combine(folder,window.GetType().Name+".png"));
+        }
+
+        private static void Capture(Window window, string name)
+        {
+            string folder = Environment.GetEnvironmentVariable("GD_RENDER");
+            if (string.IsNullOrEmpty(folder)) return;
+            Pump(80);
+            var root = (FrameworkElement)window.Content;
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight),
+                96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var output = File.Create(Path.Combine(folder, name + ".png"))) encoder.Save(output);
+        }
+
+        private static void Pump(int ms)
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            timer.Tick += delegate { timer.Stop(); frame.Continue = false; };
+            timer.Start();
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+        }
+
+        private static void Await(Func<bool> done)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            while (!done() && sw.ElapsedMilliseconds < 6000) Pump(15);
+            Assert(done(), "timed out");
+        }
+
+        private static GlassDeskHost IsolatedHost(string path)
+        {
+            var host = new GlassDeskHost();
+            var cfg = GlassDeskConfig.CreateDefault();
+            cfg.FileBox.StoragePath = Directory.CreateDirectory(path).FullName;
+            cfg.FileBox.SidebarMode = false;
+            cfg.FileBox.PinToDesktop = false;
+            cfg.Dock.PinToDesktop = false;
+            cfg.Dock.DrawerMode = false;
+            cfg.Dock.AutoCollectAndRestoreDesktop = false;
+            cfg.Festival.Enabled = false;
+            FestivalEngine.ActiveSettings = cfg.Festival;
+            typeof(GlassDeskHost).GetProperty("Config").SetValue(host, cfg, null);
+            return host;
+        }
+
+        private static void ShowIsolated(Window w)
+        {
+            w.ShowActivated = false;
+            w.ShowInTaskbar = false;
+            w.Topmost = false;
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = -28000;
+            w.Top = -28000;
+            w.Opacity = 0;
+            w.Show();
+            Pump(75);
         }
 
         private static void Run(string name, Action test)
@@ -1072,7 +2099,7 @@ namespace GlassDeskTests
             catch (Exception ex)
             {
                 _fail++;
-                Console.WriteLine("[FAIL] " + name + " -> " + ex.Message);
+                Console.WriteLine("[FAIL] " + name + " -> " + ex.ToString());
             }
         }
 
